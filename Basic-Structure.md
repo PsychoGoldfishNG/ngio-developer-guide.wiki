@@ -9,7 +9,9 @@ We'll put all of our models under **NewgroundsIO.models**, and our more specific
 Object models will all share the same namespace, while components and results will have an additional level for their overall component.
 
 For example, the namespace for a user object would be **NewgroundsIO.models.objects**, with its full path being **NewgroundsIO.models.objects.user**
+
 The _Medal.unlock_ component's namespace will be **NewgroundsIO.models.components.Medal**, with its full path being, **NewgroundsIO.models.components.Medal.unlock**
+
 And the result object for that component would have a namespace of **NewgroundsIO.models.results.Medal**, with its full path being, **NewgroundsIO.models.results.Medal.unlock**
 
 Use whatever best practices are recommended for namespacing in your chosen environment.
