@@ -87,4 +87,6 @@ Processes the result object(s) returned by the server, building the appropriate 
 
 This should return the NewgroundsIO.models.results.* object matching the component that was called.
 
+This is a good place to hook into an objectFactory so you can easily create result objects using their component string.
+
 This is also a good place to store values from specific components into any appropriate public properties.  For example, if the result was from _App.checkSession_, you could save the result object's session value to the core's session property.
