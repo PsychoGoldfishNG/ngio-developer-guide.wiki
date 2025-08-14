@@ -48,4 +48,4 @@ Depending on your environment, you may need some dependencies for making network
 
 ## Next
 
-Dig deeper into what the Core object should be doing:  [[https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/Core-object-(NewgroundsIO.core)]]
+[Dig deeper into what the Core object should be doing.](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/Core-object-(NewgroundsIO.core))
