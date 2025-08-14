@@ -75,7 +75,7 @@ Sends an execute object with one or more components to the server.  Call this fr
  * **execute** (NewgroundsIO.models.objects.execute) - The prepared execute object containing one or more component objects.
  * **isRedirect** (boolean) - If true, this request should be launched in a new browser tab and will redirect to a proper web URL. 
 
-Component models should all have an _isRedirect_ property indicating the component is designed as a _redirect_, and a redirect property that can be set to false to override the default behavior.
+Component models should all have an _isRedirect_ property indicating the component is designed as a redirect, and a _redirect_ property that can be set to false to override the default behavior.
 
 You may want to include additional parameters for passing through callback references depending on how your environment handles object scoping.
 
