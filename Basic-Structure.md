@@ -2,7 +2,7 @@ For this developer's guide, we'll be using this basic structure for our library 
 
 ## Namespacing
 
-To avoid naming conflicts, and for general organization, we recommend using namespaces or prefixes for you classes.  In this design we'll be using an ECMAScript-style dot syntax in this guide, and prefix everything with a top level **NewgroundsIO** namespace.
+To avoid naming conflicts, and for general organization, we recommend using namespaces or prefixes for you classes.  In this guide we'll be using an ECMAScript-style dot syntax, and using a top level **NewgroundsIO** namespace.
 
 We'll put all of our models under **NewgroundsIO.models**, and our more specific object, component and results models in **NewgroundsIO.models.objects**, **NewgroundsIO.models.components**, **NewgroundsIO.models.results** respectively.
 
