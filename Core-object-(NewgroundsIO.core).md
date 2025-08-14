@@ -90,3 +90,7 @@ This should return the NewgroundsIO.models.results.* object matching the compone
 This is a good place to hook into an objectFactory so you can easily create result objects using their component string.
 
 This is also a good place to store values from specific components into any appropriate public properties.  For example, if the result was from _App.checkSession_, you could save the result object's session value to the core's session property.
+
+## Next
+
+[Let's look at what should be in our baseObject class](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/baseObject-(NewgroundsIO.models.baseObject))
