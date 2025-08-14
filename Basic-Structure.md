@@ -1,4 +1,4 @@
-For this developer's guide, we'll be using this basic structure for our library design.
+For this developer's guide, we'll be using this basic structure for our library design.  By sticking as close to this guide as possible, you will help make it easier for developers to learn your library when coming from other libraries designed in these same patterns.
 
 ## Namespacing
 
