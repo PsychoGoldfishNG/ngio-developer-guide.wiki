@@ -44,4 +44,4 @@ Depending on your environment, you may want to make an object factory that can c
 
 ## Dependencies
 
-Depending on your environment, you may need some dependencies for your encryption and JSON encoding/decoding.  In this design doc, we'll assume you are using a language that supports JSON and Base64 encoding, or will be providing open-source libraries for those along with an encryption library capable of encrypting to 128-bit AES or RC4.
+Depending on your environment, you may need some dependencies for making network calls over https, encrypting data, and encoding to-and-from JSON and Base64.  This guide will assume your environment either supports these operations, or you are providing open-source libraries to handle them.
