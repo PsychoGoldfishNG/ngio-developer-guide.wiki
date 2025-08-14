@@ -45,3 +45,7 @@ Depending on your environment, you may want to make an object factory that can c
 ## Dependencies
 
 Depending on your environment, you may need some dependencies for making network calls over https, encrypting data, and encoding to-and-from JSON and Base64.  This guide will assume your environment either supports these operations, or you are providing open-source libraries to handle them.
+
+## Next
+
+Dig deeper into what the Core object should be doing:  [[https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/Core-object-(NewgroundsIO.core)]]
