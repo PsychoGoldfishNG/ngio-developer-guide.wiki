@@ -23,7 +23,7 @@ Adds a component to a queue to be executed in a single call.  Should take 1 para
 
 Executes any queued components. Should take 1 or 2 parameters:
 
- * **callback** (Function(results Array)) - A function to execute when the server responds, passing an array of result objects as the only property.
+ * **callback** (Function(resultsArray)) - A function to execute when the server responds, passing an array of result objects as the only property.
  * **thisArg** (Object) _optional_ - The object to use for the _this_ context inside the callback function (in languages that work this way).
 
 ### executeComponent
