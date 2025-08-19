@@ -12,4 +12,4 @@ These are some helpful properties to aid in formatting and validating component 
 
 ## Next
 
-[[Let's give the same treatment to a baseResults class](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/baseResult-(NewgroundsIO.models.baseResult))]
+[Let's give the same treatment to a baseResults class](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/baseResult-(NewgroundsIO.models.baseResult))
