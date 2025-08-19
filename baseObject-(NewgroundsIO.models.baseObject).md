@@ -53,4 +53,4 @@ Essentially just calls toJsonObject then encodes the result to a JSON string.
 
 ## Next
 
-[[Now we can extend this to make a baseComponent class](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/baseComponent-(NewgroundsIO.models.baseComponent))]
+[Now we can extend this to make a baseComponent class](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/baseComponent-(NewgroundsIO.models.baseComponent))
