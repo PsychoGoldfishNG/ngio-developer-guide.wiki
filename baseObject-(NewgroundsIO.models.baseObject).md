@@ -50,3 +50,7 @@ Note: we'll do a slight override of this method in the **baseComponent** class, 
 ### toJsonString
 
 Essentially just calls toJsonObject then encodes the result to a JSON string.
+
+## Next
+
+[baseComponent (NewgroundsIO.models.baseComponent)]
