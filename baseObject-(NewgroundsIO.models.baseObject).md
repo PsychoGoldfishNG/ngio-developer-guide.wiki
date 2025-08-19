@@ -53,4 +53,4 @@ Essentially just calls toJsonObject then encodes the result to a JSON string.
 
 ## Next
 
-[[baseComponent (NewgroundsIO.models.baseComponent)]]
+[[Now we can extend this to make a baseComponent class][baseComponent (NewgroundsIO.models.baseComponent)]]
