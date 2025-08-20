@@ -14,13 +14,13 @@ You will need to be able to create a core instance and assign it 3 properties:
 
 You should also have a few properties for storing things that get returned from the server. This will avoid any unnecessary lookups after you have loaded things once.
 
- * **session** (NewgroundsIO.models.object.session) - The user's session in an object with their session ID and any loaded user data.
+ * **session** (NewgroundsIO.models.object.Session) - The user's session in an object with their session ID and any loaded user data.
  * **currentVersion** (string) - The current version of your game as returned by _App.getCurrentVersion_.
  * **clientDeprecated** (boolean) - Will be true if the version sent with _App.getCurrentVersion_ doesn't match the current version string.
  * **hostApproved** (boolean) - Will be true if the host sent with _App.getHostLicense_ is approved by your Game Protection settings.
- * **saveSlots** (Array of saveSlot objects) - Used to store results of _CloudSave.loadSlots_ component.
+ * **saveSlots** (Array of NewgroundsIO.models.object.SaveSlot objects) - Used to store results of _CloudSave.loadSlots_ component.
  * **medals** (Array of medal objects) - Used to store results of _Medal.getList_ component.
- * **scoreBoards** (Array of scoreBoard objects) - Used to store results of _ScoreBoard.getBoards_ component.
+ * **scoreBoards** (Array of NewgroundsIO.models.object.ScoreBoard objects) - Used to store results of _ScoreBoard.getBoards_ component.
  * **medalScore** (integer) - The user's total medal points, loaded with _Medal.getMedalScore_ or when a medal is unlocked.
 
 ## Public Methods
@@ -56,7 +56,7 @@ Under the hood, you can make all of the above methods work however you prefer, b
 
 Saves a session string to localStorage/cookie/etc.  Call this anytime you receive a Session object where the remember property is true. Should take 1 parameter:
 
- * **session** (NewgroundsIO.models.objects.session)
+ * **session** (NewgroundsIO.models.objects.Session)
 
 ### clearSession
 
@@ -72,7 +72,7 @@ Encode a model object to a JSON string then encrypts that to a base64 string.  W
 
 Sends an execute object with one or more components to the server.  Call this from executeComponent and executeQueue to handle the actual network transaction.  Should have the following parameters:
 
- * **execute** (NewgroundsIO.models.objects.execute) - The prepared execute object containing one or more component objects.
+ * **execute** (NewgroundsIO.models.objects.Execute) - The prepared execute object containing one or more component objects.
  * **isRedirect** (boolean) - If true, this request should be launched in a new browser tab and will redirect to a proper web URL. 
 
 Component models should all have an _isRedirect_ property indicating the component is designed as a redirect, and a _redirect_ property that can be set to false to override the default behavior.
