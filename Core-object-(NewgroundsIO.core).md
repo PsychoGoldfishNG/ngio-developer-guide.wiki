@@ -1,5 +1,3 @@
-# Core Object
-
 Our core object class will be namespaced to **NewgroundsIO.core**
 
 ## Required Public Properties
