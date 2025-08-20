@@ -1,5 +1,3 @@
-# baseComponent
-
 Methods and properties used by component models go in here.
 
 ## Abstract Properties
