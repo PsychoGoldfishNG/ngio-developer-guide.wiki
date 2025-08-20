@@ -1,7 +1,66 @@
+## Official JSON Document
+
+On the [Newgrounds.IO](https://www.newgrounds.io) site, we host a JSON document that outlines the structure of object models, and component models (including the structure of their corresponding result objects).
+
+You can find this document at [https://www.newgrounds.io/help/objects_and_components.json](https://www.newgrounds.io/help/objects_and_components.json).
+
+The structure of this document will be outlined below.
+
+## Model Generation Tool
+
 We have a NodeJS app you can install into your library project at [https://github.com/PsychoGoldfishNG/ngio-object-model-generator](https://github.com/PsychoGoldfishNG/ngio-object-model-generator)
 
-This works by downloading an up-to-date model document from [https://www.newgrounds.io/help/objects_and_components.json](https://www.newgrounds.io/help/objects_and_components.json) and processing Extended JavaScript templates to generate code files for your library.
+This works by downloading an up-to-date copy of the model document and processing Extended JavaScript templates to generate code files for your library.
 
-If you are unable to run the NodeJS application, you can always try processing the JSON file yourself.
+You will still need to write your base classes from the ground up, but this will save you some work modeling everything out, and you can re-run it to easily model new features as they are added.
 
-You will still likely need to write your base classes from the ground up, but this will save you some work modeling everything out, and you can re-run it to easily model new features as they are added.
+Read the documentation for this tool for more information on how things are structured and rendered.
+
+If you are unable to run the NodeJS application, you can always try processing the JSON file yourself...
+
+## Generating From The JSON Document
+
+If you want to write your own model generator using the official JSON document, you'll need to understand how the document is structured.
+
+First, we are assuming you know what JSON is and how to parse it in your generator code.
+
+Once parsed, you will have a single, top-level object with 2 properties:
+
+ * **objects** - An object containing all our general object models. (things like users, medals, etc)
+ * **components** - An object containing all our component models, and their corresponding result models.
+
+Let's dig a little deeper.
+
+### objects
+
+The objects property contains several objects keyed by their object name.  In this document, object names use CapitalizedCamelCase (first letter is always capitalized).
+
+Keys in this property will be things like **User**, **Error**, **Medal**, **ScoreBoard**, etc.
+
+Each of these objects can have the following keys:
+
+ * **description** (string) - A text description of the object itself.
+ * **properties** (object) - An object keyed by the properties this object model should have, with values providing type details, comments, etc.
+ * **notes** (string) - Additional notes on how this object may be used.  This property may be missing from objects that have no extra notes.
+
+Both the **description** and **notes** values may reference other object models. These references are all prefixed with a # (hash) so you can run string replace functions to format these to whatever namespace/prefix paths you use for object models.
+
+#### Property Objects
+
+Each property object will have a set of values you can use to add comment descriptions, apply type-checking, and so on.
+
+ * **description** (string) - A text description of what the property is for. May refer to other models using a # (hash) prefix.
+ * **required** (boolean) - If present, this value must be set for the object to be considered valid.
+ * **not_required_if** (string) - If this is set, this property will not be required if the matching property has been set (currently used by the Execute model).
+ * **not_used_if** (string) - If this is set, this property should not be included when encoding if the matching property has been set (currently used by the Execute model).
+ * **type** (string) - If present, this will be the native type to cast this value to: 'string', 'int', 'float', 'boolean', 'object' or 'mixed'
+ * **object** (string) - If present, values should be cast to one of our object models. These look like "user", "Medal", "ScoreBoard", etc...
+ * **array** (object) - If present, this can be cast to a typed array.  This object may have the following properties"
+   * **type** (string) - If present, this will be the native type to cast array values to: 'string', 'int', 'float', 'boolean', 'object' or 'mixed'
+   * **object** (string) - If present, array values should be cast to one of our object models. These look like "user", "Medal", "ScoreBoard", etc...
+
+Some objects may have an **array** property AND a **type** or **object** property.  In these cases, the value can be cast to either a flat type/model object OR an array of that type or object.
+
+In your model classes, you may want to store each case as a separate value, with separate getters, and possibly include an _propertyIsArray()_ method to differentiate.  Stricter languages may benefit from this type of separation.
+
+For example, the **NewgroundsIO.models.objects.Request** model can set the **execute** property to either a component model instance, or an array containing multiple component instances.  Your class may have 3 methods to help with this: _executeIsArray()_, _getExecute()_ and _getExecuteArray()_.  You may also need to override the _toJsonObject()_ method to include the appropriate value for encoding.
