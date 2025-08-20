@@ -1,5 +1,3 @@
-# baseResult
-
 Every component will have a corresponding result model.  This class can manage any methods and properties used by all result models.
 
 ## Abstract Properties
