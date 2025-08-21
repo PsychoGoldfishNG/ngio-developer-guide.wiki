@@ -69,7 +69,7 @@ For example, the **NewgroundsIO.models.objects.Request** model can set the **exe
 
 There are 2 object models that will benefit from some special treatment:
 
-### NewgroundsIO.models.objects.Execute
+#### Execute
 
 The execute object is a sort of wrapper for a component model object.  In the JSON document, it has a **component** property that should encode to a string, representing the component string the API expects, and a **parameters** property that should contain all of the properties from the component model object.
 
@@ -79,3 +79,11 @@ Then you can extract componentObject.objectName and set it to the Execute object
 This object IS capable of accepting an arrays for **parameters** as well, allowing you to execute the same component multiple times with different parameter sets.  To support this, you could also consider adding _setComponentArray(componentObjectArray)_ or _attachComponentArray(componentObjectArray)_ methods, and iterate the array into a new array with the values of each component's _toJsonObject()_ result.
 
 However you set this up, this object needs to convert component information to fit inside this Execute object.
+
+#### Result
+
+While there is a model definition for this object, it's not really intended to be used.
+
+#### Response
+
+This model has a **result** property.  When filling this value, you should use the actual result model that corresponds to the calling component.
