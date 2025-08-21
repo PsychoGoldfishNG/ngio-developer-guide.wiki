@@ -54,13 +54,28 @@ Each property object will have a set of values you can use to add comment descri
  * **not_required_if** (string) - If this is set, this property will not be required if the matching property has been set (currently used by the Execute model).
  * **not_used_if** (string) - If this is set, this property should not be included when encoding if the matching property has been set (currently used by the Execute model).
  * **type** (string) - If present, this will be the native type to cast this value to: 'string', 'int', 'float', 'boolean', 'object' or 'mixed'
- * **object** (string) - If present, values should be cast to one of our object models. These look like "user", "Medal", "ScoreBoard", etc...
+ * **object** (string) - If present, values should be cast to one of our object models. These look like "User", "Medal", "ScoreBoard", etc...
  * **array** (object) - If present, this can be cast to a typed array.  This object may have the following properties"
    * **type** (string) - If present, this will be the native type to cast array values to: 'string', 'int', 'float', 'boolean', 'object' or 'mixed'
-   * **object** (string) - If present, array values should be cast to one of our object models. These look like "user", "Medal", "ScoreBoard", etc...
+   * **object** (string) - If present, array values should be cast to one of our object models. These look like "User", "Medal", "ScoreBoard", etc...
 
 Some objects may have an **array** property AND a **type** or **object** property.  In these cases, the value can be cast to either a flat type/model object OR an array of that type or object.
 
 In your model classes, you may want to store each case as a separate value, with separate getters, and possibly include an _propertyIsArray()_ method to differentiate.  Stricter languages may benefit from this type of separation.
 
-For example, the **NewgroundsIO.models.objects.Request** model can set the **execute** property to either a component model instance, or an array containing multiple component instances.  Your class may have 3 methods to help with this: _executeIsArray()_, _getExecute()_ and _getExecuteArray()_.  You may also need to override the _toJsonObject()_ method to include the appropriate value for encoding.
+For example, the **NewgroundsIO.models.objects.Request** model can set the **execute** property to either a component model instance, or an array containing multiple component instances.  Your class could have 3 methods to help with this: _executeIsArray()_, _getExecute()_ and _getExecuteArray()_.  You may also need to override the _toJsonObject()_ method to include the appropriate value for encoding.
+
+## Special Objects
+
+There are 2 object models that will benefit from some special treatment:
+
+### NewgroundsIO.models.objects.Execute
+
+The execute object is a sort of wrapper for a component model object.  In the JSON document, it has a **component** property that should encode to a string, representing the component string the API expects, and a **parameters** property that should contain all of the properties from the component model object.
+
+This class would benefit from a function to attach an actual component model, like _setComponent(componentObject)_ or _attachComponent(componentObject)_.
+Then you can extract componentObject.objectName and set it to the Execute object's **component** property.  You can also extract componentObject.toJsonObject and apply that to the Execute object's **parameters** property.
+
+This object IS capable of accepting an arrays for **parameters** as well, allowing you to execute the same component multiple times with different parameter sets.  To support this, you could also consider adding _setComponentArray(componentObjectArray)_ or _attachComponentArray(componentObjectArray)_ methods, and iterate the array into a new array with the values of each component's _toJsonObject()_ result.
+
+However you set this up, this object needs to convert component information to fit inside this Execute object.
