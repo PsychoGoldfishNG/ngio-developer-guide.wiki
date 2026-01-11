@@ -71,19 +71,52 @@ There are 2 object models that will benefit from some special treatment:
 
 #### Execute
 
-The execute object is a sort of wrapper for a component model object.  In the JSON document, it has a **component** property that should encode to a string, representing the component string the API expects, and a **parameters** property that should contain all of the properties from the component model object.
+The Execute object is used to format any component data being sent to the server.  This object is responsible for formatting component data to the expected format on the server.
 
-This class would benefit from a function to attach an actual component model, like _setComponent(componentObject)_ or _attachComponent(componentObject)_.
-Then you can extract componentObject.objectName and set it to the Execute object's **component** property.  You can also extract componentObject.toJsonObject and apply that to the Execute object's **parameters** property.
+You should add a function to attach an actual component model, like _setComponent(componentObject)_ or _attachComponent(componentObject)_ (use whatever naming convention best suits your platform).
 
-This object IS capable of accepting an arrays for **parameters** as well, allowing you to execute the same component multiple times with different parameter sets.  To support this, you could also consider adding _setComponentArray(componentObjectArray)_ or _attachComponentArray(componentObjectArray)_ methods, and iterate the array into a new array with the values of each component's _toJsonObject()_ result.
+The API will also accept an array of formatted component objects, so you could consider a way to handle that.  Perhaps a _setComponetArray(componentArray)_ method for attaching the whole array at once, and/or an _addComponentToArray(componentObject)_ to add them one by one.  These aren't really necessary, but would cover the full capabilities of the API.
 
-However you set this up, this object needs to convert component information to fit inside this Execute object.
+The API needs to know the name of each component being executed, and what properties to execute with, so you will need to override the default **toJsonObject** method to ensure everything is formatted correctly.
+
+Each formatted object should have two properties:
+
+ * First is the **component** property, which is the name of the component, ie *Medal.unlock*. You can pull this with the component object's **getObjectName** method.
+ * Second is the **parameters** property, which is an object containing all of the appropriate properties from the component object.  You can pull this with the component's **toJsonObject** method.
+
+Once you have constructed a formatted object, you will need to check if the component's **isSecure** property is true.
+
+If it's not secure, you can just use the formatted object as-is.
+
+If it IS secure, you will need to make a new object with a single property: **secure**
+
+The value of this property will be your formatted object as an encrypted/encoded string.  You can get this using **core.encrypt(formattedObject)**.
+
+If you choose to support multiple components, you would start with an empty array and just push formatted/secured objects for each component, then return the array.  Otherwise, you can just return the formatted/secured object.
 
 #### Result
 
-While there is a model definition for this object, it's not really intended to be used.
+While there is a model definition for this object, it's not really intended to be used.  Response objects have a generic 'result' value that should be converted to the specific result model associated with the component.
 
 #### Response
 
-This model has a **result** property.  When filling this value, you should use the actual result model that corresponds to the calling component.
+This model has a **result** property.  When filling this value, you should use the actual result model that corresponds to the calling component.  If you have an Object Factory, this will be the place to use it.  That does make this a mixed type value, which will always be a subclass of **baseComponent**, so be sure to account for that with any strict typing.
+
+## Suggested Heplers for Object Models
+
+Some models would benefit from adding extra methods.  Consider adding the following:
+
+#### Medal
+ * *unlock* - This would be a wrapper for firing the Medal.unlock component using this medal's properties.  It could also check if the medal is already unlocked to avoid unnecessary calls. Call an optional callback component is finished.
+
+#### SaveSlot
+ * *hasData* - Any save slot with an empty *url* property has no data.  You can use this method as a wrapper for checking that.
+ * *clear* - Use this as a wrapper for firing the CloudSave.clear component.  Call an optional callback when the component is finished.
+ * *loadRaw* - Use this to pull the content from the web, via the SaveSlot's *url* property.  Call an optional callback when data has downloaded.
+ * *load* - Use this to run the *loadRaw* function and convert the string data to whatever structure your platform uses.  Call an optional callback when the data is ready.
+ * *setDataRaw* - Use this as a wrapper for firing the CloudSave.setData component.  Call an optional callback when component is complete.
+ * *setData* - Use this to convert structured data to a string format and run the *saveRaw* function.  Call an optional callback when everything is complete.
+
+#### ScoreBoard
+ * *getScores* - Use this as a wrapper for firing the ScoreBoard.getScores component.  Take a 'filters' object, and call a callback when the component completes.  The filter object can contain any of the properties the ScoreBoard.getScores component can use.  Maybe add some validation to ensure the filter values are correct.
+ * *postScore* - Use this as a wrapper for firing the ScoreBoard.postScore component.  Take a 'value', an optional 'tag' and call an optional callback when the component is completed.
