@@ -62,9 +62,9 @@ Clear a saved session object.  Call this when _App.endSession_ is called, or a s
 
 ### encrypt
 
-Encode a model object to a JSON string then encrypts that to a base64 string.  We suggest your model objects have a toJsonString method you can call to get them as a JSON string, but you could also make a method for that in your core class. This method should take 1 parameter:
+Encodes a native object to a JSON string then encrypts that to a base64 string.  This method should take 1 parameter:
 
- * **object** (Any NewgroundsIO.models.* object)
+ * **object** (object)
 
 ### sendRequest
 
