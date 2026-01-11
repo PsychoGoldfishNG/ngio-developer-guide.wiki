@@ -67,7 +67,7 @@ For example, the **NewgroundsIO.models.objects.Request** model can set the **exe
 
 ## Special Objects
 
-There are 2 object models that will benefit from some special treatment:
+There are 2 object models that will benefit from some special treatment, and one you shouldn't actually need:
 
 #### Execute
 
@@ -120,3 +120,7 @@ Some models would benefit from adding extra methods.  Consider adding the follow
 #### ScoreBoard
  * *getScores* - Use this as a wrapper for firing the ScoreBoard.getScores component.  Take a 'filters' object, and call a callback when the component completes.  The filter object can contain any of the properties the ScoreBoard.getScores component can use.  Maybe add some validation to ensure the filter values are correct.
  * *postScore* - Use this as a wrapper for firing the ScoreBoard.postScore component.  Take a 'value', an optional 'tag' and call an optional callback when the component is completed.
+
+## Next
+
+[Now that you have everything you need to use the API, let's simplify things with a Wrapper Object!](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/Wrapper-Object-(NGIO))
