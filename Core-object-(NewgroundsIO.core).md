@@ -33,6 +33,8 @@ Your constructor should take 3 properties:
  * **encryption_key** (string) - required
  * **debug** (boolean) - default to false
 
+Save these values to the matching core property.
+
 This is also where you should be checking for any pre-existing session ids.
 
 First, create a new *NewgroundsIO.session* object and set it to your core's session property.
