@@ -36,7 +36,7 @@ Any time you load session data from the server, the result object will contain a
 
 In the constructor, check to see if such a saved session id exists.  If it does, set your global session object's id to the saved value.
 
-For games hosted directly on newgrounds, you will need to be able to parse the URL your game is running from.  A typical URL will look something lie this: `https://uploads.ungrounded.net/alternate/xxxxxxxxxx/yyyyyyyy_alternate_zzzz_r1.zip/?ngio_session_id=123456789.aBcdEfG123456hiJKLMNoP09876&NewgroundsAPI_PublisherID=1&NewgroundsAPI_SandboxID=fffffffffff&NewgroundsAPI_SessionID=asdfjkl8675309woowooLALA6767&NewgroundsAPI_UserName=SomeUserName&NewgroundsAPI_UserID=123456&ng_username=SomeUserName`
+For games hosted directly on newgrounds, you will need to be able to parse the URL your game is running from.  A typical URL will look something like this: `https://uploads.ungrounded.net/alternate/xxxxxxxxxx/yyyyyyyy_alternate_zzzz_r1.zip/?ngio_session_id=123456789.aBcdEfG123456hiJKLMNoP09876&NewgroundsAPI_PublisherID=1&NewgroundsAPI_SandboxID=fffffffffff&NewgroundsAPI_SessionID=asdfjkl8675309woowooLALA6767&NewgroundsAPI_UserName=SomeUserName&NewgroundsAPI_UserID=123456&ng_username=SomeUserName`
 
 There's a lot of junk in there, mostly used by older legacy APIs.  The only value YOU need to extract from that is the *ngio_session_id* value.
 
