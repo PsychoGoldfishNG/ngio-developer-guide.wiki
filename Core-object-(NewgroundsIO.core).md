@@ -27,7 +27,12 @@ Your core object should have the following public methods:
 
 ## constructor
 
-Your constructor should be where you set the required properties (app_id, encription_key & debug).
+Your constructor should take 3 properties:
+
+ * **app_id** (string) - required
+ * **encryption_key** (string) - required
+ * **debug** (boolean) - default to false
+
 This is also where you should be checking for any pre-existing session ids.
 
 First, create a new *NewgroundsIO.session* object and set it to your core's session property.
