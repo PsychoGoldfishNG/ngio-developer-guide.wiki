@@ -25,6 +25,27 @@ You should also have a few properties for storing things that get returned from 
 
 Your core object should have the following public methods:
 
+## constructor
+
+Your constructor should be where you set the required properties (app_id, encription_key & debug).
+This is also where you should be checking for any pre-existing session ids.
+
+First, create a new *NewgroundsIO.session* object and set it to your core's session property.
+
+Any time you load session data from the server, the result object will contain a session object, and the session object will have a *remember* property.  If this is true, you should save the session.id value locally.
+
+In the constructor, check to see if such a saved session id exists.  If it does, set your global session object's id to the saved value.
+
+For games hosted directly on newgrounds, you will need to be able to parse the URL your game is running from.  A typical URL will look something lie this: `https://uploads.ungrounded.net/alternate/xxxxxxxxxx/yyyyyyyy_alternate_zzzz_r1.zip/?ngio_session_id=123456789.aBcdEfG123456hiJKLMNoP09876&NewgroundsAPI_PublisherID=1&NewgroundsAPI_SandboxID=fffffffffff&NewgroundsAPI_SessionID=asdfjkl8675309woowooLALA6767&NewgroundsAPI_UserName=SomeUserName&NewgroundsAPI_UserID=123456&ng_username=SomeUserName`
+
+There's a lot of junk in there, mostly used by older legacy APIs.  The only value YOU need to extract from that is the *ngio_session_id* value.
+
+If this value is present in the URL, set your session.id value to that.
+
+If none of the above situations occur, you can just keep the session.id undefined.
+
+Note: Just because you have a session id does not mean your player is logged in!  You'll need to validate it with the App.checkSession component first.
+
 ### queueComponent
 
 Adds a component to a queue to be executed in a single call.  Should take 1 parameter:
