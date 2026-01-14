@@ -40,10 +40,10 @@ It is intended for:
 | Component | A Newgrounds.io server component (e.g. `App.startSession`, `Medal.unlock`, etc) |
 | Session | Server-issued object identifying the client |
 | User | Optional user object attached to a session |
-| Passport | The web interface for attaching a user's login to an app session |
-| Callback | Function supplied by the caller that is only executed after an action is completed (typically asynchronous) |
-| Model | An object representing a specific item in the Newgrounds.io ecosystem, such as: (see Model generation) |
+| Passport | The web interface for attaching a user's login to a client session |
+| Model | An object representing a specific item in the Newgrounds.io ecosystem, such as `Newgrounds.io.models.objects.User` |
 | Namespace | A path or prefix used for organizing object types and avoiding naming collisions, for example `Newgrounds.io.models.objects` |
+| Callback | Function supplied by the caller that is only executed after an action is completed (typically asynchronous) |
 
 Specific **models** will be referred to using their presumed **namespace**, for example:
 - `NewgroundsIO.models.objects.User` is an object representing of a Newgrounds user, with `id`, `name`, `url` and `supporter` properties.
@@ -144,7 +144,7 @@ Initializes this object so it can actually be used.  All other public methods re
 
 ---
 
-### hasSession
+### hasSession()
 
 #### Purpose: 
 Checks to see if we have a valid session object.
@@ -162,7 +162,7 @@ NGIO.init() must have been previously called.
 
 ---
 
-### hasUser
+### hasUser()
 
 #### Purpose: 
 Checks to see if we have a user associated with a session.
@@ -180,10 +180,16 @@ NGIO.init() must have been previously called.
 
 ---
 
-### openPassport
+### openPassport(target)
 
 #### Purpose: 
 Opens the URL for players to log in and attach their user to an existing session. Also notes that a Passport window is open, which will help inform future session checks that we are likely waiting for the user to finish logging in.
+
+#### Parameters: 
+  **target**
+  - **Type**: String
+  - **Default Value**: _blank
+  - **Description**: An optional browser target window
 
 #### Returns: 
 Boolean - true if the URL was opened.
@@ -199,3 +205,81 @@ NGIO.init() must have been previously called.
 
 ---
 
+### checkSession(callback)
+
+#### Purpose: 
+Provides a simplified wrapper for checking the current status of a client session. Result is sent to a user-provided callback.
+
+#### Returns: 
+Nothing. Will trigger the provided callback one time instead.
+
+#### Required:
+NGIO.init() must have been previously called.
+
+#### Behavior: 
+- Create a `sessionStatus` object with the following properties:
+  - **status**
+    - **Type**: String
+    - **Default Value**: NGIO.SESSION_STATUS_UNINITIALIZED
+    - **Description**: One of our constant SESSION_STATUS_XXXX codes, indicating the current session state.
+  - **user**
+    - **Type**: A NewgroundsIO.models.objects.User object, or null
+    - **Default Value**: null
+    - **Description**: The user associated with the client session, or null if none have logged in yet.
+  - **error**
+    - **Type**: A NewgroundsIO.models.objects.Error object, or null
+    - **Default Value**: null
+    - **Description**: If there was a problem with this session, this will contain the error details.
+
+- Determine if we have a complete session and user already using `hasUser()`.
+- If we have a complete session with an attached user:
+  - Set the `status` value of **sessionStatus** to NGIO.SESSION_STATUS_LOGGED_IN.
+  - Set the `user` value of **sessionStatus** to the user object attached to the active session.
+  - Trigger the callback with the **sessionStatus** object and exit the function.
+
+- Determine if we have a valid session object using `hasSession()`.  
+- If there is no valid session:
+  - Create a new `NewgroundsIO.models.components.App.startSession` component.
+  - Use the core to execute the component, and when it has completed:
+    - Set **lastCheckSessionTime** to the current date/timestamp
+    - Check the **success** value in the result object:
+      - If success was true:
+        - Set the `status` value of **sessionStatus** to NGIO.SESSION_STATUS_NOT_LOGGED_IN.
+      - Or, if the result object has an `error` value:
+        - Set the `status` value of **sessionStatus** to NGIO.SESSION_STATUS_ERROR.
+        - Set the `error` value of **sessionStatus** to the `error` value of the result object.
+      - Otherwise:
+        - Create a new `NewgroundsIO.models.objects.Error` object and set it's `message` property to *"Either the server is unavailable, or something went wrong with the request"*
+        - Set the `status` value of **sessionStatus** to NGIO.SESSION_STATUS_ERROR.
+        - Set the `error` value of **sessionStatus** to the new Error object.
+    - Trigger the callback with the **sessionStatus** object and exit the function.
+
+- Check the value of **passportIsOpen**.
+  - If the value is true:
+    - Set the `status` value of **sessionStatus** to NGIO.SESSION_STATUS_WAITING_FOR_USER.
+    - Trigger the callback with the **sessionStatus** object and exit the function.
+
+- Check the current date/timestamp against **lastCheckSessionTime**.  
+  - If **lastCheckSessionTime** is set, and the difference between it and the current time is less than CHECKSESSION_THROTTLE_TIME:
+    - Set the `status` value of **sessionStatus** to NGIO.SESSION_STATUS_NOT_LOGGED_IN. 
+    - Trigger the callback with the **sessionStatus** object and exit the function.
+
+- Create a new `NewgroundsIO.models.components.App.checkSession` component.
+- Use the core to execute the component, and when it has completed:
+  - Set **lastCheckSessionTime** to the current date/timestamp
+  - Check the **success** value in the result object:
+    - If success was true:
+       - Check the core's `session` value for a `user` object.
+       - If there is a `user` value:
+         - Set the `status` value of **sessionStatus** to NGIO.SESSION_STATUS_LOGGED_IN.
+         - Set the `user` value of **sessionStatus** to the user object from the session.
+       - Otherwise:
+         - Set the `status` value of **sessionStatus** to NGIO.SESSION_STATUS_NOT_LOGGED_IN.
+    - Or, if the result object has an `error` value:
+      - Set the `status` value of **sessionStatus** to NGIO.SESSION_STATUS_ERROR.
+      - Set the `error` value of **sessionStatus** to the `error` value of the result object.
+    - Otherwise:
+      - Create a new `NewgroundsIO.models.objects.Error` object and set it's `message` property to *"Either the server is unavailable, or something went wrong with the request"*
+      - Set the `status` value of **sessionStatus** to NGIO.SESSION_STATUS_ERROR.
+      - Set the `error` value of **sessionStatus** to the new Error object.
+  - Trigger the callback with the **sessionStatus** object and exit the function.
