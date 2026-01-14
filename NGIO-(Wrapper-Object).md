@@ -40,6 +40,7 @@ It is intended for:
 | Component | A Newgrounds.io server component (e.g. `App.startSession`, `Medal.unlock`, etc) |
 | Session | Server-issued object identifying the client |
 | User | Optional user object attached to a session |
+| Passport | The web interface for attaching a user's login to an app session |
 | Callback | Function supplied by the caller that is only executed after an action is completed (typically asynchronous) |
 | Model | An object representing a specific item in the Newgrounds.io ecosystem, such as: (see Model generation) |
 | Namespace | A path or prefix used for organizing object types and avoiding naming collisions, for example `Newgrounds.io.models.objects` |
@@ -140,6 +141,61 @@ Initializes this object so it can actually be used.  All other public methods re
   - Use the `appId`, `encryptionKey` and `useDebugMode` parameters to set a new `NewgroundsIO.core` object to our read-only core property
   - Set the `appVersion` property to the value of the `appVersion` parameter.
   - Create a new `NewgroundsIO.models.components.App.logView` component and execute it using the core to automatically log a new view of this app.
+
+---
+
+### hasSession
+
+#### Purpose: 
+Checks to see if we have a valid session object.
+
+#### Returns: 
+Boolean - true if session is valid.
+
+#### Required:
+NGIO.init() must have been previously called.
+
+#### Behavior: 
+- Check if we have a core instance. If not throw an error.
+- Check if core has a `session` value and the session object has an `id` value.  If so, return true.
+- Otherwise, return false.
+
+---
+
+### hasUser
+
+#### Purpose: 
+Checks to see if we have a user associated with a session.
+
+#### Returns: 
+Boolean - true if we have a user.
+
+#### Required:
+NGIO.init() must have been previously called.
+
+#### Behavior:
+- Check if we have a valid session using hasSession(). If not, return false.
+- Check if core.session.user is set and core.session.user.id is greater than zero.  If so, return true.
+- Otherwise return false.
+
+---
+
+### openPassport
+
+#### Purpose: 
+Opens the URL for players to log in and attach their user to an existing session. Also notes that a Passport window is open, which will help inform future session checks that we are likely waiting for the user to finish logging in.
+
+#### Returns: 
+Boolean - true if the URL was opened.
+
+#### Required:
+NGIO.init() must have been previously called.
+
+#### Behavior:
+- Check if we have a valid session using hasSession(). If not, return false.
+- Check if `passportIsOpen` is true.  If so, return false.
+- Check if core.session has a `passport_url` value.  If not return false.
+- Otherwise, open the `passport_url` in a new browser window and set `passportIsOpen` to true.
 
 ---
 
