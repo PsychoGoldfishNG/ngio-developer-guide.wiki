@@ -1,0 +1,454 @@
+# AppState
+
+## Namespace:
+`NewgroundsIO`
+
+## Overview
+
+The **AppState** object stores and manages application data loaded from the server. It serves as a single point of access for the most recent state of values and objects, using observer patterns to keep data synchronized without storing objects directly in core or wrapper components.
+
+This document describes **what the class does and why**, not how it is written in any specific programming language.
+
+It is intended for:
+- Developers (including amateur and self-taught)
+- Contributors working in different languages
+- AI/LLM-based code generators
+- Design and planning discussions
+- Encouraging consistent design across different platforms
+
+
+## Design Goals
+- **Persistent** - Maintains up-to-date application data available throughout the current session.
+- **Predictable Values** - Objects are cast to predictable types to minimize abstraction.
+- **Single Setter Method** - The `setValueFromResult()` method handles all value updates, typecasting, and observer patterns.
+
+---
+
+## Static Read-only Properties:
+These are properties that can be read globally, by any script, without creating an object first. They cannot be modified.
+
+### `dataProperties`
+- **Description**: A list containing the property names of app state data that needs to be loaded from the server.
+- **Type**: Array/List
+- **Value**: A list with the following values
+```
+    [
+        'gatewayVersion',
+        'currentVersion',
+        'hostApproved',
+        'saveSlots',
+        'scoreBoards',
+        'medals',
+        'medalScore'
+    ]
+```
+
+---
+
+## Public Properties:
+These properties can be read and modified by other scripts.
+
+### passportIsOpen
+- **Description**: Set to true when a user opens Newgrounds Passport in a new window. This helps `getSessionStatus()` determine what status code to return.
+- **Type**: Boolean
+- **Default Value**: false
+
+---
+
+## Read-only Properties
+These are properties other scripts can access but not modify. Use `setValueFromResult()` to update these.
+
+### host
+- **Description**: The domain hosting this app if it is running in a web browser, or "N/A" if unknown.
+- **Type**: String
+- **Default Value**: N/A
+
+### sessionStorageKey
+- **Description**: A unique key used to avoid naming collisions when saving session IDs.
+- **Type**: String
+- **Default Value**: null
+
+### core
+- **Description**: This object handles all of the complex data validation, network communication and observer-style object updates. Used to get the App ID.
+- **Type**: A `NewgroundsIO.core` instance.
+
+### session
+- **Description**: An object that manages the current client session.
+- **Type**: A `NewgroundsIO.models.objects.Session` object.
+- **Default Value**: A new `NewgroundsIO.models.objects.Session` instance.
+
+### gatewayVersion
+- **Description**: The current version of the API gateway/endpoint script (uses XX.XXX.XXX format).
+- **Type**: String
+- **Default Value**: null
+
+### currentVersion
+- **Description**: The latest production version of this project as set in your Newgrounds project. Should be an XX.XXX.XXXX style version number.
+- **Type**: String
+- **Default Value**: null
+
+### clientDeprecated
+- **Description**: Is set to true if the local version sent to the server doesn't match the version set in the Newgrounds project.
+- **Type**: Boolean
+- **Default Value**: false
+
+### hostApproved
+- **Description**: Is set to false if the site hosting this app isn't allowed in the Newgrounds project settings.
+- **Type**: Boolean
+- **Default Value**: true
+
+### saveSlots
+- **Description**: A list of SaveSlot objects, or null if the *CloudSave.loadSlots* is never called.
+- **Type**: A list/array of `NewgroundsIO.models.objects.SaveSlot` objects.
+- **Default Value**: null
+
+### scoreBoards
+- **Description**: A list of ScoreBoard objects, or null if the *ScoreBoard.getBoards* is never called.
+- **Type**: An array of `NewgroundsIO.models.objects.ScoreBoard` objects.
+- **Default Value**: null
+
+### medals
+- **Description**: A list of Medal objects, or null if the *Medal.getList* is never called.
+- **Type**: An array of `NewgroundsIO.models.objects.Medal` objects.
+- **Default Value**: null
+
+### medalScore
+- **Description**: The total medal score points earned by the user, or null if *Medal.getMedalScore* or *Medal.unlock* has never been called.
+- **Type**: Number
+- **Default Value**: 0
+
+---
+
+## Private Properties 
+These are properties only used internally by this object.
+
+### dataLoaded
+- **Description**: A list of data properties that have been loaded from the server (such as 'currentVersion', 'scoreBoards', 'medalScore', etc.).
+- **Type**: Array/List
+- **Default Value**: Empty Array/List
+
+---
+
+## Constructor(core)
+
+#### Purpose: 
+Initializes the AppState object and attaches a reference to the related **Core** object. Looks for any existing session ID values, and extracts the host domain if this app is hosted on the web.
+
+#### Parameters:
+`core`
+- **Description**: The **Core** instance we are tracking the app state of.
+- **Type**: `NewgroundsIO.core`
+- **Required**
+
+#### Behavior:
+
+- Save the provided `core`.
+- Set `session` to  new `NewgroundsIO.models.objects.Session` model.
+- Set `sessionStorageKey` to a unique value, using the App ID, for example:
+  'ngio-saved-session-id-for-<`core.appId`>'
+  - **Note**: It is very important for storage keys to contain the App ID! Apps hosted on the same host as other public uploads all tend to write local values to the same space. If you simply called it 'ngio-saved-session-id', every single game using your library would write to the same value, breaking saved sessions across other games.
+
+- Using `sessionStorageKey`, check to see if a session ID has been saved.
+  - If so:
+    - Save it to the `id` property of our `session` model.
+  - Otherwise:
+    - Check if this app is hosted on the web. If so:
+      - Attempt to extract the `ngio_session_id` parameter in the hosted URL's query string. If this value exists:
+        - Save it to the `id` property of our `session` model.
+
+- Check if this app is running in a web browser. If so:
+  - Check the URL to see how this is hosted. (The host URL will start with **http** for web hosted, and **file** if running locally).
+  - If the app is web hosted:
+    - Extract the host domain (`uploads.ungrounded.net`, for example) and save it to our `host` value.
+  - If the app is running locally:
+    - Set our `host` value to `localHost`.
+
+---
+
+## Public API 
+These are methods other scripts can access.
+
+### loadData(propertyNames, callback)
+
+#### Purpose:
+Loads requested state data from the server in a single request.
+
+**Note**: The `saveSlots` property will be empty and `medals` will not show unlock status if this is called before obtaining a session with an attached user.
+
+#### Parameters:
+`propertyNames`
+- **Description**: A list of AppState properties we want to load. Values must exist in the `dataProperties` list.
+- **Type**: Array/List
+- **Required**
+
+`callback`
+- **Signature**: `callback(appState, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+This `NewgroundsIO.AppState` instance.
+
+#### Behavior:
+- If `propertyNames` is empty, throw an error.
+- If `propertyNames` contains any values that don't exist in the `dataProperties` list, throw an error.
+
+- For each property name:
+
+  - Create and configure the matching **Component** model:
+
+    - If the property name is `gatewayVersion` use a `NewgroundsIO.models.components.Gateway.getVersion` object.
+
+    - If the property name is `currentVersion` use a `NewgroundsIO.models.components.App.getCurrentVersion` object.
+      - Set its `version` property to `core.buildVersion`
+
+    - If the property name is `hostApproved` use a `NewgroundsIO.models.components.App.getHostLicense` object.
+      - Set its `host` property to our local `host` value
+
+    - If the property name is `saveSlots` use a `NewgroundsIO.models.components.CloudSave.loadSlots` object.
+
+    - If the property name is `medals` use a `NewgroundsIO.models.components.Medal.getList` object.
+
+    - If the property name is `medalScore` use a `NewgroundsIO.models.components.Medal.getMedalScore` object.
+
+    - If the property name is `scoreBoards` use a `NewgroundsIO.models.components.ScoreBoard.getBoards` object.
+
+  - Use `core.queueComponent()` to add the new component to the execute list.
+
+- Run `core.executeQueue()`. When it completes:
+  - Set an `error` value to null.
+  - Check the response for a `success` property. If it is false:
+    - Set the `error` value to the `error` property in the response object.
+  - Fire the `callback` using this **AppState** instance, and the `error` value (or null if no value) as parameters.
+
+---
+
+### hasLoaded(propertyName)
+
+#### Purpose:
+Indicates if a specified value has been loaded from the server. Used to inform developers when they try to use this object without first populating it.
+
+#### Parameters:
+`propertyName`
+- **Description**: A key matching the name of one of our state properties, for example 'medals', 'scoreBoards', 'currentVersion', etc.
+- **Type**: String
+- **Required**
+
+#### Returns:
+Boolean - True if the requested `propertyName` property has been loaded.
+
+#### Behavior:
+- Check if the `propertyName` string exists in the `dataProperties` list.
+  - If it doesn't, throw an error.
+
+- Check if the `propertyName` string exists in the `dataLoaded` list.
+  - If it does, return true.
+  - Otherwise, return false.
+
+---
+
+### getSessionStatus()
+
+#### Purpose: 
+Checks the App state properties to determine the status of the current client session.
+
+#### Returns:
+A `NewgroundsIO.SessionStatus` object.
+
+#### Behavior: 
+- Create a new `NewgroundsIO.SessionStatus` object named `sessionStatus`.
+
+- Check the `session` model...
+
+  - If `session` has no `id`:
+    - Return `sessionStatus` as-is (this is an uninitialized session).
+
+  - If the `expired` property of `session` is true:
+      - Run the `reset()` method of `session`.
+      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.EXPIRED`. (We are resetting to an uninitialized state, but want to inform the calling script that the session has expired)
+      - Return `sessionStatus`.
+
+  - If `session` has an `error` value:
+    - If the `code` value of the `error` is `NewgroundsIO.Errors.CANCELLED_SESSION`:
+      - Run the `reset()` method of `session`.
+      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.LOGIN_CANCELLED`. (We are resetting to an uninitialized state, but want to inform the calling script that the user cancelled the login)
+      - Return `sessionStatus`.
+
+    - Otherwise:
+      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.ERROR`.
+      - Set the `error` value of `sessionStatus` to the `error` from `session`.
+      - Return `sessionStatus`.
+
+  - If the `user` property of `session` is set:
+      - Set the `user` value of `sessionStatus` to the `user` from `session`.
+      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.LOGGED_IN`. (The user has logged in and this session can be used for everything!)
+      - Return `sessionStatus`.
+  
+  - If the `passport_url` value of `session` is not set:
+      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.UNVERIFIED`. (We have a session ID, but haven't verified it with `App.checkSession`)
+      - Return `sessionStatus`.
+  
+  - If `passportIsOpen` is true:
+      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.WAITING_FOR_PASSPORT`. (We have a valid session, but are waiting for the user to finish logging in to attach a `user` to it)
+      - Return `sessionStatus`.
+
+  - Otherwise:
+      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`. (We have a valid session, but the user will need to log in to attach a `user` to it)
+      - Return `sessionStatus`.
+
+---
+
+### setValueFromResult(resultObject)
+
+#### Purpose: 
+Checks the provided result object and assigns it to the appropriate property if applicable. 
+
+Uses observer-style patterns whenever possible to update existing objects instead of replacing them. All object models should have an `importFromObject()` method for this purpose (inherited from BaseObject).
+
+#### Parameters:
+`resultObject`
+- **Description**: A result model extended from the **baseResult** class.
+- **Type**: A `NewgroundsIO.models.baseResult` object.
+- **Required**
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- Check the `resultObject`'s `getObjectName()` method.
+
+- If the name is "Gateway.getVersion"
+   - Set `gatewayVersion` to the `resultObject`'s `version` property.
+   - Call `setLoaded('gatewayVersion')`.
+    
+- If the name is "App.checkSession" or "App.startSession"
+  - If the `session` property hasn't been set yet:
+    - Set `session` to the `resultObject`'s `session` property.
+    - Call `setLoaded('session')`.
+  - Otherwise:
+    - Use `session`'s `importFromObject()` method with `resultObject`'s `session` property.
+    
+- If the name is "App.getCurrentVersion":
+  - Set the `currentVersion` property to `resultObject`'s `current_version` value.
+  - Set the `clientDeprecated` property to `resultObject`'s `client_deprecated` value.
+  - Call `setLoaded('currentVersion')` and `setLoaded('clientDeprecated')`.
+
+- If the name is "App.getHostLicense":
+  - Set the `hostApproved` property to `resultObject`'s `host_approved` value.
+  - Call `setLoaded('hostApproved')`.
+
+- If the name is "CloudSave.loadSlots":
+  - If the `saveSlots` property hasn't been set yet:
+    - Set the `saveSlots` property to `resultObject`'s `slots` value.
+    - Call `setLoaded('saveSlots')`.
+
+  - Otherwise:
+    - Compare the `id` property of the `slots` in `resultObject` with the ones in `saveSlots`.
+    - For each matching pair, use `importFromObject()` to update the existing SaveSlot object with new data.
+
+- If the name is "CloudSave.setData":
+
+  - Do the following only if the `saveSlots` property has been set (we expect people to load the slot list before saving to it):
+    - Find the **SaveSlot** that has the same `id` as the `slot` in `resultObject` and use `importFromObject()` to update it with the new values.
+
+- If the name is "Medal.getList":
+  - If the `medals` property hasn't been set yet:
+    - Set the `medals` property to `resultObject`'s `medals` value.
+    - Call `setLoaded('medals')`.
+
+  - Otherwise:
+    - Compare the `id` property of the `medals` in `resultObject` with the ones in `medals`.
+    - For each matching pair, use `importFromObject()` to update the existing Medal object with new data.
+
+- If the name is "Medal.getMedalScore":
+  - Set the `medalScore` property to `resultObject`'s `medal_score` value.
+  - Call `setLoaded('medalScore')`.
+
+- If the name is "Medal.unlock", we'll need to update the affected medal in our `medals` list, and store the updated medal score:
+  - Set the `medalScore` property to `resultObject`'s `medal_score` value.
+  - Call `setLoaded('medalScore')`.
+
+  - Do the following only if the `medals` property has been set (we expect people to have loaded the medal list before unlocking them):
+
+    - Find the **Medal** that has the same `id` as the `medal` in `resultObject` and use `importFromObject()` to update it with the new values.
+
+- If the name is "ScoreBoard.getBoards":
+  - If the `scoreBoards` property hasn't been set yet:
+    - Set the `scoreBoards` property to `resultObject`'s `scoreboards` value.
+    - Call `setLoaded('scoreBoards')`.
+  
+  - Otherwise:
+  
+    - `resultObject` will have a `scoreboards` property that is an array/list of `NewgroundsIO.models.objects.ScoreBoard` objects.
+
+    - Compare the `id` property of each board in the result object with the boards in our `scoreBoards` list.
+      - For each matching pair, use `importFromObject()` to update the existing ScoreBoard object with new data.
+
+- Always:
+  - Determine if we should be saving the current session ID:
+    - Check if `session`'s `remember` property is true. If so:
+      - Save the `id` value of `session` locally. If you are required to provide an expiration time, set it to 30 days from now.
+  - If `passportIsOpen` is true, try to determine if it's still open:
+    - Check the `session` object and set `passportIsOpen` to false if any of these conditions are met:
+      - `session` has no `id` value (session has likely been reset).
+      - `expired` value of `session` is true (session expired).
+      - `session` has a valid `user` value (login process is complete).
+      
+**Note**: In strictly typed languages, the above cases may need to cast the `resultObject` to a specific result model. For example, if `getObjectName()` is *App.checkSession*, you may need to cast it to a `NewgroundsIO.models.results.App.checkSession` instance to access its specific properties.
+
+---
+
+### onSessionCleared()
+
+#### Purpose:
+Clears any session-specific information from the various values and objects we are observing.
+
+Respects the observer pattern by calling reset methods on observed objects.
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+
+- Run the `reset()` method of the `session` object.
+
+- If `saveSlots` has been set:
+  - Run the `reset()` method of each **SaveSlot** object.
+
+- If `medals` has been set:
+  - Run the `reset()` method of each **Medal** object.
+
+- Set `medalScore` to zero.
+
+- Set `passportIsOpen` to false.
+
+**Notes:**
+ - If new features are added to Newgrounds.io that can be affected by a session reset, you will need to implement that here.
+
+---
+
+## Private Methods 
+These are methods hidden from other scripts.
+
+### setLoaded(propertyName)
+
+#### Purpose:
+Notes that the data associated with `propertyName` has been loaded from the server.
+
+#### Parameters:
+`propertyName`
+- **Description**: A key matching the name of one of our state properties, for example 'medals', 'scoreBoards', 'currentVersion', etc.
+- **Type**: String
+- **Required**
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- Check if the `propertyName` string exists in the `dataProperties` list.
+  - If it doesn't, throw an error.
+
+- Check if the `propertyName` string exists in the `dataLoaded` list.
+  - If it does, return.
+
+- Otherwise, add `propertyName` to the `dataLoaded` list.

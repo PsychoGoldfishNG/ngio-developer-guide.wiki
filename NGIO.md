@@ -1,0 +1,1451 @@
+# NGIO Wrapper Class
+
+## Overview
+
+The **NGIO** wrapper is a static helper that sits on top of the core NGIO system. It exists to make the API easier to use for games and applications by:
+
+- Managing session state in a safe, centralized way
+- Preventing unnecessary server calls
+- Providing a simple API for games and apps
+- Hiding lower-level component and networking complexity
+- Providing a consistent, beginner-friendly interface
+
+This document describes **what the class does and why**, not how it is written in any specific programming language.
+
+It is intended for:
+- Developers (including amateur and self-taught)
+- Contributors working in different languages
+- AI/LLM-based code generators
+- Design and planning discussions
+- Encouraging consistent design across different platforms
+
+---
+
+## Design Goals
+
+- **Static**: All properties and methods are exposed at the class level
+- **Simplified Interfaces**: Wrap complicated processes and component execution
+- **Predictable Output**: All callbacks receive predictable data shapes
+- **Safe Defaults**: Missing data never causes crashes
+- **Asynchronous Execution**: Methods communicating with the API server run callback code after the server responds, without blocking execution
+
+---
+
+## Constants
+These are set once and never change.
+
+### CHECKSESSION_THROTTLE_TIME
+- **Description**: The number of seconds to wait between sending App.checkSession or App.startSession requests (used to avoid flooding the server).
+- **Type**: Integer
+- **Value**: 3
+
+### KEEP_ALIVE_TIME
+- **Description**: The keepAlive function will run once every 300 seconds (5 minutes) to ensure any active sessions do not expire.
+- **Type**: Integer
+- **Value**: 300
+
+---
+
+## Read-Only Static Properties
+These are properties other scripts can access but not replace.
+
+### `core`
+- **Description**: This object handles all of the complex data validation, network communication and observer-style object updates. (Making this public grants access to advanced use cases outside of this wrapper)
+- **Type**: A `NewgroundsIO.Core` instance.
+- **Notes**: 
+  - `core.executeComponent(component, callback)` executes a component model. If the component's `isRedirect` property is true, the component will be loaded in a new browser window (using the component's `browserTarget` property, which defaults to `'_blank'`) and the callback will not be triggered. Otherwise, the component executes normally and calls the callback when complete.
+
+---
+
+## Private Static Properties
+These are properties only used internally by this object.
+
+### `lastCheckSessionTime`
+- **Description**: Used to store the last time an App.checkSession or App.startSession request happened.
+- **Type**: Date or Timestamp
+- **Default Value**: null
+
+### `lastKeepAliveTime`
+- **Description**: Used to store the last time `keepAlive()` was called.  If `startKeepAliveTimer()` is implemented, this is not needed.
+- **Type**: Date or Timestamp
+- **Default Value**: null
+- **Optional Property**
+
+---
+
+## Public Static API
+These are methods other scripts can access.
+
+### init(`appId`, `encryptionKey`, `buildVersion`, `useDebugMode`)
+**Asynchronous**: No
+
+#### Purpose: 
+Initializes the global **Core** object and starts the keep-alive timer (if timers are supported).
+
+#### Parameters: 
+`appId`
+- **Description**: This is the App ID provided by Newgrounds, used to identify a specific game or app.
+- **Type**: String
+- **Required**
+
+`encryptionKey`
+- **Description**: This is the encoded encryption key provided by Newgrounds, used for obfuscating specific components to help prevent cheating.
+- **Type**: String
+- **Required**
+
+`buildVersion`
+- **Description**: This is used to store the version number of this specific build in XX.XXX.XXX style formatting.  This can be compared to a version number saved on the server to notify users when a new version is available.
+- **Type**: String
+- **Optional**
+- **Default Value**: null
+
+`useDebugMode`
+- **Description**: Set this to true if you want to enable debug mode. This will prevent API calls from actually saving to the server, and will include additional information when handling network input and output.  For example, calling the Medal.unlock component will return the expected server response, but the medal won't actually be unlocked to your account.  The **Core** object may also log additional information to debug consoles if this is true.
+- **Type**: Boolean
+- **Optional**
+- **Default Value**: false
+
+#### Returns:
+Nothing.
+
+#### Behavior: 
+- Check if `core` has already been set, and if so, throw an error.
+
+- Create a new `NewgroundsIO.Core` instance (using the provided `appId`, `encryptionKey`, `buildVersion`, and `useDebugMode` parameters) and set it to the `core` property.
+- Create a new `NewgroundsIO.models.components.App.logView` component.
+- Call `core.executeComponent(component, null)` to automatically log a new view event.
+- Call `startKeepAliveTimer()` if it has been implemented.
+
+---
+
+### hasSession()
+**Asynchronous**: No
+
+#### Purpose: 
+Checks to see if we have a valid session object.
+
+#### Returns: 
+`hasSession`
+- **Description**: True if we have a session with an id value, and it's not expired.
+- **Type**: Boolean
+
+#### Behavior: 
+- If `core` is not set, throw an error.
+
+- If `core.appState.session` isn't set, `core.appState.session.id` is empty, or `core.appState.session.expired` is true:
+  - Return false.
+
+- Otherwise, return true.
+
+---
+
+### hasUser()
+**Asynchronous**: No
+
+#### Purpose: 
+Checks to see if we have a user associated with a session.
+
+#### Returns: 
+`hasUser`
+- **Description**: True if we have a session with an attached user model.
+- **Type**: Boolean
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- If `hasSession()` is false:
+  - Return false.
+
+- If `core.appState.session.user` is not set, return false.
+- Otherwise, return true.
+
+---
+
+### getUser()
+**Asynchronous**: No
+
+#### Purpose: 
+Gets the User object associated with the client session, or null if no user is attached.
+
+#### Returns:
+`user`
+- **Description**: The **User** model attached to the session, or null if no user or session exist yet.
+- **Type**: A `NewgroundsIO.models.objects.User` object or null.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- If `hasUser()` is true:
+  - Return `core.appState.session.user`.
+- Otherwise:
+  - Return null.
+
+---
+
+### openPassport(`target`)
+**Asynchronous**: No
+
+#### Purpose: 
+Opens the URL for players to log in and attach their user to an existing session. Also notes that a Passport window is open, which will help inform future session checks that we are likely waiting for the user to finish logging in.
+
+#### Parameters: 
+`target`
+- **Description**: An optional browser target window
+- **Type**: String
+- **Optional**
+- **Default Value**: _blank
+
+#### Returns: 
+`passportIsOpen`
+- **Description**: True if the passport URL was opened.
+- **Type**: Boolean
+
+#### Notes:
+In web-based apps, this must be called from an input event, or the browser security will block it as an unwanted popup.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- If `hasSession()` is false (we can't log in yet), or `hasUser()` is true (we already have logged in):
+  - Return false.
+
+- If `core.appState.passportIsOpen` is true (we've already opened Passport):
+  - Return false.
+
+- If `core.appState.session.passport_url` is empty (we likely need to load the session state still):
+  - Return false.
+
+- Use a platform-specific method to open `core.appState.session.passport_url` in a new browser window with `target` as the window name.
+- Set `core.appState.passportIsOpen` to true.
+- Return true.
+
+---
+
+### keepAlive()
+**Asynchronous**: No
+
+#### Purpose:
+Executes the **Gateway.ping** component if we have an authenticated session with an attached user.
+
+#### Notes:
+If `startKeepAliveTimer()` is implemented, this should probably be a private method, as users wouldn't need to call it directly.
+
+#### Returns:
+Nothing.
+
+#### Behavior: 
+- If `core` is not set, throw an error.
+
+- If `hasUser()` is false, return (we only want to keep authenticated sessions from expiring).
+
+- If `startKeepAliveTimer` is not implemented, make sure this call won't flood the server:
+  - compare the current date/timestamp to `lastKeepAliveTime`.
+    - if `lastKeepAliveTime` is set and less than KEEP_ALIVE_TIME seconds have elapsed, return.
+    - otherwise update `lastKeepAliveTime` to the current date/timestamp.
+
+- Create a new `NewgroundsIO.models.components.Gateway.ping` component.
+- Call `core.executeComponent(component, null)` to execute it.
+
+---
+
+### checkSession(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose: 
+Provides a simplified wrapper for checking the current status of a client session. Result is sent to a user-provided callback. Updates to sessions will be automatically reflected in the core's `session` object
+
+#### Parameters: 
+`callback`
+- **Signature**: `callback(sessionStatus)`
+- **Type**: Function
+- **Optional**
+
+#### Returns: 
+Nothing.
+
+#### Callback Parameters:
+`sessionStatus`:
+- **Description**: An up-to-date object representing the status of the current client session.
+- **Type**: `NewgroundsIO.SessionStatus`
+- **Required**
+
+#### Behavior: 
+- If `core` is not set, throw an error.
+
+- First create a new `sessionStatus` object that will contain all of our session status information. Populate it with the following values:
+  - `status`
+    - **Type**: String
+    - **Value**: `NewgroundsIO.SessionStatus.UNINITIALIZED`
+    - **Description**: One of our constant `NewgroundsIO.SessionStatus.XXXX` codes, indicating the current session state.
+  - `user`
+    - **Type**: A NewgroundsIO.models.objects.User object, or null
+    - **Value**: null
+    - **Description**: The user associated with the client session, or null if none have logged in yet.
+  - `error`
+    - **Type**: A NewgroundsIO.models.objects.Error object, or null
+    - **Value**: null
+    - **Description**: If there was a problem with this session, this will contain the error details.
+
+- Determine if we have a complete session and user already using `hasUser()`.
+- If we have a complete session with an attached user, we can assume the user is logged in and their session is valid. Do the following:
+  - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.LOGGED_IN`.
+  - Set the `user` value of **sessionStatus** to the user object attached to the active session.
+  - Trigger the callback with the **sessionStatus** object and exit the function.
+
+- Determine if we have a valid session object using `hasSession()`.  
+- If there is no valid session, we'll need to obtain a new one from the server.  Do the following:
+  - Create a new `NewgroundsIO.models.components.App.startSession` component.
+  - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that will execute when the component has completed:
+    - Set **lastCheckSessionTime** to the current date/timestamp
+    - Check the **success** value in the result object:
+      - If success was true:
+        - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`.
+      - Or, if the result object has an `error` value:
+        - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
+        - Set the `error` value of **sessionStatus** to the `error` value of the result object.
+      - Otherwise:
+        - Create a new `NewgroundsIO.models.objects.Error` object and set it's `message` property to *"Either the server is unavailable, or something went wrong with the request"*
+          - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
+          - Set the `error` value of **sessionStatus** to the new Error object.
+      - Trigger the callback with the **sessionStatus** object and exit the function.
+
+- Check the value of `core.appState.passportIsOpen`.
+  - If the value is true, we can assume the user is focused on the login page. Do the following:
+    - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.WAITING_FOR_USER`.
+    - Trigger the callback with the **sessionStatus** object and exit the function.
+
+- Check the current date/timestamp against **lastCheckSessionTime**.  
+  - If **lastCheckSessionTime** is set, and the difference between it and the current time is less than CHECKSESSION_THROTTLE_TIME, we can throttle unnecessary server requests by doing the following:
+    - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`. 
+    - Trigger the callback with the **sessionStatus** object and exit the function.
+
+- If we get to this point, we have a valid session with no attached user.  We will need to check the server to see if that has changed by doing the following:
+  - Create a new `NewgroundsIO.models.components.App.checkSession` component.
+  - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that will execute when the component has completed:
+    - Set **lastCheckSessionTime** to the current date/timestamp
+    - Check the **success** value in the result object:
+      - If success was true:
+         - Check `core.appState.session` for a `user` object.
+         - If there is a `user` value, we know the user finished logging in and can do the following:
+           - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.LOGGED_IN`.
+           - Set the `user` value of **sessionStatus** to the user object from the session.
+         - Otherwise, we know the user is not logged in and can do the following:
+           - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`.
+      - Otherwise, if the result doesn't have a true success response, something went wrong with the session. Handle the problem by doing the following:
+        - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
+        - Check that the result object actually exists, and has an `error` property.
+        - If there is an `error` object, dig a little deeper by doing the following:
+          - Check the `code` value of the `error` object.
+            - If the code is `NewgroundsIO.Errors.CANCELLED_SESSION`, the user cancelled the session. In this case do the following:
+              - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.LOGIN_CANCELLED`.
+            - Otherwise we can just pass the response error by doing the following:
+              - Set the `error` value of **sessionStatus** to the `error` value of the result object.
+        - If we do not have an error response to pass along, we'll need to make one by doing the following:
+          - Create a new `NewgroundsIO.models.objects.Error` object and set it's `message` property to *"Either the server is unavailable, or something went wrong with the request"*
+          - Set the `error` value of **sessionStatus** to the new Error object.
+    - Finally, trigger the callback with the **sessionStatus** object and exit the function.
+
+---
+
+### endSession(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose: 
+Logs the client/user out of an existing session.
+
+#### Parameters: 
+`callback`
+- **Signature**: `callback()`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+None.
+
+#### Behavior: 
+- If `core` is not set, throw an error.
+
+- If `hasSession()` is false, return (there is nothing to end).
+
+- Create a new `NewgroundsIO.models.components.App.endSession` component.
+- Call `core.executeComponent(component, callback)` to execute it and trigger the callback when complete.
+- Call `core.appState.clearSession()` immediately to clear the local session (this happens instantly while the server request is still pending).
+
+---
+
+### loadAppData(`propertyNames`, `callback`)
+**Asynchronous**: Yes
+
+#### Purpose: 
+Bulk-loads requested metadata for the app. (Wraps AppState.loadData)
+
+**Note**: saveSlots will be empty and medals will not show unlock status if this is called before obtaining a session with an attached user.
+
+#### Parameters:
+`propertyNames`
+- **Description**: A list containing the names of values and objects to load. Names can be:
+  - gatewayVersion
+  - currentVersion
+  - hostApproved
+  - medals
+  - medalScore
+  - saveSlots
+  - scoreboards
+- **Type**: List/Array
+- **Required**
+
+`callback`
+- **Type**: Function
+- **Optional**
+
+#### Returns
+Nothing.
+
+#### Callback Parameters:
+`appState`:
+- **Description**: A model containing up-to-date copies of values and objects stored on the server.
+- **Type**: `NewgroundsIO.AppState`
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior: 
+- If `core` is not set, throw an error.
+
+- Call `core.appState.loadData(propertyNames, callback)`.
+
+---
+
+### getGatewayVersion()
+**Asynchronous**: No
+
+#### Purpose:
+Gets the cached gateway version, or null if not yet loaded.
+
+#### Parameters:
+None.
+
+#### Returns:
+`gatewayVersion`:
+- **Description**: The current version number (in XX.XXX.XXXX format), or null if not yet loaded.
+- **Type**: String or null
+- **Required**
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Return `core.appState.gatewayVersion`.
+
+---
+
+### loadGatewayVersion(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Loads the current version of the Newgrounds.io gateway/endpoint from the server.
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(gatewayVersion, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`gatewayVersion`:
+- **Description**: The current version number (in XX.XXX.XXXX format).
+- **Type**: String
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Run `core.appState.loadData('gatewayVersion')`. When it completes the resulting object will have an `error` property:
+    - Extract the `error` value.
+    - Run the callback with `core.appState.gatewayVersion`, and the `error` value.
+
+---
+
+### getCurrentVersion()
+**Asynchronous**: No
+
+#### Purpose:
+Gets the cached current version of this app, or null if not yet loaded.
+
+#### Parameters:
+None.
+
+#### Returns:
+`currentVersion`:
+- **Description**: The version number (in XX.XXX.XXXX format), or null if not yet loaded.
+- **Type**: String or null
+- **Required**
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Return `core.appState.currentVersion`.
+
+---
+
+### loadCurrentVersion(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Loads the current (production) version of this app as defined on the server.
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(currentVersion, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`currentVersion`:
+- **Description**: The current version number (typically in XX.XXX.XXXX format), as set on the server.
+- **Type**: String
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Run `core.appState.loadData('currentVersion')`. When it completes the resulting object will have an `error` property:
+    - Extract the `error` value.
+    - Run the callback with `core.appState.currentVersion`, and the `error` value.
+
+---
+
+### getClientDeprecated()
+**Asynchronous**: No
+
+#### Purpose:
+Gets the cached deprecation status, or null if not yet loaded.
+
+#### Parameters:
+None.
+
+#### Returns:
+`clientDeprecated`:
+- **Description**: True if the local build version differs from the server's current version, or null if not yet loaded.
+- **Type**: Boolean or null
+- **Required**
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Return `core.appState.clientDeprecated`.
+
+---
+
+### loadClientDeprecated(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Determines if the local, build version is different from the current production version as defined on the server.
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(clientDeprecated, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`clientDeprecated`:
+- **Description**: True if the local build version differs from the server's current version.
+- **Type**: Boolean
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Run `core.appState.loadData('currentVersion')` (clientDeprecated is loaded with the same component as currentVersion). When it completes the resulting object will have an `error` property:
+    - Extract the `error` value.
+    - Run the callback with `core.appState.clientDeprecated`, and the `error` value.
+
+---
+
+### getHostApproved()
+**Asynchronous**: No
+
+#### Purpose:
+Gets the cached host approval status, or null if not yet loaded.
+
+#### Parameters:
+None.
+
+#### Returns:
+`hostApproved`:
+- **Description**: True if the current hostname is approved to run this app, or null if not yet loaded.
+- **Type**: Boolean or null
+- **Required**
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Return `core.appState.hostApproved`.
+
+---
+
+### loadHostApproved(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Determines if the site hosting this app is permitted to do so according to the licensing settings on the server.
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(hostApproved, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`hostApproved`:
+- **Description**: True if the current hostname is approved to run this app.
+- **Type**: Boolean
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Run `core.appState.loadData('hostApproved')`. When it completes the resulting object will have an `error` property:
+    - Extract the `error` value.
+    - Run the callback with `core.appState.hostApproved`, and the `error` value.
+
+---
+
+### getMedals()
+**Asynchronous**: No
+
+#### Purpose:
+Gets the cached list of medals, or null if not yet loaded.
+
+#### Parameters:
+None.
+
+#### Returns:
+`medals`:
+- **Description**: An array/list of all medals for this app, or null if not yet loaded.
+- **Type**: Array/List of `NewgroundsIO.models.objects.Medal` objects, or null
+- **Required**
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Return `core.appState.medals`.
+
+---
+
+### loadMedals(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Loads the list of medals associated with this app from the server.
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(medals, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`medals`:
+- **Description**: A list of all the medals belonging to this app.
+- **Type**: Array/List of `NewgroundsIO.models.objects.Medal` objects
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Run `core.appState.loadData('medals')`. When it completes the resulting object will have an `error` property:
+    - Extract the `error` value.
+    - Run the callback with `core.appState.medals`, and the `error` value.
+
+---
+
+### getMedalScore()
+**Asynchronous**: No
+
+#### Purpose:
+Gets the cached total medal score, or null if not yet loaded.
+
+#### Parameters:
+None.
+
+#### Returns:
+`medalScore`:
+- **Description**: The user's total medal score, or null if not yet loaded.
+- **Type**: Integer, or null
+- **Required**
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Return `core.appState.medalScore`.
+
+---
+
+### loadMedalScore(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Loads the total number of points a user has earned by unlocking medals from Newgrounds.io-enabled content.
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(medalScore, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`medalScore`:
+- **Description**: The user's total medal score.
+- **Type**: Integer
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Run `core.appState.loadData('medalScore')`. When it completes the resulting object will have an `error` property:
+    - Extract the `error` value.
+    - Run the callback with `core.appState.medalScore`, and the `error` value.
+
+---
+
+### getSaveSlots()
+**Asynchronous**: No
+
+#### Purpose:
+Gets the cached list of available cloud-save slots, or null if not yet loaded.
+
+#### Parameters:
+None.
+
+#### Returns:
+`saveSlots`:
+- **Description**: A list of all cloud-save slots for this app, or null if not yet loaded.
+- **Type**: Array/List of `NewgroundsIO.models.objects.SaveSlot` objects, or null
+- **Required**
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Return `core.appState.saveSlots`.
+
+---
+
+### loadSaveSlots(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Loads the list of available cloud-save slots for this app from the server.
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(saveSlots, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`saveSlots`:
+- **Description**: The list of save slots for the current user of this app.
+- **Type**: Array/List of `NewgroundsIO.models.objects.SaveSlot` objects
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Run `core.appState.loadData('saveSlots')`. When it completes the resulting object will have an `error` property:
+    - Extract the `error` value.
+    - Run the callback with `core.appState.saveSlots`, and the `error` value.
+
+---
+
+### getScoreBoards()
+**Asynchronous**: No
+
+#### Purpose:
+Gets the cached list of available scoreboards, or null if not yet loaded.
+
+#### Parameters:
+None.
+
+#### Returns:
+`scoreBoards`:
+- **Description**: The list of scoreboards for this app, or null if not yet loaded.
+- **Type**: Array/List of `NewgroundsIO.models.objects.ScoreBoard` objects, or null
+- **Required**
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Return `core.appState.scoreBoards`.
+
+---
+
+### loadScoreBoards(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Loads the list of available scoreboards for this app from the server.
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(scoreBoards, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`scoreBoards`:
+- **Description**: The list of scoreboards for this app.
+- **Type**: Array/List of `NewgroundsIO.models.objects.ScoreBoard` objects
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Run `core.appState.loadData('scoreBoards')`. When it completes the resulting object will have an `error` property:
+    - Extract the `error` value.
+    - Run the callback with `core.appState.scoreBoards`, and the `error` value.
+
+---
+
+### getMedal(`medalId`)
+**Asynchronous**: No
+
+#### Purpose:
+Returns the **Medal** model associated with the provided ID.
+
+#### Parameters:
+`medalId`
+- **Description**: The ID of a medal associated with this app.
+- **Type**: Integer
+- **Required**
+
+#### Returns:
+`medal`:
+- **Description**: The matching **Medal** model, or null if no match was found.
+- **Type**: A `NewgroundsIO.models.objects.Medal` or null
+- **Required**
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- If `core.appState.hasLoaded('medals')` is false:
+  - Log a warning (for debugging) that no medal data has been loaded from the server.
+  - Return null.
+
+- Search the `core.appState.medals` list for a medal where `id` matches `medalId`.
+- If a match is found, return that medal, otherwise return null.
+
+---
+
+### getSaveSlot(`slotId`)
+**Asynchronous**: No
+
+#### Purpose:
+Returns the **SaveSlot** model associated with the provided ID.
+
+#### Parameters:
+`slotId`
+- **Description**: The ID of a cloud-save slot associated with this app.
+- **Type**: Integer
+- **Required**
+
+#### Returns:
+`saveSlot`:
+- **Description**: The matching **SaveSlot** model, or null if no match was found.
+- **Type**: A `NewgroundsIO.models.objects.SaveSlot` or null
+- **Required**
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- If `core.appState.hasLoaded('saveSlots')` is false:
+  - Log a warning (for debugging) that no saveSlot data has been loaded from the server.
+  - Return null.
+
+- Search the `core.appState.saveSlots` list for a cloud-save slot where `id` matches `slotId`.
+- If a match is found, return that cloud-save slot, otherwise return null.
+
+---
+
+### getScoreBoard(`boardId`)
+**Asynchronous**: No
+
+#### Purpose:
+Returns the **ScoreBoard** model associated with the provided ID.
+
+#### Parameters:
+`boardId`
+- **Description**: The ID of a scoreboard associated with this app.
+- **Type**: Integer
+- **Required**
+
+#### Returns:
+`scoreBoard`:
+- **Description**: The matching **ScoreBoard** model, or null if no match was found.
+- **Type**: A `NewgroundsIO.models.objects.ScoreBoard` or null
+- **Required**
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- If `core.appState.hasLoaded('scoreBoards')` is false:
+  - Log a warning (for debugging) that no scoreBoard data has been loaded from the server.
+  - Return null.
+
+- Search the `core.appState.scoreBoards` list for a scoreboard where `id` matches `boardId`.
+- If a match is found, return that scoreboard, otherwise return null.
+
+---
+
+### getGatewayDateTime(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Gets the current time on the Newgrounds.io server in ISO 8601 format
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(dateTime, error)`
+- **Type**: Function
+- **Required**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`dateTime`:
+- **Description**: The ISO 8601 date string for the current server time.
+- **Type**: String
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Gateway.getDateTime` component.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result will contain `datetime` and `timestamp` values, and possibly an `error` value:
+  - Extract the `datetime` value from the result.
+  - Run the callback, passing the `datetime` value, and either the `error` value, or null as parameters.
+
+---
+
+### getGatewayTimestamp(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Gets the current time on the Newgrounds.io server as a UNIX timestamp.
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(timestamp, error)`
+- **Type**: Function
+- **Required**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`timestamp`:
+- **Description**: A UNIX timestamp representing the current server time.
+- **Type**: Integer
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Gateway.getDateTime` component.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result will contain `datetime` and `timestamp` values, and possibly an `error` value:
+  - Extract the `timestamp` value from the result.
+  - Run the callback, passing the `timestamp` value, and either the `error` value, or null as parameters.
+
+---
+
+### sendPing(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Sends a simple ping to the server. Used to make sure server is still responding. Also a good, low-impact option for keeping client sessions alive.
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(pong, error)`
+- **Type**: Function
+- **Required**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`pong`:
+- **Description**: A simple string that says 'pong'
+- **Type**: String
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Gateway.ping` component.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result may contain an `error` value:
+  - Run the callback, passing the word 'pong', and either the `error` value, or null as parameters.
+
+---
+
+### logEvent(`eventName`, `callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Logs a custom event to the server, which can be viewed from a stats page in your Newgrounds project.
+
+#### Parameters:
+`eventName`
+- **Description**: The name of the event, as defined in your Newgrounds project.
+- **Type**: String
+- **Required**
+
+`callback`
+- **Signature**: `callback(error)`
+- **Type**: Function
+- **Required**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Event.log` component.
+- Set the component's `host` property to `core.appState.host`.
+- Set the component's `event_name` property to `eventName`.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result may contain an `error` value:
+  - Run the callback, passing either the `error` value, or null as parameters.
+
+---
+
+### loadOfficialUrl(`target`, `logEvent`, `handleInternally`, `callback`)
+**Asynchronous**: Conditional - synchronously launches URL instantly; asynchronously loads fresh data if `handleInternally` is true.
+
+#### Purpose:
+Loads a web URL where the most recent/official version of this app can be found. (Use this when `getClientDeprecated()` is true or `getHostApproved()` to direct the user to the best version available.)
+
+#### Parameters:
+`target`
+- **Description**: The browser window target for opening the URL.
+- **Type**: String
+- **Optional**
+- **Default Value**: _blank
+
+`logEvent`
+- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
+- **Type**: Boolean
+- **Optional**
+- **Default Value**: true
+
+`handleInternally`
+- **Description**: Set to true to run this as a background component without launching a new browser window (assumes you will load the window in your callback).
+- **Type**: Boolean
+- **Optional**
+- **Default Value**: false
+
+`callback`
+- **Signature**: `callback(url, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`url`:
+- **Description**: The URL that should be opened
+- **Type**: String
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Loader.loadOfficialUrl` component.
+- Set the component's `host` property to `core.appState.host`.
+- Set the component's `browserTarget` property to `target`.
+- Set the component's `log_stat` property to `logEvent`.
+- If `handleInternally` is true:
+  - Set the component's `redirect` property to false
+- Otherwise:
+  - Set the component's `redirect` property to true
+
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes.
+  - If `handleInternally` is false (redirect is true), the component's `isRedirect` property will cause it to open in a new browser window without triggering the callback.
+  - If `handleInternally` is true, the result object may contain a `url` value and an `error` value:
+    - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+
+---
+
+### loadAuthorUrl(`target`, `logEvent`, `handleInternally`, `callback`)
+**Asynchronous**: Conditional - synchronously launches URL instantly; asynchronously loads fresh data if `handleInternally` is true.
+
+#### Purpose:
+Loads whatever URL the author has set as their 'home' page in their Newgrounds project. Useful tool for being able to always send users to your current home even in copies of this app you can't push updates to.
+
+#### Parameters:
+`target`
+- **Description**: The browser window target for opening the URL.
+- **Type**: String
+- **Optional**
+- **Default Value**: _blank
+
+`logEvent`
+- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
+- **Type**: Boolean
+- **Optional**
+- **Default Value**: true
+
+`handleInternally`
+- **Description**: Set to true to run this as a background component without launching a new browser window (assumes you will load the window in your callback).
+- **Type**: Boolean
+- **Optional**
+- **Default Value**: false
+
+`callback`
+- **Signature**: `callback(url, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`url`:
+- **Description**: The URL that should be opened
+- **Type**: String
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Loader.loadAuthorUrl` component.
+- Set the component's `host` property to `core.appState.host`.
+- Set the component's `browserTarget` property to `target`.
+- Set the component's `log_stat` property to `logEvent`.
+- If `handleInternally` is true:
+  - Set the component's `redirect` property to false
+- Otherwise:
+  - Set the component's `redirect` property to true
+
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes.
+  - If `handleInternally` is false (redirect is true), the component's `isRedirect` property will cause it to open in a new browser window without triggering the callback.
+  - If `handleInternally` is true, the result object may contain a `url` value and an `error` value:
+    - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+
+---
+
+### loadMoreGames(`target`, `logEvent`, `handleInternally`, `callback`)
+**Asynchronous**: Conditional - synchronously launches URL instantly; asynchronously loads fresh data if `handleInternally` is true.
+
+#### Purpose:
+Loads whatever URL the author has set as their 'More Games' page in their Newgrounds project. Useful tool for being able to always send users to your current game library (or a sponsor's library) even in copies of this app you can't push updates to.
+
+#### Parameters:
+`target`
+- **Description**: The browser window target for opening the URL.
+- **Type**: String
+- **Optional**
+- **Default Value**: _blank
+
+`logEvent`
+- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
+- **Type**: Boolean
+- **Optional**
+- **Default Value**: true
+
+`handleInternally`
+- **Description**: Set to true to run this as a background component without launching a new browser window (assumes you will load the window in your callback).
+- **Type**: Boolean
+- **Optional**
+- **Default Value**: false
+
+`callback`
+- **Signature**: `callback(url, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`url`:
+- **Description**: The URL that should be opened
+- **Type**: String
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Loader.loadMoreGames` component.
+- Set the component's `host` property to `core.appState.host`.
+- Set the component's `browserTarget` property to `target`.
+- Set the component's `log_stat` property to `logEvent`.
+- If `handleInternally` is true:
+  - Set the component's `redirect` property to false
+- Otherwise:
+  - Set the component's `redirect` property to true
+
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes.
+  - If `handleInternally` is false (redirect is true), the component's `isRedirect` property will cause it to open in a new browser window without triggering the callback.
+  - If `handleInternally` is true, the result object may contain a `url` value and an `error` value:
+    - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+
+---
+
+### loadNewgrounds(`target`, `logEvent`, `handleInternally`, `callback`)
+**Asynchronous**: Conditional - synchronously launches URL instantly; asynchronously loads fresh data if `handleInternally` is true.
+
+#### Purpose:
+Loads Newgrounds. Useful for tracking how many vistors you send our way (and we certainly appreciate them all!)
+
+#### Parameters:
+`target`
+- **Description**: The browser window target for opening the URL.
+- **Type**: String
+- **Optional**
+- **Default Value**: _blank
+
+`logEvent`
+- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
+- **Type**: Boolean
+- **Optional**
+- **Default Value**: true
+
+`handleInternally`
+- **Description**: Set to true to run this as a background component without launching a new browser window (assumes you will load the window in your callback).
+- **Type**: Boolean
+- **Optional**
+- **Default Value**: false
+
+`callback`
+- **Signature**: `callback(url, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`url`:
+- **Description**: The URL that should be opened
+- **Type**: String
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Loader.loadNewgrounds` component.
+- Set the component's `host` property to `core.appState.host`.
+- Set the component's `browserTarget` property to `target`.
+- Set the component's `log_stat` property to `logEvent`.
+- If `handleInternally` is true:
+  - Set the component's `redirect` property to false
+- Otherwise:
+  - Set the component's `redirect` property to true
+
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes.
+  - If `handleInternally` is false (redirect is true), the component's `isRedirect` property will cause it to open in a new browser window without triggering the callback.
+  - If `handleInternally` is true, the result object may contain a `url` value and an `error` value:
+    - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+
+---
+
+### loadReferral(`referralName`, `target`, `logReferral`, `handleInternally`, `callback`)
+**Asynchronous**: Conditional - synchronously launches URL instantly; asynchronously loads fresh data if `handleInternally` is true.
+
+#### Purpose:
+Loads a custom URL using a referral name.
+
+#### Parameters:
+`referralName`
+- **Description**: The name of the referral, as defined in your Newgrounds project.
+- **Type**: String
+- **Optional**
+- **Default Value**: true
+
+`target`
+- **Description**: The browser window target for opening the URL.
+- **Type**: String
+- **Optional**
+- **Default Value**: _blank
+
+`logReferral`
+- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
+- **Type**: Boolean
+- **Optional**
+- **Default Value**: true
+
+`handleInternally`
+- **Description**: Set to true to run this as a background component without launching a new browser window (assumes you will load the window in your callback).
+- **Type**: Boolean
+- **Optional**
+- **Default Value**: false
+
+`callback`
+- **Signature**: `callback(url, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`url`:
+- **Description**: The URL that should be opened
+- **Type**: String
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Loader.loadReferral` component.
+- Set the component's `host` property to `core.appState.host`.
+- Set the component's `browserTarget` property to `target`.
+- Set the component's `log_stat` property to `logReferral`.
+- If `handleInternally` is true:
+  - Set the component's `redirect` property to false
+- Otherwise:
+  - Set the component's `redirect` property to true
+
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes.
+  - If `handleInternally` is false (redirect is true), the component's `isRedirect` property will cause it to open in a new browser window without triggering the callback.
+  - If `handleInternally` is true, the result object may contain a `url` value and an `error` value:
+    - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+
+---
+
+## Private Static Methods
+These are methods hidden from other scripts.
+
+### startKeepAliveTimer()
+
+#### Purpose: 
+Calls `keepAlive` once every `KEEP_ALIVE_TIME` seconds to prevent sessions from expiring.  If your platform doesn't support timers or intervals, you can leave this method out and instruct your users to call `keepAlive()` in their game loops. This should only be called once!
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If a previous keepAlive timer exists, return. 
+- Otherwise, create a new timer that executes `keepAlive` every `KEEP_ALIVE_TIME` seconds.

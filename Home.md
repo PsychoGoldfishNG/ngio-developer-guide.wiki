@@ -1,1 +1,202 @@
-Welcome to the ngio-developer-guide wiki!
+# Welcome to the Newgrounds.io Developer Guide wiki!
+
+The guide exists to help developers who wish to create new libraries for unsupported platforms, or replace existing libraries that have fallen behind with updates and support.
+
+The ultimate goal is for the majority of **Newgrounds.io** libraries to use a similar structure, enabling users to easily swap between platforms without having to re-learn how to implement the various features. *(It also makes it easier to provide support without having to know a specific programming language.)*
+
+This guide is intended for:
+- Developers (including amateur and self-taught)
+- Contributors working in different languages
+- AI/LLM-based code generators
+- Design and planning discussions
+- Encouraging consistent design across different platforms
+
+## Implementation Goals
+
+This guide focuses on **library architecture and design patterns** for implementing Newgrounds.io across different platforms. For API-specific details (component parameters, response formats, encryption algorithms), always refer to the official documentation linked above.
+
+---
+
+# Getting Started
+
+Before you begin, familiarize yourself with these core **Newgrounds.io** concepts from the official documentation:
+
+## Essential Concepts
+
+### Components
+Server-side functions that handle all API operations (medals, scoreboards, cloud saves, etc.). Components are named with two parts: a scope (e.g., `Medal`) and a method (e.g., `unlock`), written as `Medal.unlock`.
+
+**[→ View the complete component list](https://www.newgrounds.io/help/components/)**
+
+### Communication & Request Objects
+All API calls are POST requests sent to the Newgrounds.io gateway. Requests must be formatted as JSON and wrapped in a **Request** object containing your `app_id`, optional `session_id`, and the components to `execute`.
+
+**[→ Learn about communicating with the server](https://www.newgrounds.io/help/communicating-with-the-server/)**
+
+### Object Models
+The API uses structured objects for data exchange including **Request**, **Response**, **Result**, **Session**, **User**, **Medal**, **ScoreBoard**, **SaveSlot**, and **Error** objects.
+
+**[→ View all object model definitions](https://www.newgrounds.io/help/objects/)**
+
+### Encryption
+Encryption obfuscates components that modify user accounts (unlocking medals, posting scores, etc.) to prevent cheating. Newgrounds.io supports **AES-128** (preferred) and **RC4** ciphers with **Base64** or **Hex** encoding.
+
+**[→ Learn about implementing encryption](https://www.newgrounds.io/help/encryption/)**
+
+### Passport & Sessions
+Session IDs link users to the API. The **Newgrounds Passport** system handles user authentication through browser windows, with support for "remember me" functionality that extends sessions from hours to 30 days. Session expirations get reset with every API request containing a valid session ID.
+
+**[→ Learn about Passport authentication](https://www.newgrounds.io/help/passport/)**
+
+### Host Domains and Host Sessions
+All of the Event and Referral components log actions by the domain hosting an app.
+
+On Newgrounds, specifically, the hosted URL will contain a pre-authenticated session ID in the query string (if the end user is logged in to the site).
+
+You will need to be able to extract these values from any URL hosting your app on the web. If your game is hosted on Newgrounds, the URL will look something like this:
+
+`https://uploads.ungrounded.net/alternate/xxxxxxxxxx/yyyyyyyy_alternate_zzzz_r1.zip/?ngio_session_id=123456789.aBcdEfG123456hiJKLMNoP09876&NewgroundsAPI_PublisherID=1&NewgroundsAPI_SandboxID=fffffffffff&NewgroundsAPI_SessionID=asdfjkl8675309woowooLALA6767&NewgroundsAPI_UserName=SomeUserName&NewgroundsAPI_UserID=123456&ng_username=SomeUserName`
+
+The **Host Domain** in this URL is `uploads.ungrounded.net`.
+The **Host Session** is the value following `ngio_session_id`, in this case `123456789.aBcdEfG123456hiJKLMNoP09876` 
+
+### Asynchronous Design (Callbacks, Promises and Binding)
+
+Network-based APIs require asynchronous design patterns. When you call a function, execution continues immediately while the function runs in the background and executes a callback when complete.
+
+For example, calling `App.checkSession`, even with a pre-authenticated session ID, won't immediately populate user data. You need to wait for the server to respond before accessing that data.
+
+**Callback Model**
+
+Class designs in this guide use callbacks: pass a function as a parameter, and it executes when the asynchronous operation completes.
+
+Most modern languages support binding callbacks to a specific scope. If your language doesn't support `.bind()` or arrow functions, add an extra `bindTo` or `thisArg` parameter to callback methods:
+
+```
+unlock(callback, thisArg)
+```
+
+**Promises**
+
+If your platform's standard async pattern prefers **Promises**, use them instead of callbacks. Promises are often cleaner for managing asynchronous logic.
+
+---
+
+## Library Architecture
+
+This guide follows a recommended structure to ensure consistency across implementations, making it easier for developers to transition between platforms.
+
+### Namespacing
+Use namespaces or prefixes to avoid naming conflicts. This guide uses dot syntax with a top-level `NewgroundsIO` namespace:
+
+- **NewgroundsIO.models.objects** - Data objects (User, Medal, Session, etc.)
+- **NewgroundsIO.models.components** - Component definitions organized by scope (e.g., `NewgroundsIO.models.components.Medal.unlock`)
+- **NewgroundsIO.models.results** - Result objects matching component structure (e.g., `NewgroundsIO.models.results.Medal.unlock`)
+
+### Core Classes
+
+**NGIO (Wrapper Class)**
+- Simplified API for common operations
+- Static/singleton pattern for easy access (e.g., `NGIO.unlockMedal(id)`)
+- Manages session state and loaded data
+- Only non-namespaced class for developer convenience
+
+**Core Object**
+- Handles encoding, encryption, and network communication
+- Provides public `encryptData()` method for component encryption and testing
+- Dispatches and processes server responses
+- Supports multiple instances for accessing multiple projects
+- Lives at `NewgroundsIO.core`
+
+**AppState**
+- Stores current application state loaded from the server
+- Maintains synchronized copies of medals, scoreboards, save slots, session data, etc.
+- Uses observer patterns (via `importFromObject()`) to keep data up-to-date without replacing object references
+- Lives at `NewgroundsIO.AppState`
+
+**SessionStatus**
+- Helper class for simplifying the status of a client session.
+- Provides a consistent response model for the `NGIO.checkSession()` method.
+- Compares values in a **Session** model with values from the **NGIO** wrapper to provide simple status codes.
+- Lives at `NewgroundsIO.SessionStatus`
+
+**Errors**
+- Helper class for generating **Error** models with proper codes and messages.
+- Provides a list of constant error codes and a map of related error messages.
+- Can automatically assign a message based on known error codes.
+- Lives at `NewgroundsIO.Errors`
+
+
+### Models
+Every component, result, and data object should have a model class:
+
+- **Object Models** - Represents API data (Users, Medals, ScoreBoards, Sessions, etc) and data wrappers (Responses, Executes, Requests, etc).
+- **Component Models** - Define and validate parameters needed to execute server components.
+- **Result Models** - Define data structures returned from components.
+
+**Base Models:**
+- `NewgroundsIO.models.BaseObject` - Parent class for all models with type validation (`getFullObjectName()`), observer patterns (`importFromObject()`), and serialization methods
+- `NewgroundsIO.models.BaseComponent` - Extended by component models, handles session validation
+- `NewgroundsIO.models.BaseResult` - Extended by result models, provides consistent response structure with `success` and `error` properties
+
+Base models will contain all shared properties and methods. You will need to extend these for every API object, data wrapper, component and component result to fill in their individual properties.
+
+Some models will also require additional methods relating to actions that can be executed with them. For example, **Medal** objects should have an `unlock()` method that wraps executing the `Medal.unlock` component with parameters matching the source **Medal**. See the [Model Generation](Model-Generation.md) guide for more information.
+
+### Supporting Features
+
+**Model Generation**
+- Official JSON schema available at [https://www.newgrounds.io/help/objects_and_components.json](https://www.newgrounds.io/help/objects_and_components.json)
+- Defines structure for all object, component, and result models
+- [NodeJS generator tool available](https://github.com/PsychoGoldfishNG/ngio-object-model-generator) for automated model creation
+- See the [Model Generation](Model-Generation.md) guide for details on implementing custom generators.
+
+**Object Factory** (optional)
+- Creates model instances from server response data
+- Simplifies deserialization of JSON responses
+
+**Dependencies**
+Ensure your environment supports or provide libraries for:
+- HTTPS network requests, either using Form Data via POST, or using the JavaScript Fetch API
+- JSON encoding/decoding
+- AES-128 (preferred) or RC4 encryption
+- Base64 (prefererd) or Hexadecimal encoding
+
+---
+
+## Building a Library
+
+We have provided guides for how each class should be structured and function. These are written in plain English, which you will need to translate into your chosen language.
+
+In the [NodeJS generator tool](https://github.com/PsychoGoldfishNG/ngio-object-model-generator), there are scripts to generate psuedo-code files that mirror these guides, as well as psuedo-code templates for automatically building all of the **Object**, **Component** and **Result** models.
+
+Whenever possible, class files should be saved in paths matching their namespace. For example, if this was a JavaScript project, and all of my classes were going to be in a `newgrounds-io-js` directory, my file structure would look something like:
+
+```
+./newgrounds-io-js/NGIO.js
+./newgrounds-io-js/NewgroundsIO/Core.js
+./newgrounds-io-js/NewgroundsIO/AppState.js
+./newgrounds-io-js/NewgroundsIO/SessionStatus.js
+./newgrounds-io-js/NewgroundsIO/Errors.js
+./newgrounds-io-js/NewgroundsIO/models/BaseObject.js
+./newgrounds-io-js/NewgroundsIO/models/BaseComponent.js
+./newgrounds-io-js/NewgroundsIO/models/BaseResult.js
+./newgrounds-io-js/NewgroundsIO/models/objects/Medal.js
+./newgrounds-io-js/NewgroundsIO/models/components/Medal/unlock.js
+./newgrounds-io-js/NewgroundsIO/models/results/Medal/unlock.js
+... etc ...
+```
+
+Always aim to use the best practices for your target platform, but do your best to stick to the spirit of these conventions.
+
+### Class Guides:
+
+- **[NewgroundsIO.Core](NewgroundsIO.Core.md)**
+- **[NewgroundsIO.Errors](NewgroundsIO.Errors.md)**
+- **[NewgroundsIO.AppState](NewgroundsIO.AppState.md)**
+- **[NewgroundsIO.SessionStatus](NewgroundsIO.SessionStatus.md)**
+- **[NewgroundsIO.models.BaseObject](NewgroundsIO.models.BaseObject.md)**
+- **[NewgroundsIO.models.BaseComponent](NewgroundsIO.models.BaseComponent.md)**
+- **[NewgroundsIO.models.BaseResult](NewgroundsIO.models.BaseResult.md)**
+
+For information about generating individual **Object**, **Component** and **Result** models, see [Model Generation](Model-Generation.md)
