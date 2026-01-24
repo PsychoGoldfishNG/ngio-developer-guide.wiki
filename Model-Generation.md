@@ -410,6 +410,25 @@ The Response object contains results from executed components.
 
 Some object models benefit from additional convenience methods beyond the base properties. Consider adding the following:
 
+### Session Model
+
+#### clearSessionData()
+
+**Purpose**: Clears session-specific data to return the session to an unauthenticated state (as if no user is logged in).
+
+**Returns**: Nothing
+
+**Behavior**:
+- Set `id` to null
+- Set `user` to null
+- Set `passport_url` to null
+- Set `expired` to false
+- Set `remember` to false
+
+**Notes**: This method is called by **[AppState](NewgroundsIO.AppState.md)**`.getSessionStatus()` when a session expires or is cancelled, and by **[AppState](NewgroundsIO.AppState.md)**`.clearSession()` when logging out. It does NOT delete the session - it just clears the user authentication data while keeping the session structure intact.
+
+---
+
 ### Medal Model
 
 #### unlock(callback)
@@ -441,6 +460,19 @@ Some object models benefit from additional convenience methods beyond the base p
 - Create new `NewgroundsIO.models.components.Medal.unlock` instance
 - Set component's `id` property to this medal's `id`
 - Call **[core](NewgroundsIO.Core.md)**`.executeComponent(component, callback)`
+
+---
+
+#### clearSessionData()
+
+**Purpose**: Clears session-specific data to return the medal to its unauthenticated state.
+
+**Returns**: Nothing
+
+**Behavior**:
+- Set `unlocked` to false
+
+**Notes**: This method is called by **[AppState](NewgroundsIO.AppState.md)**`.onSessionCleared()` when the user's session expires or is cleared. It resets the medal to reflect only server-defined state, not user-specific unlock status.
 
 ---
 
@@ -621,6 +653,22 @@ Some object models benefit from additional convenience methods beyond the base p
 **Behavior**:
 - Convert dataObject to JSON string (or platform equivalent)
 - Call `setDataRaw(jsonString, callback)`
+
+---
+
+#### clearSessionData()
+
+**Purpose**: Clears session-specific data to return the save slot to its unauthenticated state.
+
+**Returns**: Nothing
+
+**Behavior**:
+- Set `datetime` to null
+- Set `timestamp` to 0
+- Set `size` to 0
+- Set `url` to null
+
+**Notes**: This method is called by **[AppState](NewgroundsIO.AppState.md)**`.onSessionCleared()` when the user's session expires or is cleared. It clears user-specific save slot data while keeping the slot structure intact.
 
 ---
 

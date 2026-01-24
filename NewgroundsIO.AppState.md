@@ -264,13 +264,13 @@ A `NewgroundsIO.SessionStatus` object.
     - Return `sessionStatus` as-is (this is an uninitialized session).
 
   - If the `expired` property of `session` is true:
-      - Run the `reset()` method of `session`.
+      - Run the `onSessionCleared()`.
       - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.EXPIRED`. (We are resetting to an uninitialized state, but want to inform the calling script that the session has expired)
       - Return `sessionStatus`.
 
   - If `session` has an `error` value:
     - If the `code` value of the `error` is `NewgroundsIO.Errors.CANCELLED_SESSION`:
-      - Run the `reset()` method of `session`.
+      - Run the `onSessionCleared()`.
       - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.LOGIN_CANCELLED`. (We are resetting to an uninitialized state, but want to inform the calling script that the user cancelled the login)
       - Return `sessionStatus`.
 
@@ -403,20 +403,20 @@ Nothing.
 #### Purpose:
 Clears any session-specific information from the various values and objects we are observing.
 
-Respects the observer pattern by calling reset methods on observed objects.
+Respects the observer pattern by calling clearSessionData methods on observed objects.
 
 #### Returns:
 Nothing.
 
 #### Behavior:
 
-- Run the `reset()` method of the `session` object.
+- Run the `clearSessionData()` method of the `session` object.
 
 - If `saveSlots` has been set:
-  - Run the `reset()` method of each **SaveSlot** object.
+  - Run the `clearSessionData()` method of each **SaveSlot** object.
 
 - If `medals` has been set:
-  - Run the `reset()` method of each **Medal** object.
+  - Run the `clearSessionData()` method of each **Medal** object.
 
 - Set `medalScore` to zero.
 
