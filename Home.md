@@ -191,13 +191,13 @@ Always aim to use the best practices for your target platform, but do your best 
 
 ### Class Guides:
 
-- **[NewgroundsIO.Core](NewgroundsIO.Core.md)**
-- **[NewgroundsIO.Errors](NewgroundsIO.Errors.md)**
-- **[NewgroundsIO.AppState](NewgroundsIO.AppState.md)**
-- **[NewgroundsIO.SessionStatus](NewgroundsIO.SessionStatus.md)**
-- **[NewgroundsIO.models.BaseObject](NewgroundsIO.models.BaseObject.md)**
-- **[NewgroundsIO.models.BaseComponent](NewgroundsIO.models.BaseComponent.md)**
-- **[NewgroundsIO.models.BaseResult](NewgroundsIO.models.BaseResult.md)**
-- **[NGIO](NGIO.md)**
+- **[NewgroundsIO.Core](../NewgroundsIO.Core)**
+- **[NewgroundsIO.Errors](../NewgroundsIO.Errors)**
+- **[NewgroundsIO.AppState](../NewgroundsIO.AppState)**
+- **[NewgroundsIO.SessionStatus](../NewgroundsIO.SessionStatus)**
+- **[NewgroundsIO.models.BaseObject](../NewgroundsIO.models.BaseObject)**
+- **[NewgroundsIO.models.BaseComponent](../NewgroundsIO.models.BaseComponent)**
+- **[NewgroundsIO.models.BaseResult](../NewgroundsIO.models.BaseResult)**
+- **[NGIO](../NGIO)**
 
 For information about generating individual **Object**, **Component** and **Result** models, see [Model Generation](Model-Generation.md)
