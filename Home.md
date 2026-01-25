@@ -198,5 +198,6 @@ Always aim to use the best practices for your target platform, but do your best 
 - **[NewgroundsIO.models.BaseObject](NewgroundsIO.models.BaseObject.md)**
 - **[NewgroundsIO.models.BaseComponent](NewgroundsIO.models.BaseComponent.md)**
 - **[NewgroundsIO.models.BaseResult](NewgroundsIO.models.BaseResult.md)**
+- **[NGIO](NGIO.md)**
 
 For information about generating individual **Object**, **Component** and **Result** models, see [Model Generation](Model-Generation.md)
