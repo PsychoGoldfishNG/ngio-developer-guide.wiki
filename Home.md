@@ -191,13 +191,13 @@ Always aim to use the best practices for your target platform, but do your best 
 
 ### Class Guides:
 
-- **[NewgroundsIO.Core](../NewgroundsIO.Core)**
-- **[NewgroundsIO.Errors](../NewgroundsIO.Errors)**
-- **[NewgroundsIO.AppState](../NewgroundsIO.AppState)**
-- **[NewgroundsIO.SessionStatus](../NewgroundsIO.SessionStatus)**
-- **[NewgroundsIO.models.BaseObject](../NewgroundsIO.models.BaseObject)**
-- **[NewgroundsIO.models.BaseComponent](../NewgroundsIO.models.BaseComponent)**
-- **[NewgroundsIO.models.BaseResult](../NewgroundsIO.models.BaseResult)**
-- **[NGIO](../NGIO)**
+- **[NewgroundsIO.Core](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.Core)**
+- **[NewgroundsIO.Errors](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.Errors)**
+- **[NewgroundsIO.AppState](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.AppState)**
+- **[NewgroundsIO.SessionStatus](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.SessionStatus)**
+- **[NewgroundsIO.models.BaseObject](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.models.BaseObject)**
+- **[NewgroundsIO.models.BaseComponent](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.models.BaseComponent)**
+- **[NewgroundsIO.models.BaseResult](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.models.BaseResult)**
+- **[NGIO](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NGIO)**
 
 For information about generating individual **Object**, **Component** and **Result** models, see [Model Generation](Model-Generation.md)
