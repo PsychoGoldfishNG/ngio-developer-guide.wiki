@@ -243,8 +243,7 @@ Nothing.
     - if `lastKeepAliveTime` is set and less than KEEP_ALIVE_TIME seconds have elapsed, return.
     - otherwise update `lastKeepAliveTime` to the current date/timestamp.
 
-- Create a new `NewgroundsIO.models.components.Gateway.ping` component.
-- Call `core.executeComponent(component, null)` to execute it.
+- Call `sendPing()` to ping the server and keep the session alive.
 
 ---
 
@@ -258,7 +257,7 @@ Provides a simplified wrapper for checking the current status of a client sessio
 `callback`
 - **Signature**: `callback(sessionStatus)`
 - **Type**: Function
-- **Optional**
+- **Required**
 
 #### Returns: 
 Nothing.
@@ -292,11 +291,25 @@ Nothing.
   - Set the `user` value of **sessionStatus** to the user object attached to the active session.
   - Trigger the callback with the **sessionStatus** object and exit the function.
 
+- Check the value of `core.appState.passportIsOpen`.
+  - If the value is true, we can assume the user is focused on the login page. Do the following:
+    - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.WAITING_FOR_USER`.
+    - Trigger the callback with the **sessionStatus** object and exit the function.
+
+- Check the current date/timestamp against **lastCheckSessionTime**.  
+  - If **lastCheckSessionTime** is set, and the difference between it and the current time is less than CHECKSESSION_THROTTLE_TIME, we can throttle unnecessary server requests by doing the following:
+    - Check if `core.appState.session.verified` is false:
+      - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.UNVERIFIED`. (We have a session but haven't received server verification yet - possibly still waiting for a pending request)
+    - Otherwise:
+      - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`. (We have a verified session but no user)
+    - Trigger the callback with the **sessionStatus** object and exit the function.
+
+- Set **lastCheckSessionTime** to the current date/timestamp to prevent multiple rapid calls from creating race conditions.
+
 - Determine if we have a valid session object using `hasSession()`.  
 - If there is no valid session, we'll need to obtain a new one from the server.  Do the following:
   - Create a new `NewgroundsIO.models.components.App.startSession` component.
   - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that will execute when the component has completed:
-    - Set **lastCheckSessionTime** to the current date/timestamp
     - Check the **success** value in the result object:
       - If success was true:
         - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`.
@@ -309,20 +322,9 @@ Nothing.
           - Set the `error` value of **sessionStatus** to the new Error object.
       - Trigger the callback with the **sessionStatus** object and exit the function.
 
-- Check the value of `core.appState.passportIsOpen`.
-  - If the value is true, we can assume the user is focused on the login page. Do the following:
-    - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.WAITING_FOR_USER`.
-    - Trigger the callback with the **sessionStatus** object and exit the function.
-
-- Check the current date/timestamp against **lastCheckSessionTime**.  
-  - If **lastCheckSessionTime** is set, and the difference between it and the current time is less than CHECKSESSION_THROTTLE_TIME, we can throttle unnecessary server requests by doing the following:
-    - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`. 
-    - Trigger the callback with the **sessionStatus** object and exit the function.
-
 - If we get to this point, we have a valid session with no attached user.  We will need to check the server to see if that has changed by doing the following:
   - Create a new `NewgroundsIO.models.components.App.checkSession` component.
   - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that will execute when the component has completed:
-    - Set **lastCheckSessionTime** to the current date/timestamp
     - Check the **success** value in the result object:
       - If success was true:
          - Check `core.appState.session` for a `user` object.
@@ -961,7 +963,7 @@ Returns the **ScoreBoard** model associated with the provided ID.
 
 ---
 
-### getGatewayDateTime(`callback`)
+### loadGatewayDateTime(`callback`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -998,7 +1000,7 @@ Nothing.
 
 ---
 
-### getGatewayTimestamp(`callback`)
+### loadGatewayTimestamp(`callback`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -1045,7 +1047,7 @@ Sends a simple ping to the server. Used to make sure server is still responding.
 `callback`
 - **Signature**: `callback(pong, error)`
 - **Type**: Function
-- **Required**
+- **Optional**
 
 #### Returns:
 Nothing.
@@ -1086,7 +1088,7 @@ Logs a custom event to the server, which can be viewed from a stats page in your
 `callback`
 - **Signature**: `callback(error)`
 - **Type**: Function
-- **Required**
+- **Optional**
 
 #### Returns:
 Nothing.
@@ -1109,11 +1111,13 @@ Nothing.
 
 ---
 
-### loadOfficialUrl(`target`, `logEvent`, `handleInternally`, `callback`)
-**Asynchronous**: Conditional - synchronously launches URL instantly; asynchronously loads fresh data if `handleInternally` is true.
+### openOfficialUrl(`target`, `logEvent`)
+**Asynchronous**: No
 
 #### Purpose:
-Loads a web URL where the most recent/official version of this app can be found. (Use this when `getClientDeprecated()` is true or `getHostApproved()` to direct the user to the best version available.)
+Opens a web URL where the most recent/official version of this app can be found in a new browser window. (Use this when `getClientDeprecated()` is true or `getHostApproved()` is false to direct the user to the best version available.)
+
+In web-based apps, this must be called from an input event, or the browser security will block it as an unwanted popup.
 
 #### Parameters:
 `target`
@@ -1123,16 +1127,38 @@ Loads a web URL where the most recent/official version of this app can be found.
 - **Default Value**: _blank
 
 `logEvent`
-- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
+- **Description**: If true, an event for opening this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
 - **Type**: Boolean
 - **Optional**
 - **Default Value**: true
 
-`handleInternally`
-- **Description**: Set to true to run this as a background component without launching a new browser window (assumes you will load the window in your callback).
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Loader.loadOfficialUrl` component.
+- Set the component's `host` property to `core.appState.host`.
+- Set the component's `browserTarget` property to `target`.
+- Set the component's `log_stat` property to `logEvent`.
+- Set the component's `redirect` property to true.
+- Call `core.executeComponent(component, null)` to execute it. Since `redirect` is true, the browser will open the URL in a new window and no callback will be triggered.
+
+---
+
+### loadOfficialUrl(`logEvent`, `callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Retrieves the URL where the most recent/official version of this app can be found without opening a browser window. Use this when you want to handle the URL opening yourself (or test before opening).
+
+#### Parameters:
+`logEvent`
+- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
 - **Type**: Boolean
 - **Optional**
-- **Default Value**: false
+- **Default Value**: true
 
 `callback`
 - **Signature**: `callback(url, error)`
@@ -1159,25 +1185,20 @@ Nothing.
 
 - Create a new `NewgroundsIO.models.components.Loader.loadOfficialUrl` component.
 - Set the component's `host` property to `core.appState.host`.
-- Set the component's `browserTarget` property to `target`.
 - Set the component's `log_stat` property to `logEvent`.
-- If `handleInternally` is true:
-  - Set the component's `redirect` property to false
-- Otherwise:
-  - Set the component's `redirect` property to true
-
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes.
-  - If `handleInternally` is false (redirect is true), the component's `isRedirect` property will cause it to open in a new browser window without triggering the callback.
-  - If `handleInternally` is true, the result object may contain a `url` value and an `error` value:
-    - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+- Set the component's `redirect` property to false.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result object may contain a `url` value and an `error` value:
+  - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
 
 ---
 
-### loadAuthorUrl(`target`, `logEvent`, `handleInternally`, `callback`)
-**Asynchronous**: Conditional - synchronously launches URL instantly; asynchronously loads fresh data if `handleInternally` is true.
+### openAuthorUrl(`target`, `logEvent`)
+**Asynchronous**: No
 
 #### Purpose:
-Loads whatever URL the author has set as their 'home' page in their Newgrounds project. Useful tool for being able to always send users to your current home even in copies of this app you can't push updates to.
+Opens the URL the author has set as their 'home' page in a new browser window. Useful tool for being able to always send users to your current home even in copies of this app you can't push updates to.
+
+In web-based apps, this must be called from an input event, or the browser security will block it as an unwanted popup.
 
 #### Parameters:
 `target`
@@ -1187,16 +1208,38 @@ Loads whatever URL the author has set as their 'home' page in their Newgrounds p
 - **Default Value**: _blank
 
 `logEvent`
-- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
+- **Description**: If true, an event for opening this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
 - **Type**: Boolean
 - **Optional**
 - **Default Value**: true
 
-`handleInternally`
-- **Description**: Set to true to run this as a background component without launching a new browser window (assumes you will load the window in your callback).
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Loader.loadAuthorUrl` component.
+- Set the component's `host` property to `core.appState.host`.
+- Set the component's `browserTarget` property to `target`.
+- Set the component's `log_stat` property to `logEvent`.
+- Set the component's `redirect` property to true.
+- Call `core.executeComponent(component, null)` to execute it. Since `redirect` is true, the browser will open the URL in a new window and no callback will be triggered.
+
+---
+
+### loadAuthorUrl(`logEvent`, `callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Retrieves the URL the author has set as their 'home' page without opening a browser window. Use this when you want to handle the URL opening yourself.
+
+#### Parameters:
+`logEvent`
+- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
 - **Type**: Boolean
 - **Optional**
-- **Default Value**: false
+- **Default Value**: true
 
 `callback`
 - **Signature**: `callback(url, error)`
@@ -1223,25 +1266,20 @@ Nothing.
 
 - Create a new `NewgroundsIO.models.components.Loader.loadAuthorUrl` component.
 - Set the component's `host` property to `core.appState.host`.
-- Set the component's `browserTarget` property to `target`.
 - Set the component's `log_stat` property to `logEvent`.
-- If `handleInternally` is true:
-  - Set the component's `redirect` property to false
-- Otherwise:
-  - Set the component's `redirect` property to true
-
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes.
-  - If `handleInternally` is false (redirect is true), the component's `isRedirect` property will cause it to open in a new browser window without triggering the callback.
-  - If `handleInternally` is true, the result object may contain a `url` value and an `error` value:
-    - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+- Set the component's `redirect` property to false.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result object may contain a `url` value and an `error` value:
+  - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
 
 ---
 
-### loadMoreGames(`target`, `logEvent`, `handleInternally`, `callback`)
-**Asynchronous**: Conditional - synchronously launches URL instantly; asynchronously loads fresh data if `handleInternally` is true.
+### openMoreGames(`target`, `logEvent`)
+**Asynchronous**: No
 
 #### Purpose:
-Loads whatever URL the author has set as their 'More Games' page in their Newgrounds project. Useful tool for being able to always send users to your current game library (or a sponsor's library) even in copies of this app you can't push updates to.
+Opens the URL the author has set as their 'More Games' page in a new browser window. Useful tool for being able to always send users to your current game library (or a sponsor's library) even in copies of this app you can't push updates to.
+
+In web-based apps, this must be called from an input event, or the browser security will block it as an unwanted popup.
 
 #### Parameters:
 `target`
@@ -1251,16 +1289,38 @@ Loads whatever URL the author has set as their 'More Games' page in their Newgro
 - **Default Value**: _blank
 
 `logEvent`
-- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
+- **Description**: If true, an event for opening this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
 - **Type**: Boolean
 - **Optional**
 - **Default Value**: true
 
-`handleInternally`
-- **Description**: Set to true to run this as a background component without launching a new browser window (assumes you will load the window in your callback).
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Loader.loadMoreGames` component.
+- Set the component's `host` property to `core.appState.host`.
+- Set the component's `browserTarget` property to `target`.
+- Set the component's `log_stat` property to `logEvent`.
+- Set the component's `redirect` property to true.
+- Call `core.executeComponent(component, null)` to execute it. Since `redirect` is true, the browser will open the URL in a new window and no callback will be triggered.
+
+---
+
+### loadMoreGames(`logEvent`, `callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Retrieves the URL the author has set as their 'More Games' page without opening a browser window. Use this when you want to handle the URL opening yourself.
+
+#### Parameters:
+`logEvent`
+- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
 - **Type**: Boolean
 - **Optional**
-- **Default Value**: false
+- **Default Value**: true
 
 `callback`
 - **Signature**: `callback(url, error)`
@@ -1287,25 +1347,20 @@ Nothing.
 
 - Create a new `NewgroundsIO.models.components.Loader.loadMoreGames` component.
 - Set the component's `host` property to `core.appState.host`.
-- Set the component's `browserTarget` property to `target`.
 - Set the component's `log_stat` property to `logEvent`.
-- If `handleInternally` is true:
-  - Set the component's `redirect` property to false
-- Otherwise:
-  - Set the component's `redirect` property to true
-
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes.
-  - If `handleInternally` is false (redirect is true), the component's `isRedirect` property will cause it to open in a new browser window without triggering the callback.
-  - If `handleInternally` is true, the result object may contain a `url` value and an `error` value:
-    - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+- Set the component's `redirect` property to false.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result object may contain a `url` value and an `error` value:
+  - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
 
 ---
 
-### loadNewgrounds(`target`, `logEvent`, `handleInternally`, `callback`)
-**Asynchronous**: Conditional - synchronously launches URL instantly; asynchronously loads fresh data if `handleInternally` is true.
+### openNewgrounds(`target`, `logEvent`)
+**Asynchronous**: No
 
 #### Purpose:
-Loads Newgrounds. Useful for tracking how many vistors you send our way (and we certainly appreciate them all!)
+Opens Newgrounds.com in a new browser window.
+
+In web-based apps, this must be called from an input event, or the browser security will block it as an unwanted popup. Useful for tracking how many visitors you send our way (and we certainly appreciate them all!)
 
 #### Parameters:
 `target`
@@ -1315,16 +1370,38 @@ Loads Newgrounds. Useful for tracking how many vistors you send our way (and we 
 - **Default Value**: _blank
 
 `logEvent`
-- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
+- **Description**: If true, an event for opening this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
 - **Type**: Boolean
 - **Optional**
 - **Default Value**: true
 
-`handleInternally`
-- **Description**: Set to true to run this as a background component without launching a new browser window (assumes you will load the window in your callback).
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Loader.loadNewgrounds` component.
+- Set the component's `host` property to `core.appState.host`.
+- Set the component's `browserTarget` property to `target`.
+- Set the component's `log_stat` property to `logEvent`.
+- Set the component's `redirect` property to true.
+- Call `core.executeComponent(component, null)` to execute it. Since `redirect` is true, the browser will open the URL in a new window and no callback will be triggered.
+
+---
+
+### loadNewgrounds(`logEvent`, `callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Retrieves the Newgrounds.com URL without opening a browser window. Use this when you want to handle the URL opening yourself.
+
+#### Parameters:
+`logEvent`
+- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
 - **Type**: Boolean
 - **Optional**
-- **Default Value**: false
+- **Default Value**: true
 
 `callback`
 - **Signature**: `callback(url, error)`
@@ -1351,32 +1428,26 @@ Nothing.
 
 - Create a new `NewgroundsIO.models.components.Loader.loadNewgrounds` component.
 - Set the component's `host` property to `core.appState.host`.
-- Set the component's `browserTarget` property to `target`.
 - Set the component's `log_stat` property to `logEvent`.
-- If `handleInternally` is true:
-  - Set the component's `redirect` property to false
-- Otherwise:
-  - Set the component's `redirect` property to true
-
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes.
-  - If `handleInternally` is false (redirect is true), the component's `isRedirect` property will cause it to open in a new browser window without triggering the callback.
-  - If `handleInternally` is true, the result object may contain a `url` value and an `error` value:
-    - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+- Set the component's `redirect` property to false.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result object may contain a `url` value and an `error` value:
+  - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
 
 ---
 
-### loadReferral(`referralName`, `target`, `logReferral`, `handleInternally`, `callback`)
-**Asynchronous**: Conditional - synchronously launches URL instantly; asynchronously loads fresh data if `handleInternally` is true.
+### openReferral(`referralName`, `target`, `logReferral`)
+**Asynchronous**: No
 
 #### Purpose:
-Loads a custom URL using a referral name.
+Opens a custom URL using a referral name in a new browser window.
+
+In web-based apps, this must be called from an input event, or the browser security will block it as an unwanted popup.
 
 #### Parameters:
 `referralName`
 - **Description**: The name of the referral, as defined in your Newgrounds project.
 - **Type**: String
-- **Optional**
-- **Default Value**: true
+- **Required**
 
 `target`
 - **Description**: The browser window target for opening the URL.
@@ -1385,16 +1456,43 @@ Loads a custom URL using a referral name.
 - **Default Value**: _blank
 
 `logReferral`
-- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
+- **Description**: If true, an event for opening this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
 - **Type**: Boolean
 - **Optional**
 - **Default Value**: true
 
-`handleInternally`
-- **Description**: Set to true to run this as a background component without launching a new browser window (assumes you will load the window in your callback).
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Loader.loadReferral` component.
+- Set the component's `host` property to `core.appState.host`.
+- Set the component's `browserTarget` property to `target`.
+- Set the component's `log_stat` property to `logReferral`.
+- Set the component's `redirect` property to true.
+- Call `core.executeComponent(component, null)` to execute it. Since `redirect` is true, the browser will open the URL in a new window and no callback will be triggered.
+
+---
+
+### loadReferral(`referralName`, `logReferral`, `callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Retrieves a custom URL using a referral name without opening a browser window. Use this when you want to handle the URL opening yourself.
+
+#### Parameters:
+`referralName`
+- **Description**: The name of the referral, as defined in your Newgrounds project.
+- **Type**: String
+- **Required**
+
+`logReferral`
+- **Description**: If true, an event for loading this URL will be logged on the server. This can be viewed from a stats page in your Newgrounds project.
 - **Type**: Boolean
 - **Optional**
-- **Default Value**: false
+- **Default Value**: true
 
 `callback`
 - **Signature**: `callback(url, error)`
@@ -1421,17 +1519,10 @@ Nothing.
 
 - Create a new `NewgroundsIO.models.components.Loader.loadReferral` component.
 - Set the component's `host` property to `core.appState.host`.
-- Set the component's `browserTarget` property to `target`.
 - Set the component's `log_stat` property to `logReferral`.
-- If `handleInternally` is true:
-  - Set the component's `redirect` property to false
-- Otherwise:
-  - Set the component's `redirect` property to true
-
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes.
-  - If `handleInternally` is false (redirect is true), the component's `isRedirect` property will cause it to open in a new browser window without triggering the callback.
-  - If `handleInternally` is true, the result object may contain a `url` value and an `error` value:
-    - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+- Set the component's `redirect` property to false.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result object may contain a `url` value and an `error` value:
+  - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
 
 ---
 

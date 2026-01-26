@@ -412,6 +412,22 @@ Some object models benefit from additional convenience methods beyond the base p
 
 ### Session Model
 
+#### Custom Property: verified
+
+**Important**: The `verified` property is NOT part of any component result from the server. You must add this as a custom property to your Session model implementation.
+
+**Type**: Boolean  
+**Purpose**: Tracks whether the session has been validated with the server.  
+**Default Value**: false
+
+**When to set**:
+- Set to **false** initially when creating a new session
+- Set to **false** when loading a session ID from local storage or URL parameters
+- Set to **true** after `App.checkSession` or `App.startSession` completes successfully
+- Reset to **false** when `clearSessionData()` is called
+
+This property allows your code to distinguish between a session that exists locally but hasn't been verified versus one that has been confirmed by the server.
+
 #### clearSessionData()
 
 **Purpose**: Clears session-specific data to return the session to an unauthenticated state (as if no user is logged in).
@@ -424,6 +440,7 @@ Some object models benefit from additional convenience methods beyond the base p
 - Set `passport_url` to null
 - Set `expired` to false
 - Set `remember` to false
+- Set `verified` to false
 
 **Notes**: This method is called by **[AppState](NewgroundsIO.AppState.md)**`.getSessionStatus()` when a session expires or is cancelled, and by **[AppState](NewgroundsIO.AppState.md)**`.clearSession()` when logging out. It does NOT delete the session - it just clears the user authentication data while keeping the session structure intact.
 

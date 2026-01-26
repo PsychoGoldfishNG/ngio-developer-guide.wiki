@@ -327,6 +327,8 @@ Nothing.
     - Call `setLoaded('session')`.
   - Otherwise:
     - Use `session`'s `importFromObject()` method with `resultObject`'s `session` property.
+  - If the session is not expired and has no error:
+    - Set `session`'s `verified` property to true.
     
 - If the name is "App.getCurrentVersion":
   - Set the `currentVersion` property to `resultObject`'s `current_version` value.

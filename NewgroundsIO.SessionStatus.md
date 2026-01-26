@@ -32,7 +32,7 @@ These are set once and never change.
 - **Value**: uninitialized
 
 ### UNVERIFIED
-- **Description**: Indicates that we have a session ID, but we have not checked its status on the server yet.
+- **Description**: Indicates that we have a session ID, but we have not received verification from the server yet. This can occur before sending a verification request or while waiting for the server response.
 - **Type**: String
 - **Value**: unverified
 
