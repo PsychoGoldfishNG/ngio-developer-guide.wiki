@@ -74,7 +74,16 @@ These are properties only used internally by this object.
 ---
 
 ## Public Static API
-These are methods other scripts can access.
+These methods are organized into logical groups that follow a typical development workflow. Start with initialization and session management, then load app configuration and game content as needed.
+
+---
+
+## 🚀 Core Initialization & Session Management
+**Purpose**: Essential methods for starting your app and managing user authentication. These are typically called first and used throughout your app's lifecycle.
+
+**When to use**: At app startup (init), during login flows (checkSession, openPassport), and when managing user state.
+
+---
 
 ### init(`appId`, `encryptionKey`, `buildVersion`, `useDebugMode`)
 **Asynchronous**: No
@@ -370,11 +379,21 @@ None.
 #### Behavior: 
 - If `core` is not set, throw an error.
 
-- If `hasSession()` is false, return (there is nothing to end).
+- If `hasSession()` is false:
+  - If `callback` is provided, call it.
+  - Return (there is nothing to end).
 
 - Create a new `NewgroundsIO.models.components.App.endSession` component.
-- Call `core.executeComponent(component, callback)` to execute it and trigger the callback when complete.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is an internal handler:
+  - If `callback` is provided, call it with no parameters (the result is ignored to maintain the no-parameter signature).
 - Call `core.appState.clearSession()` immediately to clear the local session (this happens instantly while the server request is still pending).
+
+---
+
+## ⚙️ App Configuration & Metadata
+**Purpose**: Methods for checking app version status, host approval, and gateway information. Use these to ensure your app is running the correct version on an approved domain.
+
+**When to use**: After initialization to verify app status, especially useful for checking if users need to update or if the app is running on an unauthorized domain.
 
 ---
 
@@ -649,6 +668,13 @@ Nothing.
 
 ---
 
+## 🏅 Game Content - Medals
+**Purpose**: Methods for accessing achievement/medal data. Medals are a core feature for tracking player accomplishments.
+
+**When to use**: Load medals at the start of your game or when displaying achievement screens. Use getMedal() to check specific medal status during gameplay.
+
+---
+
 ### getMedals()
 **Asynchronous**: No
 
@@ -761,59 +787,40 @@ Nothing.
 
 ---
 
-### getSaveSlots()
+### getMedal(`medalId`)
 **Asynchronous**: No
 
 #### Purpose:
-Gets the cached list of available cloud-save slots, or null if not yet loaded.
+Returns the **Medal** model associated with the provided ID.
 
 #### Parameters:
-None.
+`medalId`
+- **Description**: The ID of a medal associated with this app.
+- **Type**: Integer
+- **Required**
 
 #### Returns:
-`saveSlots`:
-- **Description**: A list of all cloud-save slots for this app, or null if not yet loaded.
-- **Type**: Array/List of `NewgroundsIO.models.objects.SaveSlot` objects, or null
+`medal`:
+- **Description**: The matching **Medal** model, or null if no match was found.
+- **Type**: A `NewgroundsIO.models.objects.Medal` or null
 - **Required**
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- Return `core.appState.saveSlots`.
+
+- If `core.appState.hasLoaded('medals')` is false:
+  - Log a warning (for debugging) that no medal data has been loaded from the server.
+  - Return null.
+
+- Search the `core.appState.medals` list for a medal where `id` matches `medalId`.
+- If a match is found, return that medal, otherwise return null.
 
 ---
 
-### loadSaveSlots(`callback`)
-**Asynchronous**: Yes
+## 🏆 Game Content - Scoreboards
+**Purpose**: Methods for accessing leaderboard/scoreboard data. Use these to display high scores and competitive rankings.
 
-#### Purpose:
-Loads the list of available cloud-save slots for this app from the server.
-
-#### Parameters:
-`callback`
-- **Signature**: `callback(saveSlots, error)`
-- **Type**: Function
-- **Optional**
-
-#### Returns:
-Nothing.
-
-#### Callback Parameters:
-`saveSlots`:
-- **Description**: The list of save slots for the current user of this app.
-- **Type**: Array/List of `NewgroundsIO.models.objects.SaveSlot` objects
-- **Required**
-
-`error`:
-- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
-- **Type**: `NewgroundsIO.models.objects.Error` or null
-- **Optional**
-- **Default Value**: null
-
-#### Behavior:
-- If `core` is not set, throw an error.
-- Run `core.appState.loadData('saveSlots')`. When it completes the resulting object will have an `error` property:
-    - Extract the `error` value.
-    - Run the callback with `core.appState.saveSlots`, and the `error` value.
+**When to use**: Load scoreboards when displaying leaderboard screens or when posting/viewing high scores.
 
 ---
 
@@ -873,33 +880,96 @@ Nothing.
 
 ---
 
-### getMedal(`medalId`)
+### getScoreBoard(`boardId`)
 **Asynchronous**: No
 
 #### Purpose:
-Returns the **Medal** model associated with the provided ID.
+Returns the **ScoreBoard** model associated with the provided ID.
 
 #### Parameters:
-`medalId`
-- **Description**: The ID of a medal associated with this app.
+`boardId`
+- **Description**: The ID of a scoreboard associated with this app.
 - **Type**: Integer
 - **Required**
 
 #### Returns:
-`medal`:
-- **Description**: The matching **Medal** model, or null if no match was found.
-- **Type**: A `NewgroundsIO.models.objects.Medal` or null
+`scoreBoard`:
+- **Description**: The matching **ScoreBoard** model, or null if no match was found.
+- **Type**: A `NewgroundsIO.models.objects.ScoreBoard` or null
 - **Required**
 
 #### Behavior:
 - If `core` is not set, throw an error.
 
-- If `core.appState.hasLoaded('medals')` is false:
-  - Log a warning (for debugging) that no medal data has been loaded from the server.
+- If `core.appState.hasLoaded('scoreBoards')` is false:
+  - Log a warning (for debugging) that no scoreBoard data has been loaded from the server.
   - Return null.
 
-- Search the `core.appState.medals` list for a medal where `id` matches `medalId`.
-- If a match is found, return that medal, otherwise return null.
+- Search the `core.appState.scoreBoards` list for a scoreboard where `id` matches `boardId`.
+- If a match is found, return that scoreboard, otherwise return null.
+
+---
+
+## 💾 Game Content - Cloud Saves
+**Purpose**: Methods for accessing cloud save slot data. Cloud saves allow players to sync their progress across devices.
+
+**When to use**: Load save slots when implementing cloud save functionality or displaying save/load menus.
+
+---
+
+### getSaveSlots()
+**Asynchronous**: No
+
+#### Purpose:
+Gets the cached list of available cloud-save slots, or null if not yet loaded.
+
+#### Parameters:
+None.
+
+#### Returns:
+`saveSlots`:
+- **Description**: A list of all cloud-save slots for this app, or null if not yet loaded.
+- **Type**: Array/List of `NewgroundsIO.models.objects.SaveSlot` objects, or null
+- **Required**
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Return `core.appState.saveSlots`.
+
+---
+
+### loadSaveSlots(`callback`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Loads the list of available cloud-save slots for this app from the server.
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(saveSlots, error)`
+- **Type**: Function
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`saveSlots`:
+- **Description**: The list of save slots for the current user of this app.
+- **Type**: Array/List of `NewgroundsIO.models.objects.SaveSlot` objects
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Run `core.appState.loadData('saveSlots')`. When it completes the resulting object will have an `error` property:
+    - Extract the `error` value.
+    - Run the callback with `core.appState.saveSlots`, and the `error` value.
 
 ---
 
@@ -933,33 +1003,10 @@ Returns the **SaveSlot** model associated with the provided ID.
 
 ---
 
-### getScoreBoard(`boardId`)
-**Asynchronous**: No
+## 🔧 Server Utilities & Events
+**Purpose**: Methods for server time synchronization, connectivity testing, and custom event tracking. These are utility functions for advanced features.
 
-#### Purpose:
-Returns the **ScoreBoard** model associated with the provided ID.
-
-#### Parameters:
-`boardId`
-- **Description**: The ID of a scoreboard associated with this app.
-- **Type**: Integer
-- **Required**
-
-#### Returns:
-`scoreBoard`:
-- **Description**: The matching **ScoreBoard** model, or null if no match was found.
-- **Type**: A `NewgroundsIO.models.objects.ScoreBoard` or null
-- **Required**
-
-#### Behavior:
-- If `core` is not set, throw an error.
-
-- If `core.appState.hasLoaded('scoreBoards')` is false:
-  - Log a warning (for debugging) that no scoreBoard data has been loaded from the server.
-  - Return null.
-
-- Search the `core.appState.scoreBoards` list for a scoreboard where `id` matches `boardId`.
-- If a match is found, return that scoreboard, otherwise return null.
+**When to use**: Use loadGatewayDateTime/Timestamp for time-sensitive features, sendPing for connection testing, and logEvent for custom analytics.
 
 ---
 
@@ -1108,6 +1155,15 @@ Nothing.
 - Set the component's `event_name` property to `eventName`.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result may contain an `error` value:
   - Run the callback, passing either the `error` value, or null as parameters.
+
+---
+
+## 🌐 URL Navigation
+**Purpose**: Methods for opening or retrieving various URLs related to your app and Newgrounds. Each has an `open*` variant (opens in browser) and a `load*` variant (retrieves URL for custom handling).
+
+**When to use**: Use these to direct users to official versions, author pages, or Newgrounds itself. The `open*` methods must be called from user input events in web browsers to avoid popup blockers.
+
+**Important**: In web-based apps, all `open*` methods must be called from user click events or browsers will block them as unwanted popups.
 
 ---
 
