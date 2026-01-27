@@ -167,18 +167,17 @@ Nothing. Response will be passed to `callback`.
 - Create empty array `toExecute`
 
 - For each `componentModel` in `componentQueue`:
-  - If `componentModel.isRedirect` is true:
+  - If `componentModel.redirect` is true:
     - Clear `componentQueue`
     - Execute this component separately (redirects open in browser windows)
     - Call `executeComponent(componentModel, callback)`
-    - Return
-  - If `componentModel.isRedirect` is false:
+  - Otherwise, if `componentModel.redirect` is false:
     - Create new `NewgroundsIO.models.objects.Execute` called `executeModel`
     - Set `executeModel.core` to this Core instance
     - Call `executeModel.setComponent(componentModel)` to wrap the component
     - Add `executeModel` to `toExecute` array
 
-- Clear `componentQueue`
+- Clear `componentQueue` (we don't want these executing again).
 
 - If `toExecute` is empty:
   - Call `callback` with an empty array
@@ -211,7 +210,7 @@ Nothing. Response will be passed to `callback`.
 - Create new `NewgroundsIO.models.objects.Execute` called `executeModel`
 - Set `executeModel.core` to this Core instance
 - Call `executeModel.setComponent(componentModel)` to wrap the component for the server
-- Call `sendRequest(executeModel, componentModel.isRedirect, callback)`
+- Call `sendRequest(executeModel, componentModel.redirect, callback)`
 
 ---
 
@@ -242,7 +241,7 @@ String - The encrypted/encoded data.
 ## Private Methods 
 These are methods hidden from other scripts and used only internally.
 
-### sendRequest(toExecute, isRedirect, callback)
+### sendRequest(toExecute, openInBrowser, callback)
 
 #### Purpose:
 Handles the communication between the client and server. Sends requests, and processes the results into local model objects.
@@ -253,7 +252,7 @@ Handles the communication between the client and server. Sends requests, and pro
 - **Type**: A `NewgroundsIO.models.objects.Execute` object, or an array/list of `NewgroundsIO.models.objects.Execute` objects.
 - **Required**
 
-`isRedirect`
+`openInBrowser`
 - **Description**: If true, we need to launch this request in a new browser window. Otherwise it can be sent in the background.
 - **Type**: Boolean
 - **Optional**
@@ -270,7 +269,10 @@ Nothing. Response will be passed to `callback`.
 **Prepare the request:**
 - Create new `NewgroundsIO.models.objects.Request` called `requestModel`
 - Set `requestModel.core` to this Core instance
-- Call `requestModel.setExecute(toExecute)` to attach the components
+- If `toExecute` is an array/list:
+  - Call `requestModel.setExecuteList(toExecute)` to attach the components
+- Otherwise:
+  - Call `requestModel.setExecute(toExecute)` to attach the component
 - Convert to JSON string:
   - Call `requestModel.prepareForJson()` to get a plain object (handles encryption automatically)
   - Use your JSON encoder to convert the object to `requestString`
@@ -280,7 +282,7 @@ Nothing. Response will be passed to `callback`.
   - Fetch API: Send `requestString` as the request body
   - POST form: Send `requestString` as the `request` parameter
 
-- If `isRedirect` is true:
+- If `openInBrowser` is true:
   - Open `GATEWAY_URL` in a new browser window with the request
   - Call `callback` with null (redirects don't return responses)
   - Return

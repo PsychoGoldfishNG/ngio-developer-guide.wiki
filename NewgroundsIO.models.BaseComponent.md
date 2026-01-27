@@ -88,7 +88,7 @@ These properties are common to all component models.
 - **Description**: If true, this component requires an active user session to execute properly. The session ID must be included in the Request object.
 - **Default Value**: false
 
-### isRedirect
+### redirect
 - **Type**: Boolean
 - **Description**: If true, this component is meant to be loaded in a new browser window and redirects to a web URL instead of returning JSON data.
 - **Default Value**: false
@@ -98,7 +98,7 @@ These properties are common to all component models.
 - **Type**: String
 - **Description**: The browser window target name used when launching redirect components
 - **Default Value**: "_blank"
-- **Notes**: Only used when `isRedirect` is true. Common values include "_blank" (new tab/window), "_self" (same window), "_parent", or a custom window name.
+- **Notes**: Only used when `redirect` is true. Common values include "_blank" (new tab/window), "_self" (same window), "_parent", or a custom window name.
 
 ---
 
@@ -149,7 +149,7 @@ None.
 When implementing component models that extend BaseComponent, consider these validation rules:
 
 1. **Session Requirements**: If `requiresSession` is true, ensure a valid session exists before execution (this is typically handled by the Core execution logic)
-2. **Redirect vs. Standard**: If `isRedirect` is true, ensure `browserTarget` is set and component parameters are compatible with URL encoding
+2. **Redirect vs. Standard**: If `redirect` is true, ensure `browserTarget` is set and component parameters are compatible with URL encoding
 3. **Secure Components**: If `isSecure` is true, ensure `core` is set before calling `toObject()` for server transmission
 4. **Required Parameters**: Use the inherited `hasValidProperties()` and `getValidationErrors()` methods to validate component-specific required parameters
 

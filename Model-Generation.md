@@ -46,7 +46,7 @@ Component models should extend **[BaseComponent](NewgroundsIO.models.BaseCompone
 - Set `objectName` to the full component path (e.g., "Medal.unlock")
 - Set `isSecure` appropriately (typically true for components that modify user data)
 - Set `requiresSession` appropriately (typically true for components that need user authentication)
-- Set `isRedirect` appropriately (typically true for components that launch in a new browser, such as all "Loader" components)
+- Set `redirect` appropriately (typically true for components that launch in a new browser, such as all "Loader" components)
 - Define all component-specific parameters as properties
 
 ### Extending BaseResult
@@ -219,9 +219,68 @@ Each property definition includes metadata to help you generate proper code, com
 
 Some properties may have both an **array** definition AND a **type** or **object** definition. This means the property can accept either a single value OR an array/list of values.
 
-In your model classes, you may want to store each case separately with different getter methods, and include a `propertyIsArray()` method to check which type is being used. Strongly-typed languages will especially benefit from this approach.
+**Implementation Pattern:**
 
-For example, the **NewgroundsIO.models.objects.Request** model can set the `execute` property to either a single **Execute** model, or an array/list containing multiple **Execute** models. Your class could have 3 methods to help with this: `executeIsArray()`, `getExecute()`, and `getExecuteArray()`. You may also need to override the `prepareForJson()` method to include the appropriate value for encoding.
+When a property supports both single and array values, implement special setter methods that maintain BOTH versions internally:
+
+1. **Create Two Internal Properties:**
+   - `propertyName` - Stores the single value
+   - `propertyNameList` - Stores the array/list of values
+
+2. **Implement Specialized Setters:**
+   
+   `setPropertyName(value)`
+   - **Purpose**: Sets a single value and clears the list
+   - **Behavior**:
+     - Set `propertyName` to the provided value
+     - Set `propertyNameList` to null/empty
+   
+   `setPropertyNameList(values)`
+   - **Purpose**: Sets an array/list of values and clears the single value
+   - **Behavior**:
+     - Set `propertyNameList` to the provided array/list
+     - Set `propertyName` to null
+
+3. **Implement Helper Methods:**
+   
+   `propertyNameIsArray()`
+   - **Returns**: Boolean - true if using list format, false if using single value
+   - **Behavior**: Check if `propertyNameList` is not null/empty
+   
+   `getPropertyName()`
+   - **Returns**: The single value or null
+   
+   `getPropertyNameList()`
+   - **Returns**: The array/list or null
+
+4. **Override prepareForJson():**
+   - Check which version is set using the `propertyNameIsArray()` helper
+   - Include only the appropriate property in the returned object/dictionary
+   - Example for Request.execute property:
+     ```
+     FUNCTION prepareForJson(): object
+         CREATE jsonObj AS parent.prepareForJson()
+         
+         IF executeIsArray() THEN
+             SET jsonObj['execute'] TO executeList
+         ELSE IF execute is not null THEN
+             SET jsonObj['execute'] TO execute
+         END IF
+         
+         RETURN jsonObj
+     END FUNCTION
+     ```
+
+**Example Implementation:**
+
+For the **NewgroundsIO.models.objects.Request** model's `execute` property (which accepts either a single **Execute** model or an array of **Execute** models):
+
+- Properties: `execute` and `executeList`
+- Setters: `setExecute(value)` and `setExecuteList(values)`
+- Helpers: `executeIsArray()`, `getExecute()`, `getExecuteList()`
+- Override: `prepareForJson()` to output the correct format
+
+This pattern ensures type safety in strongly-typed languages while maintaining flexibility for the API's mixed-type requirements.
 
 ---
 
@@ -389,20 +448,90 @@ Do not generate this model. **BaseResult** already serves its purpose.
 
 ### Response Model
 
-The Response object contains results from executed components.
+The Response object contains results from executed components and must handle mixed types, automatic result model instantiation, and app state updates.
 
-#### Special Handling
+#### Additional Properties
 
-`result`
-- **Description**: The result(s) from executed component(s)
-- **Type**: Mixed - Single [BaseResult](NewgroundsIO.models.BaseResult.md) instance or array/list of [BaseResult](NewgroundsIO.models.BaseResult.md) instances
-- **Notes**: When populating this property via `importFromObject()`, you should instantiate the specific result model that corresponds to the component that was executed
+`core`
+- **Description**: Reference to the Core instance
+- **Type**: NewgroundsIO.Core
+- **Required**: true
+- **Purpose**: Needed to access appState for updating cached data
 
-**Implementation Notes**:
-- Use an Object Factory pattern to map component names to result model classes
-- Check if response contains single result or array/list of results
-- For each result, determine component name and instantiate appropriate result model
-- Automatically call **[appState](NewgroundsIO.AppState.md)**`.setValueFromResult()` for each result to update local state
+#### Mixed Type Handling for result
+
+The `result` property supports both single and array values. Follow the Mixed Type Handling pattern:
+
+**Properties to create**:
+- `result` - Stores a single [BaseResult](NewgroundsIO.models.BaseResult.md) instance
+- `resultList` - Stores an array/list of [BaseResult](NewgroundsIO.models.BaseResult.md) instances
+
+**Setters**:
+
+`setResult(value)`
+- Set `result` to the provided [BaseResult](NewgroundsIO.models.BaseResult.md) instance
+- Set `resultList` to null/empty
+
+`setResultList(values)`
+- Set `resultList` to the provided array/list of [BaseResult](NewgroundsIO.models.BaseResult.md) instances
+- Set `result` to null
+
+**Helpers**:
+
+`resultIsArray()`
+- Returns: Boolean - true if using list format, false if using single value
+- Behavior: Check if `resultList` is not null/empty
+
+`getResult()`
+- Returns: Single [BaseResult](NewgroundsIO.models.BaseResult.md) instance or null
+
+`getResultList()`
+- Returns: Array/list of [BaseResult](NewgroundsIO.models.BaseResult.md) instances or null
+
+#### Custom importFromObject() Override
+
+**Purpose**: Instantiate proper result models and update app state automatically.
+
+**Behavior**:
+- Extract and remove `result` property from input before calling parent (to prevent string type errors in the parent implementation)
+- Call parent's `importFromObject()` with modified input to handle standard properties
+- Check if extracted `result` property exists:
+  - If `result` is an array:
+    - Create empty results array
+    - For each item in array:
+      - Get component name from item
+      - Use Object Factory to create appropriate result model instance
+      - Call result model's `importFromObject()` with item data
+      - If `core` and `core.appState` exist: Call `core.appState.setValueFromResult(resultModel)`
+      - Add result model to results array
+    - Call `setResultList(resultsArray)`
+  - If `result` is a single object:
+    - Get component name from result object
+    - Use Object Factory to create appropriate result model instance
+    - Call result model's `importFromObject()` with result data
+    - If `core` and `core.appState` exist: Call `core.appState.setValueFromResult(resultModel)`
+    - Call `setResult(resultModel)`
+
+**Notes**:
+- Use Object Factory pattern to map component names (e.g., "Medal.unlock") to result model classes (e.g., `NewgroundsIO.models.results.Medal.unlock`)
+- Automatically calling `appState.setValueFromResult()` keeps local cached data synchronized with server responses
+- Handle cases where component name might not be recognized (fall back to generic error handling)
+
+#### prepareForJson() Override
+
+**Purpose**: Returns properly formatted object/dictionary for JSON encoding.
+
+**Returns**: Object/dictionary with correct result format
+
+**Behavior**:
+- Get base object from parent's `prepareForJson()`
+- If `resultIsArray()` is true:
+  - Set `jsonObj['result']` to `resultList` (after calling `prepareForJson()` on each)
+- Else if `result` is not null:
+  - Set `jsonObj['result']` to `result` (after calling its `prepareForJson()`)
+- Return `jsonObj`
+
+**Note**: This ensures the response can be re-encoded to JSON with the correct structure (useful for debugging or caching).
 
 ---
 

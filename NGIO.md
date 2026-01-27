@@ -53,7 +53,7 @@ These are properties other scripts can access but not replace.
 - **Description**: This object handles all of the complex data validation, network communication and observer-style object updates. (Making this public grants access to advanced use cases outside of this wrapper)
 - **Type**: A `NewgroundsIO.Core` instance.
 - **Notes**: 
-  - `core.executeComponent(component, callback)` executes a component model. If the component's `isRedirect` property is true, the component will be loaded in a new browser window (using the component's `browserTarget` property, which defaults to `'_blank'`) and the callback will not be triggered. Otherwise, the component executes normally and calls the callback when complete.
+  - `core.executeComponent(component, callback)` executes a component model. If the component's `redirect` property is true, the component will be loaded in a new browser window (using the component's `browserTarget` property, which defaults to `'_blank'`) and the callback will not be triggered. Otherwise, the component executes normally and calls the callback when complete.
 
 ---
 
