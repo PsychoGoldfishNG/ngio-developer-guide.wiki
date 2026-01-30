@@ -146,7 +146,7 @@ Let's dig a little deeper.
 
 ### objects
 
-The `objects` section defines all general-purpose object models like users, medals, sessions, etc. Object names use UpperCamelCase (first letter is always capitalized).
+The `objects` section defines all general-purpose object models like users, medals, sessions, etc. Object names use PascalCase (first letter is always capitalized).
 
 Examples include: `User`, `Error`, `Medal`, `ScoreBoard`, `Session`, `SaveSlot`, etc.
 

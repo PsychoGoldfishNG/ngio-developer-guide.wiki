@@ -356,9 +356,6 @@ None.
 
 ---
 
-## Private Methods 
-These are methods hidden from other scripts.
-
 ### prepareForJson()
 
 #### Purpose:
@@ -375,6 +372,7 @@ None.
 
 #### Notes:
 - This method is called internally by `toJsonString()` before platform-specific JSON encoding.
+- Container objects (like Response, Request, Execute) need access to this method to serialize nested objects.
 - Subclasses can override this method to customize the object structure before JSON serialization.
 
 #### Behavior:
