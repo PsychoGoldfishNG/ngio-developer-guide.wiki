@@ -147,6 +147,12 @@ The following codes are associated with bad HTTP requests, or server outages.
 - **Type**: Number
 - **Value**: 504
 
+### INVALID_RESPONSE
+- **Description**: This code is used when the server replied, but the reply could not be turned into a usable response — malformed JSON, a payload missing its result, or an import that failed partway.
+- **Type**: Number
+- **Value**: 505
+- **Notes**: This is the one code in this list your **client** raises rather than the server. Use it wherever response parsing gives up, so callers get a real error object instead of a null or a half-built model. Without it, a mangled response is indistinguishable from a component that legitimately returned nothing.
+
 ---
 
 ## Static Read-only Properties:
@@ -157,8 +163,10 @@ These are properties that can be read globally, by any script, without creating 
 - **Type**: Object or Dictionary
 - **Notes**: 
   - Used internally by `getDefaultMessage()` to retrieve messages
-  - Keys should match the constant error code values (0, 100, 101, etc.)
+  - **Keys are the numeric error codes** — `0`, `100`, `101` — not the constant names. `getDefaultMessage()` is called with a code, so that is what it has to look up.
   - Values are user-friendly error message strings
+  - The listing below writes the constant *names* for readability, so you can see which message goes with which code. Substitute each constant's value when you implement it: `UNKNOWN` becomes `0`, `MISSING_REQUEST` becomes `100`, and so on.
+  - **If your language can't use numeric keys in an object literal** — or can't reference a constant as a key there — don't fight it. Build the map lazily instead: on first call to `getDefaultMessage()`, populate a dictionary with explicit assignments, then reuse it. That also avoids doing the work at all in a program that never hits an error.
 - **Value**: Use the following shape:
 ```
     {
@@ -206,7 +214,9 @@ These are properties that can be read globally, by any script, without creating 
         
         SERVER_UNAVAILABLE: "The server is currently down, try again later.",
         
-        GATEWAY_TIMEOUT: "Unable to reach the server, try again later."
+        GATEWAY_TIMEOUT: "Unable to reach the server, try again later.",
+
+        INVALID_RESPONSE: "Invalid response received from server."
     }
 ```
 
@@ -269,6 +279,7 @@ Generates an Error model instance with the specified code and message. A more ro
 - **Type**: Boolean
 - **Optional**
 - **Default Value**: false
+- **Order**: the **default message comes first**, then the custom one — `"Your session has expired. Attempt was made at 3:45 PM"`. Earlier revisions of this page described the opposite order in one place and specified it inconsistently in another; default-first is correct.
 
 #### Returns:
 `errorModel`:
@@ -278,20 +289,20 @@ Generates an Error model instance with the specified code and message. A more ro
 
 #### Notes:
 - The returned Error model has `objectType` set to "object" and `objectName` set to "Error"
-- When `appendMessage` is true, the custom `errorMessage` is shown first, followed by the default message for the code
+- When `appendMessage` is true, the **default** message for the code comes first, followed by the custom `errorMessage`
 - Invalid error codes will fall back to UNKNOWN message via `getDefaultMessage()`
 
 #### Behavior:
 
-- Create a new `NewgroundsIO.models.objects.Error` instance named `errorModel`
+- Create the Error model **through the object factory**, requesting it by its schema name, `"Error"`. Do not name the class directly — most languages already have an `Error` type, so the generated class is usually renamed (`NgioError` in the ActionScript ports), and the factory is what owns that mapping.
 - Set the `code` property of `errorModel` to `errorCode`
 
-- If `errorMessage` is null or undefined:
+- If `errorMessage` is null, undefined, **or an empty string**:
   - Set `errorMessage` to the value of `getDefaultMessage(errorCode)`
   - Set `appendMessage` to false, since we have nothing to append
 
 - If `appendMessage` is true:
-  - Append the value of `getDefaultMessage(errorCode)` to `errorMessage`, adding a space between messages
+  - Set `errorMessage` to `getDefaultMessage(errorCode)`, a space, then `errorMessage` — default first
 
 - Set the `message` property of `errorModel` to `errorMessage`
 

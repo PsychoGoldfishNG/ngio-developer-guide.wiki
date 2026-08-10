@@ -571,6 +571,36 @@ Some object models benefit from additional convenience methods beyond the base p
 
 This property allows your code to distinguish between a session that exists locally but hasn't been verified versus one that has been confirmed by the server.
 
+#### Custom Property: preauthenticatedId
+
+**Important**: Like `verified`, this is **not** part of any component result. Add it to your Session model implementation.
+
+**Type**: String  
+**Purpose**: Holds a session ID that arrived from outside the app — a URL query parameter, launch argument or FlashVar — rather than from a session this app started.  
+**Default Value**: `""` (empty string, not null — `isPreauthenticated()` reads its length)
+
+**When to set**:
+- Set when a session ID is found in the launch environment, **alongside** setting `id` to the same value. Both are set; they are not alternatives.
+- Reset to `""` when `clearSessionData()` is called
+
+**Why it exists:** when a game is embedded on Newgrounds, the page hands it a session for an already-signed-in player. That session should not prompt for login, and it should not be discarded on sign-out the way an app-created session is. Keeping the original id in a second property is what makes that distinguishable later — `id` changes over a session's life, so comparing against it would not work.
+
+Make both properties **public**. Session state is read and written from outside the model: the authentication helper sets `verified`, and app state reads both when deciding session status.
+
+#### isPreauthenticated()
+
+**Purpose**: Reports whether this session came from the launch environment rather than being started by the app.
+
+**Returns**: Boolean
+
+**Behavior**:
+- Return true if `preauthenticatedId` is non-empty **and** equals the current `id`
+- Otherwise return false
+
+Comparing the two matters: once the app starts its own session, `id` changes and this correctly stops reporting true, even though `preauthenticatedId` still holds the original value.
+
+This is used to decide whether to show a login prompt at all — a preauthenticated session belongs to a player who is already signed in.
+
 #### clearSessionData()
 
 **Purpose**: Clears session-specific data to return the session to an unauthenticated state (as if no user is logged in).
@@ -584,6 +614,7 @@ This property allows your code to distinguish between a session that exists loca
 - Set `expired` to false
 - Set `remember` to false
 - Set `verified` to false
+- Set `preauthenticatedId` to `""`
 
 **Notes**: This method is called by **[AppState](NewgroundsIO.AppState.md)**`.getSessionStatus()` when a session expires or is cancelled, and by **[AppState](NewgroundsIO.AppState.md)**`.clearSession()` when logging out. It does NOT delete the session - it just clears the user authentication data while keeping the session structure intact.
 
@@ -929,9 +960,9 @@ error otherwise, and a freshly created error if neither carries detail.
 **Returns**: Nothing (or Promise if using Promise pattern)
 
 **Callback Parameters**:
-`result`
-- **Description**: The ScoreBoard.getScores result object
-- **Type**: `NewgroundsIO.models.results.ScoreBoard.getScores` or null
+`scores`
+- **Description**: The array of Score models from the result, or null if the request failed
+- **Type**: Array of `NewgroundsIO.models.objects.Score`, or null
 - **Required**
 
 `error`
@@ -939,15 +970,43 @@ error otherwise, and a freshly created error if neither carries detail.
 - **Type**: `NewgroundsIO.models.objects.Error` or null
 - **Required**
 
+> The callback receives the **scores**, not the raw result wrapper — callers want
+> the list. It is still `(value, error)` like every other wrapper callback, and
+> `error` is the success signal. Resolve it from both levels before calling back:
+> the request can fail, or it can succeed while the component result reports
+> failure. When it failed, pass `null` for `scores` rather than reaching into a
+> result that isn't there.
+
+**The filters**
+
+`filters` is a loose bag of options, not a model, and the mapping from it to component parameters is not one-to-one. Each entry below is a real rule, and skipping any of them produces subtly different scoreboard behavior from the reference implementations.
+
+| Filter key | Type | Default | Rule |
+|---|---|---|---|
+| `period` | String | `'D'` | Passed through. `'D'` is daily — apply the default rather than omitting the parameter |
+| `limit` | Number | `10` | **Throws** if below 1 or above 100 |
+| `skip` | Number | `0` | Passed through, for pagination |
+| `social` | Boolean | *(omitted)* | Only applied when true **and** `core.hasSession()` is true. Silently dropped otherwise |
+| `tag` | String | *(omitted)* | Passed through when non-null |
+| `user_id` | Number | *(omitted)* | Sent as `user`. Throws if not a number |
+| `user_name` | String | *(omitted)* | Sent as `user`. Throws if not a string |
+| `user` | User model or object with `id` | *(omitted)* | Sends its `id` as `user`. Throws otherwise |
+
+**The three user filters collapse onto one parameter.** `user_id`, `user_name` and `user` are three input forms for the same thing — the component takes a single `user` value. Check them in exactly that order and stop at the first one present; do not merge them or let a later one overwrite an earlier one.
+
+**Why `social` is conditional:** a friends-only board is meaningless without knowing who "you" are, and sending it unauthenticated is a request the server can't answer. Dropping it quietly is deliberate — it degrades to the global board rather than failing.
+
+**Why `limit` throws instead of clamping:** a request for 500 scores that silently returns 100 looks like a scoreboard with only 100 entries. Failing loudly at the call site is the difference between a bug you find immediately and one you find in production.
+
 **Behavior**:
-- Create new `NewgroundsIO.models.components.ScoreBoard.getScores` instance
-- Build a `componentParams` object starting with this scoreboard's `id`
-- If filters provided:
-  - Validate filter values against allowed options
-  - Add each valid filter to `componentParams`
+- Start `componentParams` empty
+- Apply the filter rules above, in the order listed, to fill it
+- Add this scoreboard's `id` to `componentParams`
 - Box the caller's `callback` and `thisArg` into a `callbackParams` object
 - If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("ScoreBoard.getScores", componentParams, this.onScoresLoaded, this, callbackParams)`
-- In `onScoresLoaded(response, callbackParams)`, read the scores from `response.getResult()`, then invoke the developer's callback
+- In `onScoresLoaded(response, callbackParams)`, read the scores from `response.getResult()`, then invoke the developer's callback as `callback(scores, error)`
+
+Note that the component instance is built by `callComponent` from the name — you do not construct one here.
 
 ---
 

@@ -118,12 +118,17 @@ Initializes the global **Core** object and starts the keep-alive timer (if timer
 Nothing.
 
 #### Behavior: 
-- Check if `core` has already been set, and if so, throw an error.
+- Check if `core` has already been set. If it has, **log a warning and return** — do not throw.
 
 - Create a new `NewgroundsIO.Core` instance (using the provided `appId`, `encryptionKey`, `buildVersion`, and `useDebugMode` parameters) and set it to the `core` property.
-- Create a new `NewgroundsIO.models.components.App.logView` component.
+- Build an `App.logView` component through the object factory.
+- Set its `host` property to `core.appState.host`, or `"N/A"` if that is empty.
 - Call `core.executeComponent(component, null)` to automatically log a new view event.
 - Call `startKeepAliveTimer()` if it has been implemented.
+
+#### Notes:
+- **Re-initializing is a no-op, not an error.** Throwing would make `init()` unsafe to call defensively, and drop-in UI components rely on being able to call it without knowing whether the host app already did. Warn so the redundant call is visible in a debug console, then carry on with the existing `core`.
+- **`host` must be set on the logView component.** It is what tells the server which domain the view came from, and host-approval checks depend on it. Sending the view without it is not an error the server reports — the data is simply wrong.
 
 ---
 
@@ -256,7 +261,7 @@ Nothing.
 
 ---
 
-### checkSession(`callback`)
+### checkSession(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose: 
@@ -267,6 +272,12 @@ Provides a simplified wrapper for checking the current status of a client sessio
 - **Signature**: `callback(sessionStatus)`
 - **Type**: Function
 - **Required**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns: 
 Nothing.
@@ -411,7 +422,7 @@ once and call it from both.
 
 ---
 
-### endSession(`callback`)
+### endSession(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose: 
@@ -422,6 +433,12 @@ Logs the client/user out of an existing session.
 - **Signature**: `callback()`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -450,7 +467,7 @@ None.
 
 ---
 
-### loadAppData(`propertyNames`, `callback`)
+### loadAppData(`propertyNames`, `callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose: 
@@ -483,25 +500,36 @@ Bulk-loads requested metadata for the app. (Wraps AppState.loadData)
 - **Type**: Function
 - **Optional**
 
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
+
 #### Returns
 Nothing.
 
 #### Callback Parameters:
-`appState`:
-- **Description**: A model containing up-to-date copies of values and objects stored on the server.
-- **Type**: `NewgroundsIO.AppState`
-- **Required**
-
 `error`:
 - **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
 - **Type**: `NewgroundsIO.models.objects.Error` or null
 - **Optional**
 - **Default Value**: null
 
+> **The callback takes `error` only** — one parameter, not two.
+>
+> The underlying `AppState.loadData()` calls back with `(appState, error)`, and this wrapper
+> narrows it to `(error)`. That is deliberate: the caller of `NGIO.loadAppData` already reaches
+> app state through the `NGIO.get*` accessors (`getMedals()`, `getScoreBoards()`, and so on),
+> so handing back the AppState instance adds a second way to read the same values and invites
+> callers to hold a reference to it.
+>
+> If you want the two-parameter form, call `core.appState.loadData()` directly.
+
 #### Behavior: 
 - If `core` is not set, throw an error.
 
-- Call `core.appState.loadData(propertyNames, callback)`.
+- Call `core.appState.loadData(propertyNames, ...)`, and when it completes, invoke this method's `callback` with the `error` value only, using `thisArg` as its context.
 
 ---
 
@@ -526,7 +554,7 @@ None.
 
 ---
 
-### loadGatewayVersion(`callback`)
+### loadGatewayVersion(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -537,6 +565,12 @@ Loads the current version of the Newgrounds.io gateway/endpoint from the server.
 - **Signature**: `callback(gatewayVersion, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -555,7 +589,7 @@ Nothing.
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- Run `core.appState.loadData('gatewayVersion')`. When it completes the resulting object will have an `error` property:
+- Run `core.appState.loadData(['gatewayVersion'], ...)`. When it completes the resulting object will have an `error` property:
     - Extract the `error` value.
     - Run the callback with `core.appState.gatewayVersion`, and the `error` value.
 
@@ -582,7 +616,7 @@ None.
 
 ---
 
-### loadCurrentVersion(`callback`)
+### loadCurrentVersion(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -593,6 +627,12 @@ Loads the current (production) version of this app as defined on the server.
 - **Signature**: `callback(currentVersion, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -611,7 +651,7 @@ Nothing.
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- Run `core.appState.loadData('currentVersion')`. When it completes the resulting object will have an `error` property:
+- Run `core.appState.loadData(['currentVersion'], ...)`. When it completes the resulting object will have an `error` property:
     - Extract the `error` value.
     - Run the callback with `core.appState.currentVersion`, and the `error` value.
 
@@ -638,7 +678,7 @@ None.
 
 ---
 
-### loadClientDeprecated(`callback`)
+### loadClientDeprecated(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -649,6 +689,12 @@ Determines if the local, build version is different from the current production 
 - **Signature**: `callback(clientDeprecated, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -667,7 +713,7 @@ Nothing.
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- Run `core.appState.loadData('currentVersion')` (clientDeprecated is loaded with the same component as currentVersion). When it completes the resulting object will have an `error` property:
+- Run `core.appState.loadData(['currentVersion'], ...)` (clientDeprecated is loaded with the same component as currentVersion). When it completes the resulting object will have an `error` property:
     - Extract the `error` value.
     - Run the callback with `core.appState.clientDeprecated`, and the `error` value.
 
@@ -694,7 +740,7 @@ None.
 
 ---
 
-### loadHostApproved(`callback`)
+### loadHostApproved(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -705,6 +751,12 @@ Determines if the site hosting this app is permitted to do so according to the l
 - **Signature**: `callback(hostApproved, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -723,7 +775,7 @@ Nothing.
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- Run `core.appState.loadData('hostApproved')`. When it completes the resulting object will have an `error` property:
+- Run `core.appState.loadData(['hostApproved'], ...)`. When it completes the resulting object will have an `error` property:
     - Extract the `error` value.
     - Run the callback with `core.appState.hostApproved`, and the `error` value.
 
@@ -757,7 +809,7 @@ None.
 
 ---
 
-### loadMedals(`callback`)
+### loadMedals(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -768,6 +820,12 @@ Loads the list of medals associated with this app from the server.
 - **Signature**: `callback(medals, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -786,7 +844,7 @@ Nothing.
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- Run `core.appState.loadData('medals')`. When it completes the resulting object will have an `error` property:
+- Run `core.appState.loadData(['medals'], ...)`. When it completes the resulting object will have an `error` property:
     - Extract the `error` value.
     - Run the callback with `core.appState.medals`, and the `error` value.
 
@@ -813,7 +871,7 @@ None.
 
 ---
 
-### loadMedalScore(`callback`)
+### loadMedalScore(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -824,6 +882,12 @@ Loads the total number of points a user has earned by unlocking medals from Newg
 - **Signature**: `callback(medalScore, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -842,7 +906,7 @@ Nothing.
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- Run `core.appState.loadData('medalScore')`. When it completes the resulting object will have an `error` property:
+- Run `core.appState.loadData(['medalScore'], ...)`. When it completes the resulting object will have an `error` property:
     - Extract the `error` value.
     - Run the callback with `core.appState.medalScore`, and the `error` value.
 
@@ -906,7 +970,7 @@ None.
 
 ---
 
-### loadScoreBoards(`callback`)
+### loadScoreBoards(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -917,6 +981,12 @@ Loads the list of available scoreboards for this app from the server.
 - **Signature**: `callback(scoreBoards, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -935,7 +1005,7 @@ Nothing.
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- Run `core.appState.loadData('scoreBoards')`. When it completes the resulting object will have an `error` property:
+- Run `core.appState.loadData(['scoreBoards'], ...)`. When it completes the resulting object will have an `error` property:
     - Extract the `error` value.
     - Run the callback with `core.appState.scoreBoards`, and the `error` value.
 
@@ -999,7 +1069,7 @@ None.
 
 ---
 
-### loadSaveSlots(`callback`)
+### loadSaveSlots(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -1010,6 +1080,12 @@ Loads the list of available cloud-save slots for this app from the server.
 - **Signature**: `callback(saveSlots, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -1028,7 +1104,7 @@ Nothing.
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- Run `core.appState.loadData('saveSlots')`. When it completes the resulting object will have an `error` property:
+- Run `core.appState.loadData(['saveSlots'], ...)`. When it completes the resulting object will have an `error` property:
     - Extract the `error` value.
     - Run the callback with `core.appState.saveSlots`, and the `error` value.
 
@@ -1071,7 +1147,7 @@ Returns the **SaveSlot** model associated with the provided ID.
 
 ---
 
-### loadGatewayDateTime(`callback`)
+### loadGatewayDateTime(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -1082,6 +1158,12 @@ Gets the current time on the Newgrounds.io server in ISO 8601 format
 - **Signature**: `callback(dateTime, error)`
 - **Type**: Function
 - **Required**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -1108,7 +1190,7 @@ Nothing.
 
 ---
 
-### loadGatewayTimestamp(`callback`)
+### loadGatewayTimestamp(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -1119,6 +1201,12 @@ Gets the current time on the Newgrounds.io server as a UNIX timestamp.
 - **Signature**: `callback(timestamp, error)`
 - **Type**: Function
 - **Required**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -1145,7 +1233,7 @@ Nothing.
 
 ---
 
-### sendPing(`callback`)
+### sendPing(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -1156,6 +1244,12 @@ Sends a simple ping to the server. Used to make sure server is still responding.
 - **Signature**: `callback(pong, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -1181,7 +1275,7 @@ Nothing.
 
 ---
 
-### logEvent(`eventName`, `callback`)
+### logEvent(`eventName`, `callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -1197,6 +1291,12 @@ Logs a custom event to the server, which can be viewed from a stats page in your
 - **Signature**: `callback(error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -1264,7 +1364,7 @@ Nothing.
 
 ---
 
-### loadOfficialUrl(`logEvent`, `callback`)
+### loadOfficialUrl(`logEvent`, `callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -1281,6 +1381,12 @@ Retrieves the URL where the most recent/official version of this app can be foun
 - **Signature**: `callback(url, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -1345,7 +1451,7 @@ Nothing.
 
 ---
 
-### loadAuthorUrl(`logEvent`, `callback`)
+### loadAuthorUrl(`logEvent`, `callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -1362,6 +1468,12 @@ Retrieves the URL the author has set as their 'home' page without opening a brow
 - **Signature**: `callback(url, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -1426,7 +1538,7 @@ Nothing.
 
 ---
 
-### loadMoreGames(`logEvent`, `callback`)
+### loadMoreGames(`logEvent`, `callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -1443,6 +1555,12 @@ Retrieves the URL the author has set as their 'More Games' page without opening 
 - **Signature**: `callback(url, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -1507,7 +1625,7 @@ Nothing.
 
 ---
 
-### loadNewgrounds(`logEvent`, `callback`)
+### loadNewgrounds(`logEvent`, `callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -1524,6 +1642,12 @@ Retrieves the Newgrounds.com URL without opening a browser window. Use this when
 - **Signature**: `callback(url, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.
@@ -1593,7 +1717,7 @@ Nothing.
 
 ---
 
-### loadReferral(`referralName`, `logReferral`, `callback`)
+### loadReferral(`referralName`, `logReferral`, `callback`, `thisArg`)
 **Asynchronous**: Yes
 
 #### Purpose:
@@ -1615,6 +1739,12 @@ Retrieves a custom URL using a referral name without opening a browser window. U
 - **Signature**: `callback(url, error)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing.

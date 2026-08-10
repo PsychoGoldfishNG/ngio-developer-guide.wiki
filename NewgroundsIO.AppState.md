@@ -56,7 +56,13 @@ These properties can be read and modified by other scripts.
 ---
 
 ## Read-only Properties
-These are properties other scripts can access but not modify. Use `setValueFromResult()` to update these.
+These are properties other scripts can access but should not modify directly. They are populated from server results via `setValueFromResult()`.
+
+> **`session` is the exception.** It is genuinely mutable, and the library writes to it from
+> several places: `Core`'s session-id setter assigns `session.id`, `clearSession()` and
+> `invalidateSession()` reset it, and the authentication helper sets `session.verified`. Treat
+> the rest of the list as read-only; treat `session` as shared state that several parts of the
+> library update.
 
 ### host
 - **Description**: The domain hosting this app if it is running in a web browser, or "N/A" if unknown.
@@ -155,20 +161,21 @@ Initializes the AppState object and attaches a reference to the related **Core**
     - Check if this app is hosted on the web. If so:
       - Attempt to extract the `ngio_session_id` parameter in the hosted URL's query string. If this value exists:
         - Save it to the `id` property of our `session` model.
+        - **Also** save it to the `preauthenticatedId` property of the same model. Both are set — they are not alternatives. `isPreauthenticated()` compares them, and that comparison is what distinguishes a session handed to the app by its host page (a player already signed in on Newgrounds, who should not be shown a login prompt) from one the app started itself. Set only `id` and the app prompts a player who is already logged in.
 
 - Check if this app is running in a web browser. If so:
   - Check the URL to see how this is hosted. (The host URL will start with **http** for web hosted, and **file** if running locally).
   - If the app is web hosted:
     - Extract the host domain (`uploads.ungrounded.net`, for example) and save it to our `host` value.
   - If the app is running locally:
-    - Set our `host` value to `localHost`.
+    - Set our `host` value to `localhost` (all lowercase).
 
 ---
 
 ## Public API 
 These are methods other scripts can access.
 
-### loadData(propertyNames, callback)
+### loadData(propertyNames, callback, thisArg)
 
 #### Purpose:
 Loads requested state data from the server in a single request.
@@ -187,7 +194,7 @@ Loads requested state data from the server in a single request.
 - **Optional**
 
 #### Returns:
-This `NewgroundsIO.AppState` instance.
+Nothing. Results are delivered through the callback.
 
 #### Behavior:
 - If `propertyNames` is empty, throw an error.
@@ -328,16 +335,16 @@ Uses observer-style patterns whenever possible to update existing objects instea
 Nothing.
 
 #### Behavior:
-- Check the `resultObject`'s `getObjectName()` method.
+- Read the `resultObject`'s `objectName` property. For a result this is the COMPONENT path that produced it - "Medal.unlock", not "Medal.unlockResult".
 
 - If the name is "Gateway.getVersion"
    - Set `gatewayVersion` to the `resultObject`'s `version` property.
-   - Call `setLoaded('gatewayVersion')`.
+   - Call `markLoaded('gatewayVersion')`.
     
 - If the name is "App.checkSession" or "App.startSession"
   - If the `session` property hasn't been set yet:
     - Set `session` to the `resultObject`'s `session` property.
-    - Call `setLoaded('session')`.
+    - **Do not call `markLoaded('session')`.** `'session'` is not in `dataProperties`, and `markLoaded` throws on any name outside that list. Session readiness is tracked by the session model's own `verified` flag, not by the loaded-data list.
   - Otherwise:
     - Use `session`'s `importFromObject()` method with `resultObject`'s `session` property.
   - If the session is not expired and has no error:
@@ -346,30 +353,34 @@ Nothing.
 - If the name is "App.getCurrentVersion":
   - Set the `currentVersion` property to `resultObject`'s `current_version` value.
   - Set the `clientDeprecated` property to `resultObject`'s `client_deprecated` value.
-  - Call `setLoaded('currentVersion')` and `setLoaded('clientDeprecated')`.
+  - Call `markLoaded('currentVersion')` only. **Not `markLoaded('clientDeprecated')`** — it is not in `dataProperties` and would throw. Both values arrive from the same component, so `currentVersion` being loaded already implies `clientDeprecated` is too.
 
 - If the name is "App.getHostLicense":
   - Set the `hostApproved` property to `resultObject`'s `host_approved` value.
-  - Call `setLoaded('hostApproved')`.
+  - Call `markLoaded('hostApproved')`.
 
 - If the name is "CloudSave.loadSlots":
   - If the `saveSlots` property hasn't been set yet:
     - Set the `saveSlots` property to `resultObject`'s `slots` value.
-    - Call `setLoaded('saveSlots')`.
+    - Call `markLoaded('saveSlots')`.
 
   - Otherwise:
     - Compare the `id` property of the `slots` in `resultObject` with the ones in `saveSlots`.
     - For each matching pair, use `importFromObject()` to update the existing SaveSlot object with new data.
 
-- If the name is "CloudSave.setData":
+- If the name is "CloudSave.setData" **or** "CloudSave.clearSlot":
 
   - Do the following only if the `saveSlots` property has been set (we expect people to load the slot list before saving to it):
     - Find the **SaveSlot** that has the same `id` as the `slot` in `resultObject` and use `importFromObject()` to update it with the new values.
 
+  > Both components return the same `slot` payload and are handled identically. Leaving
+  > `clearSlot` out means a cleared slot keeps reporting its old size and timestamp, so
+  > `hasData()` still returns true for a slot the server has already emptied.
+
 - If the name is "Medal.getList":
   - If the `medals` property hasn't been set yet:
     - Set the `medals` property to `resultObject`'s `medals` value.
-    - Call `setLoaded('medals')`.
+    - Call `markLoaded('medals')`.
 
   - Otherwise:
     - Compare the `id` property of the `medals` in `resultObject` with the ones in `medals`.
@@ -377,11 +388,11 @@ Nothing.
 
 - If the name is "Medal.getMedalScore":
   - Set the `medalScore` property to `resultObject`'s `medal_score` value.
-  - Call `setLoaded('medalScore')`.
+  - Call `markLoaded('medalScore')`.
 
 - If the name is "Medal.unlock", we'll need to update the affected medal in our `medals` list, and store the updated medal score:
   - Set the `medalScore` property to `resultObject`'s `medal_score` value.
-  - Call `setLoaded('medalScore')`.
+  - Call `markLoaded('medalScore')`.
 
   - Do the following only if the `medals` property has been set (we expect people to have loaded the medal list before unlocking them):
 
@@ -390,7 +401,7 @@ Nothing.
 - If the name is "ScoreBoard.getBoards":
   - If the `scoreBoards` property hasn't been set yet:
     - Set the `scoreBoards` property to `resultObject`'s `scoreboards` value.
-    - Call `setLoaded('scoreBoards')`.
+    - Call `markLoaded('scoreBoards')`.
   
   - Otherwise:
   
@@ -409,7 +420,7 @@ Nothing.
       - `expired` value of `session` is true (session expired).
       - `session` has a valid `user` value (login process is complete).
       
-**Note**: In strictly typed languages, the above cases may need to cast the `resultObject` to a specific result model. For example, if `getObjectName()` is *App.checkSession*, you may need to cast it to a `NewgroundsIO.models.results.App.checkSession` instance to access its specific properties.
+**Note**: In strictly typed languages, the above cases may need to cast the `resultObject` to a specific result model. For example, if `objectName` is *App.checkSession*, you may need to cast it to a `NewgroundsIO.models.results.App.checkSession` instance to access its specific properties.
 
 ---
 
@@ -442,11 +453,38 @@ Nothing.
 
 ---
 
+### clearSession()
+
+#### Purpose:
+Signs the current user out. Called by [NGIO](NGIO) `endSession()` after the server has been told
+to end the session.
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+
+- If the `session` object supports `clearSessionData()`, call it.
+- Remove the saved session ID from persistent storage, using `sessionStorageKey`.
+
+**Notes:**
+ - Removing the stored ID is the part that makes sign-out stick. Without it the next launch
+   restores the old session and silently signs the player back in — which reads as the sign-out
+   button not working.
+ - Test for `clearSessionData()` with a **callability check**, not `hasOwnProperty`. See the
+   duck-typing rule in [BaseObject](NewgroundsIO.BaseObject.md).
+
+---
+
 ### invalidateSession()
 
 #### Purpose:
 Discards a session the **server has rejected** — expired, invalid, or cancelled. Called by
 [NGIO](NGIO) `checkSession()` when a component fails with error `104` or `111`.
+
+> Not the same as `clearSession()` above. That one is a deliberate sign-out of a session that
+> still exists; this one throws away a session that is already gone server-side, and clears the
+> cached data that described it.
 
 #### Returns:
 Nothing.
@@ -473,7 +511,7 @@ Nothing.
 ## Private Methods 
 These are methods hidden from other scripts.
 
-### setLoaded(propertyName)
+### markLoaded(propertyName)
 
 #### Purpose:
 Notes that the data associated with `propertyName` has been loaded from the server.
