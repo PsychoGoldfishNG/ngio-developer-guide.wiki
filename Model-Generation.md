@@ -618,20 +618,24 @@ the developer's callback, so the model could not update itself before notifying 
 
 **Parameters**:
 `callback`
-- **Signature**: `callback(result, error)`
+- **Signature**: `callback(medal, error)`
 - **Type**: Function
+- **Optional**
+
+`thisArg`
+- **Description**: Context to invoke `callback` in
 - **Optional**
 
 **Returns**: Nothing (or Promise if using Promise pattern)
 
 **Callback Parameters**:
-`result`
-- **Description**: The Medal.unlock result object (or null if already unlocked or error occurred)
-- **Type**: `NewgroundsIO.models.results.Medal.unlock` or null
+`medal`
+- **Description**: This medal, with `unlocked` updated to reflect the server's answer. Always the same instance the method was called on — never null, including on failure.
+- **Type**: `NewgroundsIO.models.objects.Medal`
 - **Required**
 
 `error`
-- **Description**: Error object if failed, null if successful
+- **Description**: Error object if the unlock failed, null if successful. **This is the only reliable success signal** — `medal` is non-null either way.
 - **Type**: `NewgroundsIO.models.objects.Error` or null
 - **Required**
 
@@ -639,11 +643,41 @@ the developer's callback, so the model could not update itself before notifying 
 - Box the caller's `callback` and `thisArg` into a `callbackParams` object
 - If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("Medal.unlock", {id: this.id}, this.onUnlock, this, callbackParams)`
 - In the private `onUnlock(response, callbackParams)` handler:
-  - If the response succeeded, set this medal's `unlocked` to true
-  - Get the result via `response.getResult()`
-  - Invoke the developer's callback with this medal and the result's `medal_score`
-    - **The result is null whenever the request failed.** Guard the dereference and pass null
-      for the score rather than reading through a null result.
+  - Determine whether the unlock actually succeeded — see **Detecting a failed unlock** below
+  - Set this medal's `unlocked` to true **only if there was no error**
+  - Invoke the developer's callback as `callback(medal, error)`, where `error` is null on success
+
+#### Detecting a failed unlock:
+
+A rejected unlock can surface at **either of two levels**, and both must be checked:
+
+1. **The request failed** — no response, or the response's `success` is not true. Network
+   failure, a gateway error, a malformed reply.
+2. **The request succeeded but the component did not** — the response's `success` is true while
+   the *result's* `success` is false. Unknown medal ID, no session, medal not owned by this app.
+
+Checking only the first is the easy mistake, and it is why this needs stating: the gateway
+returns HTTP success for a component that failed, so a library that trusts the outer flag alone
+reports every rejected unlock as a success.
+
+Resolve both into a single `error` value — the result's error if it has one, the response's
+error otherwise, and a freshly created error if neither carries detail.
+
+> ### ⚠️ Do not mark the medal unlocked unless the server accepted it
+>
+> It is tempting to set `unlocked = true` as soon as a response arrives. That leaves the medal
+> permanently displaying as earned after a failure, and the local flag never self-corrects —
+> a rejected unlock returns no medal object, so nothing later overwrites it.
+>
+> The same reasoning applies to anything downstream. A medal-popup component driven by this
+> callback must not announce an unlock it did not get; guard on `error` before queueing the
+> notification.
+
+> **Why `error` and not the new point total.** Every wrapper callback in the library is
+> `(value, error)`, and this method is the one that used to break the pattern by passing
+> `medal_score` as its second argument. The point total is not lost: AppState updates it from
+> the very same result, so it is available from `NGIO.getMedalScore()` as soon as the callback
+> fires. A score cannot be reported and an error cannot be, so the error wins the slot.
 
 > **Unresolved:** this page previously specified an early return when `unlocked` is already
 > true, invoking the callback with `(null, null)`. The reference libraries do **not** do this —
