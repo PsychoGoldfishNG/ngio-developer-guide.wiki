@@ -575,6 +575,41 @@ This property allows your code to distinguish between a session that exists loca
 
 ---
 
+### How the object-model wrapper methods call the API
+
+All of the wrapper methods below (`Medal.unlock()`, `SaveSlot.clear()`, `SaveSlot.setData()`,
+`ScoreBoard.getScores()`, `ScoreBoard.postScore()`) share one shape. Rather than building a
+component model directly, they go through
+**[core](NewgroundsIO.Core.md)**`.callComponent(componentPath, componentParams, handler, thisArg, callbackParams)`:
+
+```
+methodName(callback, thisArg):
+    callbackParams = { callback: callback, thisArg: thisArg }
+    if core is set:
+        core.callComponent("Scope.method", { ...properties... }, this.onSomething, this, callbackParams)
+```
+
+Three reasons this matters, and why `executeComponent(component, callback)` cannot be
+substituted:
+
+1. **The object models must not import component classes.** Taking the path as a string is what
+   keeps `Medal` from depending on `models.components.Medal.unlock`, which would otherwise make
+   the model layer circular.
+2. **The handler needs its own scope.** These methods hand `callComponent` a *private method of
+   the model* (`this.onUnlock`), which has to run with the model as its scope so it can update
+   `unlocked`, `medal_score`, and so on. That is what `thisArg` provides.
+3. **The developer's callback has to survive the round trip.** It is boxed into
+   `callbackParams` and handed back to the private handler, which unboxes it and invokes it
+   once the model has been updated.
+
+A two-argument `executeComponent(component, callback)` has nowhere to put either the scope or
+the developer's callback, so the model could not update itself before notifying the caller.
+
+> **The handler receives a `Response`, not a result.** Its signature is
+> `handler(response, callbackParams)`. Get the result via `response.getResult()`.
+
+---
+
 ### Medal Model
 
 #### unlock(callback)
@@ -601,11 +636,20 @@ This property allows your code to distinguish between a session that exists loca
 - **Required**
 
 **Behavior**:
-- Check if this medal's `unlocked` property is already true
-  - If yes: Call callback immediately (if provided) with (null, null) and return
-- Create new `NewgroundsIO.models.components.Medal.unlock` instance
-- Set component's `id` property to this medal's `id`
-- Call **[core](NewgroundsIO.Core.md)**`.executeComponent(component, callback)`
+- Box the caller's `callback` and `thisArg` into a `callbackParams` object
+- If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("Medal.unlock", {id: this.id}, this.onUnlock, this, callbackParams)`
+- In the private `onUnlock(response, callbackParams)` handler:
+  - If the response succeeded, set this medal's `unlocked` to true
+  - Get the result via `response.getResult()`
+  - Invoke the developer's callback with this medal and the result's `medal_score`
+    - **The result is null whenever the request failed.** Guard the dereference and pass null
+      for the score rather than reading through a null result.
+
+> **Unresolved:** this page previously specified an early return when `unlocked` is already
+> true, invoking the callback with `(null, null)`. The reference libraries do **not** do this —
+> they always call the server, which is harmless and returns the current medal state. Worth
+> settling deliberately: the early return saves a request but hands the developer nulls instead
+> of the medal, which is a different callback contract depending on prior state.
 
 ---
 
@@ -650,8 +694,8 @@ This property allows your code to distinguish between a session that exists loca
 
 **Callback Parameters**:
 `result`
-- **Description**: The CloudSave.clear result object
-- **Type**: `NewgroundsIO.models.results.CloudSave.clear` or null
+- **Description**: The CloudSave.clearSlot result object
+- **Type**: `NewgroundsIO.models.results.CloudSave.clearSlot` or null
 - **Required**
 
 `error`
@@ -660,9 +704,9 @@ This property allows your code to distinguish between a session that exists loca
 - **Required**
 
 **Behavior**:
-- Create new `NewgroundsIO.models.components.CloudSave.clear` instance
-- Set component's `id` property to this slot's `id`
-- Call **[core](NewgroundsIO.Core.md)**`.executeComponent(component, callback)`
+- Box the caller's `callback` and `thisArg` into a `callbackParams` object
+- If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("CloudSave.clearSlot", {id: this.id}, handler, this, callbackParams)`
+- In the handler, update this slot from `response.getResult()`, then invoke the developer's callback
 
 ---
 
@@ -761,10 +805,9 @@ This property allows your code to distinguish between a session that exists loca
 - **Required**
 
 **Behavior**:
-- Create new `NewgroundsIO.models.components.CloudSave.setData` instance
-- Set component's `id` property to this slot's `id`
-- Set component's `data` property to provided data string
-- Call **[core](NewgroundsIO.Core.md)**`.executeComponent(component, callback)`
+- Box the caller's `callback` and `thisArg` into a `callbackParams` object
+- If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("CloudSave.setData", {id: this.id, data: data}, handler, this, callbackParams)`
+- In the handler, update this slot from `response.getResult()`, then invoke the developer's callback
 
 ---
 
@@ -850,11 +893,13 @@ This property allows your code to distinguish between a session that exists loca
 
 **Behavior**:
 - Create new `NewgroundsIO.models.components.ScoreBoard.getScores` instance
-- Set component's `id` property to this scoreboard's `id`
+- Build a `componentParams` object starting with this scoreboard's `id`
 - If filters provided:
   - Validate filter values against allowed options
-  - Apply each valid filter to the component
-- Call **[core](NewgroundsIO.Core.md)**`.executeComponent(component, callback)`
+  - Add each valid filter to `componentParams`
+- Box the caller's `callback` and `thisArg` into a `callbackParams` object
+- If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("ScoreBoard.getScores", componentParams, this.onScoresLoaded, this, callbackParams)`
+- In `onScoresLoaded(response, callbackParams)`, read the scores from `response.getResult()`, then invoke the developer's callback
 
 ---
 
@@ -892,8 +937,8 @@ This property allows your code to distinguish between a session that exists loca
 - **Required**
 
 **Behavior**:
-- Create new `NewgroundsIO.models.components.ScoreBoard.postScore` instance
-- Set component's `id` property to this scoreboard's `id`
-- Set component's `value` property to provided value
-- If tag provided: Set component's `tag` property to provided tag
-- Call **[core](NewgroundsIO.Core.md)**`.executeComponent(component, callback)`
+- Build a `componentParams` object with this scoreboard's `id` and the provided `value`
+- If tag provided: add `tag` to `componentParams`
+- Box the caller's `callback` and `thisArg` into a `callbackParams` object
+- If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("ScoreBoard.postScore", componentParams, this.onPostScore, this, callbackParams)`
+- In `onPostScore(response, callbackParams)`, read the posted score from `response.getResult()`, then invoke the developer's callback
