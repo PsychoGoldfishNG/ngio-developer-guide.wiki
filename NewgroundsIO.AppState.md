@@ -269,6 +269,11 @@ A `NewgroundsIO.SessionStatus` object.
       - Return `sessionStatus`.
 
   - If `session` has an `error` value:
+    - If the `code` value of the `error` is `NewgroundsIO.Errors.EXPIRED_SESSION`:
+      - Run the `onSessionCleared()`.
+      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.EXPIRED`. (The server rejected this session id outright. Report `EXPIRED` rather than a generic `ERROR`, so the caller can tell "start over" apart from "something broke")
+      - Return `sessionStatus`.
+
     - If the `code` value of the `error` is `NewgroundsIO.Errors.CANCELLED_SESSION`:
       - Run the `onSessionCleared()`.
       - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.LOGIN_CANCELLED`. (We are resetting to an uninitialized state, but want to inform the calling script that the user cancelled the login)
@@ -283,7 +288,15 @@ A `NewgroundsIO.SessionStatus` object.
       - Set the `user` value of `sessionStatus` to the `user` from `session`.
       - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.LOGGED_IN`. (The user has logged in and this session can be used for everything!)
       - Return `sessionStatus`.
-  
+
+  - If `session.isPreauthenticated()` is true:
+      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.SESSION_ID_PROVIDED`. (The id was supplied externally — typically by a Newgrounds.com embed — and hasn't been validated yet)
+      - Return `sessionStatus`.
+
+      > This branch must come **before** the `passport_url` check below. A pre-authenticated
+      > session has no passport URL yet, so without it the app would report `UNVERIFIED` and
+      > prompt an already-authenticated player to log in.
+
   - If the `passport_url` value of `session` is not set:
       - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.UNVERIFIED`. (We have a session ID, but haven't verified it with `App.checkSession`)
       - Return `sessionStatus`.
@@ -426,6 +439,34 @@ Nothing.
 
 **Notes:**
  - If new features are added to Newgrounds.io that can be affected by a session reset, you will need to implement that here.
+
+---
+
+### invalidateSession()
+
+#### Purpose:
+Discards a session the **server has rejected** — expired, invalid, or cancelled. Called by
+[NGIO](NGIO) `checkSession()` when a component fails with error `104` or `111`.
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+
+- Run `onSessionCleared()` to reset the session object and all session-scoped cached data.
+
+- Clear the `error` value on the `session` object, so a freshly started session isn't
+  immediately judged by the previous session's failure.
+
+- Remove the saved session ID from persistent storage, using `sessionStorageKey`.
+
+**Notes:**
+ - **This is stronger than a logout reset, and the difference matters.** Clearing only the
+   in-memory session leaves the rejected id in storage, so the next app launch restores it and
+   fails identically — the player has no way through. Clearing only storage leaves stale medals,
+   save slots, and `passportIsOpen` describing a session that no longer exists.
+ - After this runs, `hasSession()` is false, so the next `checkSession()` naturally starts a new
+   session rather than retrying the dead one.
 
 ---
 

@@ -36,6 +36,16 @@ These are set once and never change.
 - **Type**: String
 - **Value**: unverified
 
+### SESSION_ID_PROVIDED
+- **Description**: Indicates that a session ID was supplied externally — typically passed in the URL by Newgrounds.com when the app is embedded there — and has not been validated with the server yet. Returned by [AppState](NewgroundsIO.AppState) `getSessionStatus()` when the session is pre-authenticated and has no user attached.
+- **Type**: String
+- **Value**: session-id-provided
+
+> This is what lets an app skip the login prompt when it is running directly on Newgrounds: the
+> host already authenticated the player, so there is nothing to ask them. Distinguish it from
+> `UNVERIFIED`, which means *we* created or restored the id and still need the server to confirm
+> it. See `isPreauthenticated()` on the Session model.
+
 ### NOT_LOGGED_IN
 - **Description**: Indicates that a session has been created, but is not attached to a user login yet.
 - **Type**: String
@@ -60,6 +70,20 @@ These are set once and never change.
 - **Description**: Indicates the current session ID is expired.
 - **Type**: String
 - **Value**: expired
+
+> **Which condition actually produces this.** The server signals a dead session two different
+> ways, and only one of them yields `EXPIRED`:
+>
+> - **The session object comes back with `expired: true`.** The server is retiring a session it
+>   still recognises. This is the case that maps to `EXPIRED`, and it is what
+>   [AppState](NewgroundsIO.AppState) `getSessionStatus()` reports.
+> - **A component fails with error `104`.** The server no longer recognises the id at all
+>   (invalid *or* expired). `checkSession()` should **not** surface this as a status — it
+>   discards the session and starts a new one, so the caller receives `NOT_LOGGED_IN` for the
+>   fresh guest session. See [NGIO](NGIO) `checkSession()`.
+>
+> Implementing only the first and assuming it covers both leaves `EXPIRED` unreachable in
+> practice, because a rejected id never sets the flag — it returns an error instead.
 
 ### ERROR
 - **Description**: Indicates there has been an error in using or obtaining a session.
@@ -109,6 +133,7 @@ This object represents the **result of checking** a session's status, not the se
 The `status` property should always be set to one of the defined constants:
 - **UNINITIALIZED** - Initial state, no session exists yet
 - **UNVERIFIED** - Session exists but not yet validated with server
+- **SESSION_ID_PROVIDED** - Session ID supplied externally (e.g. by a Newgrounds.com embed), not yet validated
 - **NOT_LOGGED_IN** - Session validated but no user attached (guest session)
 - **WAITING_FOR_PASSPORT** - Transitional state during login flow
 - **LOGGED_IN** - Session validated with user attached (normal state)
@@ -118,7 +143,7 @@ The `status` property should always be set to one of the defined constants:
 
 ### User Property Expectations
 The `user` property should be populated based on status:
-- **null** when status is: UNINITIALIZED, UNVERIFIED, NOT_LOGGED_IN, WAITING_FOR_PASSPORT, LOGIN_CANCELLED, EXPIRED, ERROR
+- **null** when status is: UNINITIALIZED, UNVERIFIED, SESSION_ID_PROVIDED, NOT_LOGGED_IN, WAITING_FOR_PASSPORT, LOGIN_CANCELLED, EXPIRED, ERROR
 - **User instance** when status is: LOGGED_IN
 
 **Note**: The `user` property is only meaningful when `status` is LOGGED_IN. In all other states, it should be null.
@@ -136,8 +161,12 @@ When populated, the User object will have:
 
 ### Error Property Expectations
 The `error` property should be populated based on status:
-- **null** when status is: UNINITIALIZED, UNVERIFIED, NOT_LOGGED_IN, WAITING_FOR_PASSPORT, LOGGED_IN
-- **Error instance** when status is: LOGIN_CANCELLED, EXPIRED, ERROR (or any failure state)
+- **null** when status is: UNINITIALIZED, UNVERIFIED, SESSION_ID_PROVIDED, NOT_LOGGED_IN, WAITING_FOR_PASSPORT, LOGGED_IN, LOGIN_CANCELLED, EXPIRED
+- **Error instance** when status is: ERROR
+
+**Note**: `LOGIN_CANCELLED` and `EXPIRED` are *outcomes*, not faults — the status itself already
+says everything the app needs to know, so no error object accompanies them. Reserve `error` for
+`ERROR`, where the status alone doesn't explain what went wrong.
 
 #### Error Model Shape
 When populated, the Error object will have:
@@ -162,11 +191,22 @@ This object is typically returned as a snapshot of session state at a specific m
 4. **WAITING_FOR_PASSPORT** → Login window opened, awaiting user action
 5. **LOGGED_IN** → User successfully authenticated
 
+### Embedded Flow (app hosted on Newgrounds.com)
+1. **SESSION_ID_PROVIDED** → Session ID arrived in the URL, not yet validated
+2. **LOGGED_IN** → Server validated the supplied ID and attached the user
+
+The login prompt is skipped entirely here — the host already authenticated the player.
+
 ### Alternative Outcomes
 - **LOGIN_CANCELLED** - User explicitly clicked a button/link to cancel the login process
 - **EXPIRED** - Server reports session ID is no longer valid
 - **ERROR** - Network failure, invalid response, or other error condition
 
 ### Transitional vs Terminal States
-- **Transitional** (may change): UNINITIALIZED, UNVERIFIED, NOT_LOGGED_IN, WAITING_FOR_PASSPORT
+- **Transitional** (may change): UNINITIALIZED, UNVERIFIED, SESSION_ID_PROVIDED, NOT_LOGGED_IN, WAITING_FOR_PASSPORT
 - **Terminal** (typically final): LOGGED_IN, LOGIN_CANCELLED, EXPIRED, ERROR
+
+**Note**: `LOGIN_CANCELLED` and `EXPIRED` are terminal for the *session that produced them*, not
+for the app. Both leave the session dead on the server, so a correct implementation discards it —
+after which the next `checkSession()` starts a fresh one and the flow resumes from the top. They
+are dead ends only if the rejected session id is kept around and retried.
