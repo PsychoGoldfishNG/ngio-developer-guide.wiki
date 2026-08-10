@@ -207,10 +207,106 @@ Executes a single component on the server and sends back the results.
 Nothing. Response will be passed to `callback`.
 
 #### Behavior:
+- If `componentModel` has no `core` set, set it to this Core instance
 - Create new `NewgroundsIO.models.objects.Execute` called `executeModel`
 - Set `executeModel.core` to this Core instance
 - Call `executeModel.setComponent(componentModel)` to wrap the component for the server
 - Call `sendRequest(executeModel, componentModel.redirect, callback)`
+
+> **The callback receives a `Response`, not a result.** Reach the result through
+> `response.getResult()` (or `getResultList()` for a queue). This trips people up because the
+> parameter is often named `result`; a component callback that treats its argument as a result
+> model will read undefined properties on every call.
+
+---
+
+### callComponent(componentPath, componentParams, callback, thisArg, callbackParams)
+
+#### Purpose:
+Convenience wrapper for the common "build one component, set some properties, run it" flow. It
+takes a component path as a **string** rather than requiring the caller to know the model class,
+which is what lets object models call the API without importing their own component classes.
+
+Every wrapper method on the object models — `Medal.unlock()`, `ScoreBoard.getScores()`,
+`ScoreBoard.postScore()`, `SaveSlot.setData()`, `SaveSlot.clear()` — routes through this.
+
+#### Parameters:
+`componentPath`
+- **Description**: The component to run, as `"Scope.method"` — e.g. `"Medal.unlock"`.
+- **Type**: String
+- **Required**
+
+`componentParams`
+- **Description**: Property values to apply to the component before executing, e.g. `{id: 5}`.
+- **Type**: Object/Map, or null
+- **Optional**
+- **Default Value**: null
+
+`callback`
+- **Signature**: `callback(response, callbackParams)`
+- **Type**: Function
+- **Optional**
+- **Default Value**: null
+
+`thisArg`
+- **Description**: The context/scope to invoke `callback` in. Required in languages where a
+  detached function loses its owner; see the note on binding below.
+- **Optional**
+- **Default Value**: null
+
+`callbackParams`
+- **Description**: Arbitrary caller data passed straight through to `callback` as its second
+  argument. This is how a wrapper method smuggles the *developer's* callback and scope through
+  to its own internal handler.
+- **Type**: Object/Map, or null
+- **Optional**
+- **Default Value**: null
+
+#### Returns:
+Nothing. Response will be passed to `callback`.
+
+#### Behavior:
+- Split `componentPath` on `.` — it must produce exactly two parts.
+  - If it does not, report an invalid-path error through the error path below and return.
+- Create the component via the object factory, using the two parts as component name and method.
+  - If the factory returns nothing, treat it as a "component not found" error and return.
+- If `componentParams` is set, apply it to the component:
+  - Prefer the component's own `importFromObject()` if it has one.
+  - Otherwise copy each key onto the component, skipping keys the component doesn't declare.
+- Wrap `callback` so that it is invoked with `thisArg` as its scope, receiving
+  `(response, callbackParams)`.
+- Call `executeComponent(component, wrappedCallback)`.
+
+#### Error handling:
+Failures here are *local* — a malformed path or an unknown component — so there is no server
+response to hand back. Invoke `callback` with an object carrying `success: false` and an `error`
+describing the problem.
+
+> ⚠️ **Note the shape difference.** On success the callback's first argument is a `Response`
+> model; on these local failures it is a plain object whose `error` is a **string**, not an
+> `Error` model. A caller that unconditionally calls `response.getResult()` will break on the
+> failure path. Guard for it, and prefer failing loudly during development — both conditions
+> mean a hardcoded component path is wrong, which is a programming error rather than something
+> a player can cause.
+
+#### Why `thisArg` and `callbackParams` both exist:
+
+They solve different halves of the same problem. `thisArg` restores the *scope* an internal
+handler needs; `callbackParams` carries the *developer's* callback and scope through to it. A
+wrapper method uses both at once:
+
+```
+// Medal.unlock(callback, thisArg) - the developer's callback and scope get boxed up...
+callbackParams = { callback: callback, thisArg: thisArg }
+
+// ...and travel through callComponent to the model's own private handler, which runs
+// with the Medal as its scope and unboxes them to notify the developer.
+core.callComponent("Medal.unlock", { id: this.id }, this.onUnlock, this, callbackParams)
+```
+
+Without `thisArg`, `onUnlock` could not touch the medal it belongs to. Without
+`callbackParams`, it would have nothing to call when it finished. Every shipped `.fla` component
+depends on this pattern working.
 
 ---
 
@@ -269,13 +365,45 @@ Nothing. Response will be passed to `callback`.
 **Prepare the request:**
 - Create new `NewgroundsIO.models.objects.Request` called `requestModel`
 - Set `requestModel.core` to this Core instance
+- **Set the request's identity fields.** Without these the gateway cannot tell which app
+  is calling or which user is signed in, so *nothing will authenticate*:
+  - Set `requestModel.app_id` to this Core's `appId`
+  - Set `requestModel.debug` to this Core's `useDebugMode`
+  - If this Core has an app state, with a session, whose `id` is not null:
+    - Set `requestModel.session_id` to `appState.session.id`
+    - Note the check is on the session **id**, not on the session object. A Core always has
+      a session object; it just may not have an id yet.
 - If `toExecute` is an array/list:
-  - Call `requestModel.setExecuteList(toExecute)` to attach the components
-- Otherwise:
+  - Only if it is **not empty**, call `requestModel.setExecuteList(toExecute)` to attach the components
+  - An empty list must not be attached — see the inclusion rules below
+- Otherwise, if `toExecute` is not null:
   - Call `requestModel.setExecute(toExecute)` to attach the component
 - Convert to JSON string:
-  - Call `requestModel.prepareForJson()` to get a plain object (handles encryption automatically)
+  - Build the plain request object (see **Request payload inclusion rules** below).
+    This is also where secure components get encrypted.
   - Use your JSON encoder to convert the object to `requestString`
+
+> **Where this logic belongs.** Building the payload is serialization, not model behavior, so
+> it should live in a request helper rather than on the `Request` model itself. See
+> [Model-Generation](Model-Generation) for the split. The reference libraries call a
+> `HttpRequestHelper.buildGatewayRequestObject(requestModel)`.
+
+#### Request payload inclusion rules:
+
+The gateway distinguishes *absent* from *null*, so the payload is not a straight dump of the
+model's properties. Emit exactly:
+
+| Field | When to include |
+|---|---|
+| `app_id` | **Always** |
+| `session_id` | Only when not null |
+| `debug` | **Only when `true`** — omit entirely when false |
+| `echo` | Only when not null |
+| `execute` | Always; a single object or an array, matching what was attached |
+
+Sending `debug: false` or `session_id: null` is not equivalent to omitting them. In particular
+a debug-flagged request is validated differently by the server, so emitting the key
+unconditionally changes behavior for every release build.
 
 **Send the request:**
 - Choose your HTTP method:
