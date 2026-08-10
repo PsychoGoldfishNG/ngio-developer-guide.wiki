@@ -1,7 +1,7 @@
 # BaseResult
 
 ## Namespace:
-`NewgroundsIO.models`
+`NewgroundsIO`
 
 ## Overview
 
@@ -9,7 +9,7 @@ The **BaseResult** class extends **BaseObject** and serves as the parent class f
 
 As a subclass of BaseObject, all result models have:
 - `objectType` set to "result"
-- Access to all BaseObject methods (`importFromObject()`, `toObject()`, `castValue()`, etc.)
+- Access to all BaseObject methods (`importFromObject()`, `toObject()`, `castToExpectedType()`, etc.)
 - Inherited validation and serialization functionality
 
 This class adds result-specific properties for success/error handling and serves as the container for component-specific response data.
@@ -40,9 +40,11 @@ These properties are inherited from BaseObject and must be defined by classes th
 
 ### objectName
 - **Type**: String
-- **Description**: The identifier name of the result, matching the component name (e.g., "Medal.unlock", "App.checkSession", "ScoreBoard.postScore")
+- **Description**: The identifier name of the result, which is **exactly the component path that produced it** (e.g., "Medal.unlock", "App.checkSession", "ScoreBoard.postScore")
 - **Required**
-- **Notes**: Must be unique per result within the "result" objectType. Should match the corresponding component's objectName.
+- **Notes**: Must be unique per result within the "result" objectType.
+- **The class is named `unlockResult`, but `objectName` returns `"Medal.unlock"`** — no `Result` suffix. The suffix distinguishes the class from the component of the same name; it is not part of the model's identity.
+- **Why this matters:** `AppState.setValueFromResult()` dispatches on this string to decide which cached state a result updates. Add the suffix and every branch silently stops matching — no error, the app just quietly never updates its medals, scoreboards or save slots.
 
 ### objectType
 - **Type**: String
@@ -52,20 +54,40 @@ These properties are inherited from BaseObject and must be defined by classes th
 
 ### propertyNames
 - **Type**: Array/List of Strings
-- **Description**: List of property names specific to this result (should include the result-specific properties plus the standard BaseResult properties like `success` and `error`)
+- **Description**: The result-specific properties **only**
 - **Required**
-- **Notes**: Some languages can extract these automatically from class definitions.
+- **Notes**: **Do not include `success` or `error`.** They are transport control fields, not payload.
+- `propertyNames` drives `toObject()`. Listing them there round-trips them back into serialized output, as though the client were reporting its own success back to the server.
+- Leaving them off costs nothing, because neither is imported through this list: `success` is handled by the `importFromObject` override on this class, and `error` by a dedicated branch on BaseObject.
 
 ### requiredProperties
 - **Type**: Array/List of Strings
 - **Description**: List of property names that must be set for this result to be valid
 - **Default Value**: Empty array
-- **Notes**: Typically, `success` is required for all result models.
+- **Notes**: **Usually empty — and specifically, do not put `success` here.**
+- `requiredProperties` describes what must be filled in before something can be **sent**. Results are received, never sent, so there is nothing to gate.
+- Requiring `success` is actively harmful: it defaults to false, so `hasValidProperties()` returns false for every freshly constructed result *and* for every genuine failure result — exactly the ones you most need to inspect.
 
 ### castTypes
 - **Type**: Object/Dictionary
 - **Description**: Maps property names to their expected data types or model classes
-- **Notes**: Some languages can derive types automatically.
+- **Notes**: Object and array-of-object properties only. JSON delivers primitives correctly typed, so they need no entry. `error` is not listed here either — see below.
+
+---
+
+## A worked example
+
+`Medal.unlock` returns a result whose class is `unlockResult`. Its five identity members are, in full:
+
+| Member | Value |
+|---|---|
+| `objectName` | `"Medal.unlock"` |
+| `objectType` | `"result"` |
+| `propertyNames` | `["medal", "medal_score"]` |
+| `requiredProperties` | `[]` |
+| `castTypes` | `{ "medal": "Medal" }` |
+
+Note what is absent: no `success`, no `error`, no `Result` suffix, and no cast entry for the numeric `medal_score`.
 
 ### core
 - **Type**: `NewgroundsIO.Core`
@@ -95,8 +117,8 @@ These properties are common to all result models.
 - **Notes**: 
   - Should only be present when `success` is false
   - This is a full Error model instance with properties like `code` and `message`, not a plain object
-  - Will be automatically cast to an Error model instance via `castValue()` when importing from server response
-  - May be null even when `success` is false if error details are unavailable from the server
+  - **Not** populated through `castTypes`. `error` is inherited from BaseObject rather than declared per-model, so it is handled by a dedicated branch at the end of `importFromObject()` that builds the Error model through the object factory. Do not add it to your `castTypes` map.
+  - May be null even when `success` is false if error details are unavailable from the server — so treat a false `success` as the failure signal and `error` as optional detail, never the reverse
 
 ---
 
@@ -118,12 +140,15 @@ These properties should be defined in the individual result model documentation 
 
 ### Result-Specific Validation
 
-When implementing result models that extend BaseResult, consider these validation rules:
+`hasValidProperties()` is about whether a model is complete enough to **send**. Results are only ever received, so for most result models there is nothing to validate and `requiredProperties` stays empty.
 
-1. **Success Required**: The `success` property should always be present and set (typically in `requiredProperties`)
-2. **Error Consistency**: If `success` is false, verify that `error` is present during validation
-3. **Data Availability**: If `success` is true, ensure expected result data properties are present and valid
-4. **Null Handling**: Result data properties may be null or missing depending on the component's response
+That is a deliberate choice, not an oversight. Do not repurpose the validation machinery to express "the server replied sensibly":
+
+1. **Do not put `success` in `requiredProperties`.** It defaults to false, so validation would fail on every result before the server fills it in, and on every genuine failure result afterwards.
+2. **Do not require `error` when `success` is false.** The server may legitimately report failure without error detail.
+3. **Check `success` directly instead.** It is a plain boolean read; it does not need a validation pass wrapped around it.
+
+**How to tell whether a component actually worked:** check the response succeeded, *then* check the result's `success`. A rejected component comes back inside a **successful** response — the request reached the server and was answered, and the failure is reported one level down. Trusting the outer flag alone reports every rejected component as a success.
 
 ---
 
@@ -134,8 +159,8 @@ When implementing result models that extend BaseResult, consider these validatio
 - All result models should set `objectType` to "result" in their definition
 - Result models are typically populated by `core.executeComponent()` after receiving the server response
 - The `objectName` for a result should match its corresponding component (e.g., component "Medal.unlock" → result "Medal.unlock")
-- When creating custom result models, include all potential response properties from the server in `propertyNames`
-- Use the inherited `hasValidProperties()` and `getValidationErrors()` methods to validate result data before using it
+- When creating custom result models, include all potential response properties from the server in `propertyNames` — but still not `success` or `error`
+- Check `success` directly rather than routing result data through `hasValidProperties()`; see the Validation section above for why
 - Results are created and populated automatically - developers typically only read from them, not create them manually
 - Consider treating result objects as read-only after population to avoid unexpected behavior
 - If you need to modify result data, create a new object or use `toObject()` to get a mutable copy

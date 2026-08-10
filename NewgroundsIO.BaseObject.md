@@ -1,7 +1,12 @@
 # BaseObject
 
 ## Namespace:
-`NewgroundsIO.models`
+`NewgroundsIO`
+
+> Note that this is **not** `NewgroundsIO.models`. Keep `models` for generated output
+> only — a model generator owns that directory outright and rebuilds it wholesale, which
+> is only safe while nothing hand-written lives there. Base classes are hand-written, so
+> they sit one level up alongside `Core`, `AppState` and `Errors`.
 
 ## Overview
 
@@ -65,7 +70,7 @@ These properties should be defined by classes that extend BaseObject.
 ### castTypes
 - **Type**: Object/Dictionary
 - **Description**: Maps property names to their expected data types or model classes
-- **Notes**: Used by `castValue()` to ensure proper type conversion. Some languages can derive types from class definitions, prototypes, or reflection. You may be able to use those features instead of manually defining this map.
+- **Notes**: Used by `castToExpectedType()` to ensure proper type conversion. Some languages can derive types from class definitions, prototypes, or reflection. You may be able to use those features instead of manually defining this map.
 
 ### core
 - **Type**: `NewgroundsIO.Core`
@@ -75,10 +80,48 @@ These properties should be defined by classes that extend BaseObject.
 
 ---
 
+## Instance Properties
+
+Unlike the abstract properties above, these are declared once on BaseObject itself and are not overridden by subclasses.
+
+### error
+- **Type**: Error model, or null
+- **Description**: Error details, if something went wrong. Can be set on any model.
+- **Default Value**: null
+- **Notes**: Populated by a dedicated branch in `importFromObject()`, **not** through `castTypes` — it exists on every model rather than being declared per-model.
+
+### parent
+- **Type**: `BaseObject`, or null
+- **Description**: The model this one is nested inside, if any
+- **Default Value**: null
+- **Notes**: Used by `getFullObjectName()` to build a positional name. Set when a model is built as another model's property.
+
+### parentPropertyName
+- **Type**: String, or null
+- **Description**: The property name this model occupies on its `parent`
+- **Default Value**: null
+- **Notes**: Both this and `parent` must be set for hierarchical naming to apply.
+
+### objectId
+- **Type**: Number
+- **Description**: A unique id assigned at construction, from a class-level counter
+- **Default Value**: -1 until the constructor runs
+- **Notes**: **Debugging only.** Useful for confirming whether you are looking at the same instance or a replacement — which matters when reasoning about the reference-stability contract described under `importFromObject`. Never send it to the server or rely on it for identity in application logic; it is per-run and carries no meaning across sessions.
+
+---
+
+## Do not add a class-resolution hook
+
+You may see a `getClassByName()` method in reference implementations — a protected placeholder that returns null. It is dead code: nothing calls it, and one of the two ActionScript libraries omits it entirely. Do not port it, and do not build per-subclass class resolution.
+
+The object factory owns name-to-class resolution completely. A second mechanism only gives you two places that can disagree about what `"Medal"` means.
+
+---
+
 ## Public API
 These are methods other scripts can access.
 
-### importFromObject(`importObject`, `preserveObjects`)
+### importFromObject(`importObject`)
 
 #### Purpose:
 Imports property values from another object into this model, with automatic type casting for all values. Accepts either a simple object/dictionary (such as decoded JSON) or an instance of the same model class.
@@ -89,57 +132,72 @@ Imports property values from another object into this model, with automatic type
 - **Description**: The source object to import properties from
 - **Required**
 
-`preserveObjects`
-- **Type**: Boolean
-- **Description**: If true, updates existing nested BaseObject instances instead of replacing them (useful for observer patterns where references must be maintained)
-- **Optional**
-- **Default Value**: false
-
 #### Returns:
 Nothing.
 
 #### Notes:
-- This method should throw an error if `importObject` is neither a simple object/dictionary nor an instance of the same model class.
+- **This is a full replace, not a patch.** A property the import omits is reset to its default — not left holding whatever value it had. See the behavior section for why, and for what "default" means when it can't be determined.
+- A null or undefined `importObject` is **not** an error. Return silently. Model factories routinely construct empty instances by importing null, so throwing here breaks the common path.
+- This method should throw an error if `importObject` is a non-null value that is neither a simple object/dictionary nor an instance of the same model class.
 - In strict typed languages, you may need to check the type of `importObject` using reflection, type checking, or instanceof operators.
-- All values are cast through `castValue()` to ensure type safety, even when copying from another model instance.
+- All values are cast through `castToExpectedType()` to ensure type safety, even when copying from another model instance.
 - When importing from a BaseObject instance, the method should verify it's the same subclass by comparing `getFullObjectName()` results (e.g., can't import a component.Medal.unlock into an object.Medal).
 - Properties in `importObject` that are not in this model's `propertyNames` list are ignored.
-- When `preserveObjects` is true, nested BaseObject properties maintain their object references for observer pattern support. Arrays are still replaced entirely.
-- When using `preserveObjects=true`, ensure nested objects are already initialized. Null nested properties will be replaced with new instances via `castValue()`.
-- When preserving nested objects, type matching is verified via `getFullObjectName()` before importing to prevent type mismatches.
 
 #### Behavior:
-- If `importObject` is null or undefined, throw an error
+- If `importObject` is null or undefined, return without doing anything
 
 - If `importObject` is a BaseObject instance:
   - Verify that it is the same subclass as this object by comparing `getFullObjectName()` results
   - If the values don't match, throw an error (e.g., "Cannot import object.User into object.Medal" or "Cannot import component.Medal.unlock into result.Medal.unlock")
   - Call `importObject.toObject(false, false)` to get a simple object with all properties preserved
   - Use the returned object as the source for the remaining steps
+  - Note the arguments: **not recursive, and nulls included.** Every declared property must be present in the result, or the absent-property branch below would wrongly reset properties on a model-to-model copy.
 
 - If `importObject` is not a BaseObject instance:
   - Verify it is a simple object/dictionary (basic key-value structure)
   - If it's neither, throw an error
 
+- Build one throwaway default instance of this same model type, via the object factory. Read defaults off it rather than hardcoding them, so this stays correct as the model changes.
+
 - Iterate through each property name in `propertyNames`
 - For each property:
-  - Check if the property exists in `importObject` (the key is present, even if the value is null/undefined)
+  - Check if the property exists in `importObject`. Test for **missing** specifically — an explicit null in the payload is a real value the server sent, and must be imported as null rather than treated as absent.
   - If the property does not exist in `importObject`:
-    - Skip this property (leave the current value unchanged)
+    - If the default instance was built successfully, assign that instance's value for this property
+    - If it wasn't, leave the property at whatever the constructor set. **Do not index into the failed lookup** — on strict platforms that is a null-reference crash on every import that takes this path.
     - Continue to next property
   - Get the value from `importObject` for that property name
-  
-  - If `preserveObjects` is true:
-    - Check if this model's property is already a BaseObject instance AND not null
-    - Check if the incoming value is a simple object/dictionary (not an array, not null/undefined)
-    - If both conditions are true:
-      - Verify the existing property and incoming value have compatible types by checking if the incoming value has an `objectName` field that matches the existing property's expected type (based on `castTypes`)
-      - If types are incompatible, log a warning and fall through to use `castValue()` to replace the object
-      - Otherwise, call `importFromObject(value, preserveObjects)` on the existing property instance (recursively preserving nested objects)
-      - Continue to next property (skip the castValue call below)
-  
-  - Call `castValue(propertyName, value)` to get the properly typed value
+  - Call `castToExpectedType(propertyName, value)` to get the properly typed value
   - Assign the returned value to the corresponding property on this model
+
+- After the property loop, handle `error` separately. If `importObject` contains a non-null `error`, build an Error model from it through the object factory and assign it. `error` is deliberately **not** in `castTypes` — it is present on every model rather than declared per-model, so it gets its own branch here.
+
+#### Why absent properties reset
+
+Server results are complete snapshots, not deltas. If an omitted property kept its previous value, there would be no way to express "this is no longer true" — a medal that stopped being unlocked (session ended, different user signed in) would keep reporting `unlocked = true` forever, because "not mentioned" and "no longer true" look identical on the wire.
+
+The consequence for callers is worth stating plainly: **never use `importFromObject` to apply a partial update.** Anything you leave out is erased.
+
+#### A known wrinkle with the default instance
+
+The natural way to build the default instance is to ask the factory for this model's own `objectName`. That works for object models (`"Medal"`, `"Session"`), but a result's `objectName` is a dotted component path (`"Medal.unlock"`) that a plain object lookup won't resolve — so results and components silently get no defaults, and fall to the "leave it at the constructor value" branch above.
+
+That fallback is safe, which is why this is a wrinkle and not a bug. But if you want declared defaults to actually apply to results, dispatch on `objectType` instead: `"object"` → create-object, `"result"` → create-result, `"component"` → create-component.
+
+---
+
+### Object identity and reference stability
+
+An earlier version of this document specified a `preserveObjects` flag on `importFromObject`, which updated nested models in place instead of replacing them. **It has been removed.** If you are working from an older copy, do not implement it.
+
+It was not implementable as written — it gated preservation on the incoming value carrying an `objectName` field identifying its type, and server JSON carries no such field. The check could never pass, so it always fell through to replacement. It also excluded arrays by design, which meant it punted on exactly the cases that matter: medals, scoreboards and save slots are collections.
+
+The real contract, which the reference implementations do provide:
+
+> Object identity is preserved for AppState's cached collections and for the session. When a result arrives, matching entries are updated in place via `importFromObject()` rather than replaced, so references your UI is holding stay valid. Objects reached any other way may be replaced.
+
+The reason this belongs in AppState rather than here is that preserving a collection requires knowing that incoming medal #5 *is* existing medal #5. `BaseObject` has no concept of identity; AppState matches on `id` and already does this correctly. If you need broader reference stability later, the right shape is an event or observer mechanism, not a flag on import.
 
 ---
 
@@ -160,14 +218,24 @@ None.
 #### Notes:
 - This is the recommended method for checking if two models are the same type when importing.
 - The format should be consistent across all implementations (recommend "objectType.objectName").
+- For a **nested** model, the name is built from its position in the tree rather than its own type — see the behavior below.
 
 #### Behavior:
-- Concatenate `objectType`, a period ("."), and `objectName`
-- Return the resulting string (e.g., "object.User", "component.Medal.unlock", "result.App.checkSession")
+- Start with `objectType`, a period ("."), and `objectName`
+- If this object has a `parent` **and** a `parentPropertyName`, replace that with the parent's `getFullObjectName()`, a period, and `parentPropertyName`
+- Return the resulting string
+
+So a standalone Medal reports `"object.Medal"`, but the Medal held in an unlock result's `medal` property reports `"result.Medal.unlock.medal"` — its path, not its type.
+
+This is what makes the type check in `importFromObject` positional: two models match only if they occupy the same slot in the same structure, not merely if they happen to be the same class.
 
 ---
 
-### castValue(`propertyName`, `value`)
+### castToExpectedType(`propertyName`, `value`)
+
+> Older revisions of this document called this `castValue()`. The name
+> `castToExpectedType` is what the reference implementations and the code-generation
+> skeletons use; if you see `castValue` referenced anywhere, it means this method.
 
 #### Purpose:
 Converts a property value to the correct type based on the model's `castTypes` definition.
@@ -190,32 +258,54 @@ The value cast to the appropriate type (native type, model instance, or array).
 - In strict typed languages, you may need to perform additional casting on the returned value when assigning it to strongly-typed properties.
 - The return type may vary based on the cast type definition, so handle accordingly.
 
+#### The `castTypes` value format
+
+`castTypes` maps a property name to a **string**, and the strings are matched exactly. There are three forms:
+
+| Form | Example | Meaning |
+|---|---|---|
+| A model name | `"Medal"` | Build one instance of that model |
+| `array-of-` + a model name | `"array-of-Score"` | Build an array of that model |
+| A primitive name | `"number"`, `"string"`, `"boolean"` | Coerce to that native type |
+
+The array prefix is exactly `array-of-` — nine characters, stripped by position to get the item type. Do not substitute `Array<Medal>`, `Medal[]`, or any other spelling; nothing parses those.
+
+In practice you will mostly emit the first two. JSON already delivers primitives correctly typed, so the reference implementations declare object and array casts only, and leave primitives out of the map entirely. Declare them if your language needs the explicit coercion.
+
 #### Behavior:
-- If `value` is null or undefined, return it as-is (allows clearing properties)
+- If `value` is null or undefined, return null
 
 - Look up `propertyName` in the `castTypes` object
 - If no cast type is defined:
   - Return `value` as-is
 
-- If cast type indicates a native type (string, int, float, boolean):
-  - Cast and return the value to that native type
-  - If casting fails (e.g., "abc" to int), handle according to your language (may throw error, return default, or return null)
+- If cast type is `"string"`:
+  - Convert to string and return
 
-- If cast type indicates an object model:
-  - If `value` is not a valid object/dictionary, return null or throw an error based on your implementation
-  - Create a new instance of that model class
-  - Call `importFromObject(value)` on the new instance to populate its properties (always pass false for preserveObjects since this is a new instance)
-  - Return the model instance
+- If cast type is `"number"`:
+  - Convert to your language's **widest** numeric type and return. Do not truncate to an integer — `number` covers both integer and float properties, and truncating corrupts every float the API returns: score values, medal point values, unix timestamps.
 
-- If cast type indicates an array:
-  - If `value` is not a valid array, return an empty array or null
+- If cast type is `"boolean"`:
+  - If the value is a string, return whether it equals `"true"` (case-insensitive)
+  - Otherwise convert to boolean and return
+
+- If cast type starts with `"array-of-"`:
+  - Take the item type name from the rest of the string
   - Create an empty array
-  - For each item in `value`:
-    - Cast the item based on the array's element type definition (the element type should be specified in your `castTypes` definition, such as "Array<Medal>" or similar syntax)
-    - Add the cast item to the new array
-  - Return the array
+  - If `value` is an array: for each element, build an instance of the item type from it via the object factory and append. Non-object elements are appended unchanged.
+  - Else if `value` is a single object: build one instance and return a one-element array. The gateway sends a bare object rather than a list when a collection has exactly one member, so this is a normal case, not a defensive one.
+  - Else: return an empty array
 
-- If a property can accept multiple types (such as a single value OR an array), handle this according to your language's type system and the specific cast type definition
+- Otherwise the cast type names a model:
+  - If `value` is an object (and not an array), build an instance of that model from it via the object factory and return it
+  - Otherwise return `value` unchanged
+
+#### Always build nested models through the object factory
+
+Every model-building step above goes through the factory, and passes this model's `core` reference along with the data. Both parts matter:
+
+- **The factory** is the only thing that maps a type *name* to a class. Here the name arrives as a runtime string, so there is nothing to resolve it with otherwise. It is also where name collisions are handled: a schema type called `Error` is emitted under a different class name in most languages, but is still looked up as `"Error"`.
+- **`core` must be attached before the nested object imports its own data**, or the level below it cannot build *its* nested objects. This is why the factory constructs, assigns `core`, and imports in that order rather than passing data to a constructor.
 
 ---
 
@@ -288,13 +378,20 @@ Converts this model to a simple object/dictionary. Used for both JSON serializat
 - **Type**: Boolean
 - **Description**: If true, recursively converts nested BaseObject instances to simple objects using their `toObject()` method
 - **Optional**
-- **Default Value**: false
+- **Default Value**: **true**
 
 `excludeNulls`
 - **Type**: Boolean
 - **Description**: If true, excludes null/undefined properties from the output (standard JSON convention)
 - **Optional**
-- **Default Value**: false
+- **Default Value**: **true**
+
+> Both default to **true**, so a bare `toObject()` is already wire-ready. Earlier
+> revisions of this document said `false` for both, which would make the default a
+> shallow object with nulls included — and that is what gets sent to the gateway.
+> The two callers that want the other behavior say so explicitly: `toObject(false, false)`
+> for model-to-model copying in `importFromObject`, where every declared property must
+> be present.
 
 #### Returns:
 `object`:
@@ -378,3 +475,44 @@ None.
 #### Behavior:
 - Call `toObject(true, true)` to get a recursively flattened object with nulls excluded
 - Return the resulting object
+
+---
+
+### toJSON()
+
+#### Purpose:
+Hook for platforms whose JSON encoder looks for a serialization method on the object.
+
+#### Parameters:
+None.
+
+#### Returns:
+The same object `prepareForJson()` returns.
+
+#### Notes:
+- Implement this only if your platform's JSON encoder honors such a hook (JavaScript and ActionScript both look for `toJSON`). If yours doesn't, skip it — `toJsonString()` already covers the explicit path.
+- Where it does apply it is worth having: it means a model nested inside a plain structure serializes correctly when the whole structure is encoded in one call, without the caller having to flatten it first.
+
+#### Behavior:
+- Return the result of `prepareForJson()`
+
+---
+
+## Testing whether an object supports a method
+
+Several places in this library probe for an optional method rather than requiring it — `prepareForJson`, `toObject`, `clearSessionData` and `importFromObject` are all treated this way.
+
+**Use a callability check** — `typeof x.method == "function"`, an interface check, or your language's reflection. 
+
+**Do not use `hasOwnProperty`**, and do not assume it behaves the way you expect. Measured in the two reference languages, on a class instance:
+
+| Probe | ActionScript 2 | ActionScript 3 |
+|---|---|---|
+| A method declared on the subclass | `false` | `true` |
+| A method inherited from the base class | `false` | `true` |
+| A variable declared on the subclass | `false` | `true` |
+| A variable inherited from the base class | `false` | `true` |
+
+The two are exact opposites, and neither is useful. AS2 returns false for *everything*, because class members live on the prototype rather than as own properties of the instance. AS3 returns true for everything including inherited members, so it can't distinguish own from inherited either.
+
+Either way, `hasOwnProperty` answers a different question than the one being asked, and the failure is silent — code that probes this way simply stops serializing data on a prototype-based platform, with no error. Use a callability check and it behaves identically everywhere.

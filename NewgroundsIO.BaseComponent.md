@@ -1,7 +1,7 @@
 # BaseComponent
 
 ## Namespace:
-`NewgroundsIO.models`
+`NewgroundsIO`
 
 ## Overview
 
@@ -9,7 +9,7 @@ The **BaseComponent** class extends **BaseObject** and serves as the parent clas
 
 As a subclass of BaseObject, all component models have:
 - `objectType` set to "component"
-- Access to all BaseObject methods (`importFromObject()`, `toObject()`, `castValue()`, etc.)
+- Access to all BaseObject methods (`importFromObject()`, `toObject()`, `castToExpectedType()`, etc.)
 - Inherited validation and serialization functionality
 
 This class adds component-specific properties and overrides methods for security and redirect handling.
@@ -40,9 +40,11 @@ These properties are inherited from BaseObject and must be defined by classes th
 
 ### objectName
 - **Type**: String
-- **Description**: The identifier name of the component (e.g., "Medal.unlock", "App.checkSession", "ScoreBoard.postScore")
+- **Description**: The **full** component path — scope, a period, and method (e.g., "Medal.unlock", "App.checkSession", "ScoreBoard.postScore")
 - **Required**
 - **Notes**: Must be unique per component within the "component" objectType.
+- **The full path is load-bearing.** `Execute.setComponent()` copies this string straight into the request payload as the field the gateway routes on. Returning just the method name (`"unlock"`) produces a request the server cannot dispatch, and the failure comes back as a server-side error rather than anything your client can point at.
+- There is no separate accessor for this. A component identifies itself through the same abstract members every model overrides — do not add a component-only method such as `getObjectName()`.
 
 ### objectType
 - **Type**: String
@@ -52,9 +54,11 @@ These properties are inherited from BaseObject and must be defined by classes th
 
 ### propertyNames
 - **Type**: Array/List of Strings
-- **Description**: List of property names specific to this component (should include the component-specific properties plus the standard BaseComponent properties)
+- **Description**: The component's own parameters **only**
 - **Required**
-- **Notes**: Some languages can extract these automatically from class definitions.
+- **Notes**: **Do not include the standard BaseComponent properties.** `isSecure`, `requiresSession`, `redirect` and `browserTarget` describe how to *send* the component; they are not parameters the server accepts.
+- `propertyNames` drives `toObject()`, and a component's `toObject()` output becomes the `parameters` block of the request. Listing the flags there ships all four to the gateway on every call.
+- `Medal.unlock` has exactly one entry: `["id"]`.
 
 ### requiredProperties
 - **Type**: Array/List of Strings
@@ -95,10 +99,11 @@ These properties are common to all component models.
 - **Notes**: Redirect components do not return server responses and should be handled differently from standard API calls.
 
 ### browserTarget
-- **Type**: String
+- **Type**: String or null
 - **Description**: The browser window target name used when launching redirect components
-- **Default Value**: "_blank"
+- **Default Value**: **null**
 - **Notes**: Only used when `redirect` is true. Common values include "_blank" (new tab/window), "_self" (same window), "_parent", or a custom window name.
+- **The default is null, not "_blank".** The component does not choose its own target — the NGIO wrapper methods supply one at call time, and they pass `"_blank"`. Defaulting to a real value here would silently override whatever the caller asked for.
 
 ---
 
@@ -131,14 +136,20 @@ None.
 - If `requiresSession` is true:
   - Check if `core` is set and not null
   - If `core` is not set, return false
+  - Check if `core.appState` exists and is not null
+  - If app state is not set, return false
   - Check if `core.appState.session` exists and is not null
   - If session is not set, return false
+  - Check if `core.appState.session.id` exists and is not empty/null
+  - If the session ID is not set, return false
   - Check if `core.appState.session.user` exists and is not null
   - If user is not set, return false
   - Check if `core.appState.session.user.id` exists and is not empty/null
   - If user ID is not set, return false
 
 - Return true (all validations passed)
+
+Note the two checks that are easy to leave out: **`core.appState`** and **`session.id`**. Both are reachable in normal use — app state may not exist yet on a component built before init completes, and a session object always exists but starts with a null id, so "session is not null" does not imply "we have a session."
 
 ---
 
