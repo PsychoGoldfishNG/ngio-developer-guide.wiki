@@ -300,61 +300,114 @@ Nothing.
   - Set the `user` value of **sessionStatus** to the user object attached to the active session.
   - Trigger the callback with the **sessionStatus** object and exit the function.
 
-- Check the value of `core.appState.passportIsOpen`.
-  - If the value is true, we can assume the user is focused on the login page. Do the following:
-    - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.WAITING_FOR_USER`.
-    - Trigger the callback with the **sessionStatus** object and exit the function.
-
 - Check the current date/timestamp against **lastCheckSessionTime**.  
   - If **lastCheckSessionTime** is set, and the difference between it and the current time is less than CHECKSESSION_THROTTLE_TIME, we can throttle unnecessary server requests by doing the following:
-    - Check if `core.appState.session.verified` is false:
+    - Check the value of `core.appState.passportIsOpen`:
+      - If it is true, the user is focused on the login page. Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.WAITING_FOR_PASSPORT`.
+    - Otherwise, check if `core.appState.session.verified` is false:
       - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.UNVERIFIED`. (We have a session but haven't received server verification yet - possibly still waiting for a pending request)
     - Otherwise:
       - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`. (We have a verified session but no user)
     - Trigger the callback with the **sessionStatus** object and exit the function.
 
+> ### ⚠️ The `passportIsOpen` check belongs *inside* the throttle branch
+>
+> It is tempting to test `passportIsOpen` first and return early whenever it is true, since the
+> user is obviously still logging in. **That deadlocks the login flow.**
+>
+> `passportIsOpen` is only ever cleared by a *server response* (see
+> [AppState](NewgroundsIO.AppState) `finalizeSessionPersistenceState`). If `checkSession()`
+> returns before contacting the server whenever the flag is set, the flag can never be cleared,
+> so the login can never be observed as complete and the app polls forever.
+>
+> Checking it only inside the throttle branch keeps both behaviors: rapid repeat calls are
+> answered locally with `WAITING_FOR_PASSPORT`, while calls that clear the throttle still reach
+> the server and can see the login finish.
+
 - Set **lastCheckSessionTime** to the current date/timestamp to prevent multiple rapid calls from creating race conditions.
 
 - Determine if we have a valid session object using `hasSession()`.  
-- If there is no valid session, we'll need to obtain a new one from the server.  Do the following:
-  - Create a new `NewgroundsIO.models.components.App.startSession` component.
-  - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that will execute when the component has completed:
-    - Check the **success** value in the result object:
-      - If success was true:
-        - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`.
-      - Or, if the result object has an `error` value:
-        - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
-        - Set the `error` value of **sessionStatus** to the `error` value of the result object.
-      - Otherwise:
-        - Create a new `NewgroundsIO.models.objects.Error` object and set it's `message` property to *"Either the server is unavailable, or something went wrong with the request"*
-          - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
-          - Set the `error` value of **sessionStatus** to the new Error object.
-      - Trigger the callback with the **sessionStatus** object and exit the function.
+- If there is no valid session, we'll need to obtain a new one from the server. Perform the
+  **Start a new session** procedure described below, then exit the function.
 
 - If we get to this point, we have a valid session with no attached user.  We will need to check the server to see if that has changed by doing the following:
   - Create a new `NewgroundsIO.models.components.App.checkSession` component.
   - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that will execute when the component has completed:
-    - Check the **success** value in the result object:
+    - If the response itself failed (no response, or its `success` is not true):
+      - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
+      - Set the `error` value of **sessionStatus** to the response's error if it has one, otherwise to a newly created error.
+    - Otherwise check the **success** value in the result object:
       - If success was true:
          - Check `core.appState.session` for a `user` object.
          - If there is a `user` value, we know the user finished logging in and can do the following:
            - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.LOGGED_IN`.
            - Set the `user` value of **sessionStatus** to the user object from the session.
+         - Otherwise, if `core.appState.passportIsOpen` is true, the login window is still open:
+           - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.WAITING_FOR_PASSPORT`.
          - Otherwise, we know the user is not logged in and can do the following:
            - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`.
-      - Otherwise, if the result doesn't have a true success response, something went wrong with the session. Handle the problem by doing the following:
-        - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
-        - Check that the result object actually exists, and has an `error` property.
-        - If there is an `error` object, dig a little deeper by doing the following:
-          - Check the `code` value of the `error` object.
-            - If the code is `NewgroundsIO.Errors.CANCELLED_SESSION`, the user cancelled the session. In this case do the following:
-              - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.LOGIN_CANCELLED`.
-            - Otherwise we can just pass the response error by doing the following:
-              - Set the `error` value of **sessionStatus** to the `error` value of the result object.
-        - If we do not have an error response to pass along, we'll need to make one by doing the following:
-          - Create a new `NewgroundsIO.models.objects.Error` object and set it's `message` property to *"Either the server is unavailable, or something went wrong with the request"*
-          - Set the `error` value of **sessionStatus** to the new Error object.
+      - Otherwise, if the result has an `error` object, check its `code` value:
+        - If the code is `NewgroundsIO.Errors.EXPIRED_SESSION`, the server has rejected this session id. **Do not report this as an error.** Instead:
+          - Call `core.appState.invalidateSession()` to discard the dead session.
+          - Perform the **Start a new session** procedure below, then exit the function.
+        - If the code is `NewgroundsIO.Errors.CANCELLED_SESSION`, the user cancelled the login on the server:
+          - Call `core.appState.invalidateSession()` to discard the dead session.
+          - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.LOGIN_CANCELLED`.
+        - Otherwise we can just pass the response error by doing the following:
+          - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
+          - Set the `error` value of **sessionStatus** to the `error` value of the result object.
+      - Otherwise, if there is no error object to pass along, we'll need to make one:
+        - Create a new `NewgroundsIO.models.objects.Error` object and set its `message` property to *"Either the server is unavailable, or something went wrong with the request"*
+        - Set the `error` value of **sessionStatus** to the new Error object.
     - Finally, trigger the callback with the **sessionStatus** object and exit the function.
+
+#### Sub-procedure: Start a new session
+
+Used by two paths above — when no valid session exists, and when the server rejects the one we
+have. Both must report identical statuses for identical server responses, so implement this
+once and call it from both.
+
+- Create a new `NewgroundsIO.models.components.App.startSession` component.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that will execute when the component has completed:
+  - If the response itself failed (no response, or its `success` is not true):
+    - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
+    - Set the `error` value of **sessionStatus** to the response's error if it has one, otherwise to a newly created error.
+  - Otherwise check the **success** value in the result object:
+    - If success was true:
+      - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`.
+    - Or, if the result object has an `error` value:
+      - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
+      - Set the `error` value of **sessionStatus** to the `error` value of the result object.
+    - Otherwise:
+      - Create a new `NewgroundsIO.models.objects.Error` object and set its `message` property to *"Either the server is unavailable, or something went wrong with the request"*
+      - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
+      - Set the `error` value of **sessionStatus** to the new Error object.
+  - Trigger the callback with the **sessionStatus** object.
+
+> This sub-procedure deliberately bypasses the **lastCheckSessionTime** throttle. It only ever
+> runs as a single follow-up to a call that already cleared the throttle, so it cannot loop — if
+> the `startSession` itself fails, report `ERROR` rather than retrying.
+
+> ### ⚠️ A rejected session must be discarded, not just reported
+>
+> The gateway reports a rejected session inside a **successful** response: the outer response has
+> `success: true`, and only the inner result carries `success: false` with an error code. So the
+> HTTP-level check passes and it is easy to treat error 104 as an ordinary failure.
+>
+> Error `104` (`EXPIRED_SESSION`) is returned for session ids that are **invalid or expired**. It
+> is a lifecycle event, not an error to surface — the correct response is to throw the session
+> away and transparently start a new one, so the player is simply treated as a new user.
+>
+> Discarding means clearing the session id from **memory and from persistent storage**. If the
+> saved id survives, the next app launch restores the same dead id and fails identically, which
+> turns a recoverable condition into a permanent one with no way for the player to get past it.
+>
+> Error `111` (`CANCELLED_SESSION`) leaves the session equally dead server-side, so it must be
+> discarded too — even though the status reported to the caller stays `LOGIN_CANCELLED`, so the
+> app can tell the user what happened.
+>
+> More generally: **any result whose error says the session is gone should invalidate local
+> session state**, regardless of which component returned it.
 
 ---
 
@@ -414,9 +467,17 @@ Bulk-loads requested metadata for the app. (Wraps AppState.loadData)
   - medals
   - medalScore
   - saveSlots
-  - scoreboards
+  - scoreBoards
 - **Type**: List/Array
 - **Required**
+
+> These names must match [AppState](NewgroundsIO.AppState) `dataProperties` **exactly**,
+> including capitalisation — note `scoreBoards` with a capital B. `loadData()` validates against
+> that list and throws on anything it doesn't recognise, so a lowercase `scoreboards` fails at
+> runtime rather than being quietly ignored.
+>
+> Don't confuse it with the server's *result* property, which really is lowercase: the
+> `ScoreBoard.getBoards` result carries `scoreboards`, and AppState copies it into `scoreBoards`.
 
 `callback`
 - **Type**: Function
@@ -1040,7 +1101,7 @@ Nothing.
 #### Behavior:
 - If `core` is not set, throw an error.
 
-- Create a new `NewgroundsIO.models.components.Gateway.getDateTime` component.
+- Create a new `NewgroundsIO.models.components.Gateway.getDatetime` component.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result will contain `datetime` and `timestamp` values, and possibly an `error` value:
   - Extract the `datetime` value from the result.
   - Run the callback, passing the `datetime` value, and either the `error` value, or null as parameters.
@@ -1077,7 +1138,7 @@ Nothing.
 #### Behavior:
 - If `core` is not set, throw an error.
 
-- Create a new `NewgroundsIO.models.components.Gateway.getDateTime` component.
+- Create a new `NewgroundsIO.models.components.Gateway.getDatetime` component.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result will contain `datetime` and `timestamp` values, and possibly an `error` value:
   - Extract the `timestamp` value from the result.
   - Run the callback, passing the `timestamp` value, and either the `error` value, or null as parameters.
@@ -1150,7 +1211,7 @@ Nothing.
 #### Behavior:
 - If `core` is not set, throw an error.
 
-- Create a new `NewgroundsIO.models.components.Event.log` component.
+- Create a new `NewgroundsIO.models.components.Event.logEvent` component.
 - Set the component's `host` property to `core.appState.host`.
 - Set the component's `event_name` property to `eventName`.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result may contain an `error` value:
