@@ -14,7 +14,7 @@ As a subclass of BaseObject, all component models have:
 
 This class adds component-specific properties and overrides methods for security and redirect handling.
 
-See the [Model Generation](Model-generation.md) guide for more information about creating specific component models.
+See the [Model Generation](Model-Generation.md) guide for more information about creating specific component models.
 
 This document describes **what the class does and why**, not how it is written in any specific programming language.
 

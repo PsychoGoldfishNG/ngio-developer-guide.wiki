@@ -17,7 +17,7 @@ The **BaseObject** class is the parent class for all model objects in the Newgro
 
 All object, component, and result models extend this class to inherit shared functionality for property management, validation, and JSON serialization.
 
-See the [Model Generation](Model-generation.md) guide for more information about creating specific object models.
+See the [Model Generation](Model-Generation.md) guide for more information about creating specific object models.
 
 This document describes **what the class does and why**, not how it is written in any specific programming language.
 

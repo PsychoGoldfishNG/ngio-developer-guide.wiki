@@ -76,7 +76,7 @@ These are properties other scripts can access but should not modify directly. Th
 
 ### core
 - **Description**: This object handles all of the complex data validation, network communication and observer-style object updates. Used to get the App ID.
-- **Type**: A `NewgroundsIO.core` instance.
+- **Type**: A `NewgroundsIO.Core` instance.
 
 ### session
 - **Description**: An object that manages the current client session.
@@ -143,7 +143,7 @@ Initializes the AppState object and attaches a reference to the related **Core**
 #### Parameters:
 `core`
 - **Description**: The **Core** instance we are tracking the app state of.
-- **Type**: `NewgroundsIO.core`
+- **Type**: `NewgroundsIO.Core`
 - **Required**
 
 #### Behavior:

@@ -14,7 +14,7 @@ As a subclass of BaseObject, all result models have:
 
 This class adds result-specific properties for success/error handling and serves as the container for component-specific response data.
 
-See the [Model Generation](Model-generation.md) guide for more information about creating specific result models.
+See the [Model Generation](Model-Generation.md) guide for more information about creating specific result models.
 
 This document describes **what the class does and why**, not how it is written in any specific programming language.
 
@@ -73,6 +73,12 @@ These properties are inherited from BaseObject and must be defined by classes th
 - **Description**: Maps property names to their expected data types or model classes
 - **Notes**: Object and array-of-object properties only. JSON delivers primitives correctly typed, so they need no entry. `error` is not listed here either — see below.
 
+### core
+- **Type**: `NewgroundsIO.Core`
+- **Description**: Reference to the core object instance
+- **Default Value**: null
+- **Notes**: May be needed for advanced result processing.
+
 ---
 
 ## A worked example
@@ -88,12 +94,6 @@ These properties are inherited from BaseObject and must be defined by classes th
 | `castTypes` | `{ "medal": "Medal" }` |
 
 Note what is absent: no `success`, no `error`, no `Result` suffix, and no cast entry for the numeric `medal_score`.
-
-### core
-- **Type**: `NewgroundsIO.Core`
-- **Description**: Reference to the core object instance
-- **Default Value**: null
-- **Notes**: May be needed for advanced result processing.
 
 ---
 

@@ -39,7 +39,9 @@ The API uses structured objects for data exchange including **Request**, **Respo
 **[→ View all object model definitions](https://www.newgrounds.io/help/objects/)**
 
 ### Encryption
-Encryption obfuscates components that modify user accounts (unlocking medals, posting scores, etc.) to prevent cheating. Newgrounds.io supports **AES-128** (preferred) and **RC4** ciphers with **Base64** or **Hex** encoding.
+Encryption obfuscates components that modify user accounts (unlocking medals, posting scores, etc.) to prevent cheating. Newgrounds.io supports **AES-128** and **RC4** ciphers with **Base64** or **Hex** encoding.
+
+Pick whichever pair your platform makes easiest. **RC4 with Base64 is fully supported and is what the reference implementations use** — if AES is awkward on your platform, or would mean shipping a crypto dependency for this one feature, RC4 is not a downgrade in support. The obfuscation is there to raise the cost of casual tampering, not to protect secrets; the server validates everything regardless.
 
 **[→ Learn about implementing encryption](https://www.newgrounds.io/help/encryption/)**
 
@@ -91,7 +93,16 @@ Use namespaces or prefixes to avoid naming conflicts. This guide uses dot syntax
 
 - **NewgroundsIO.models.objects** - Data objects (User, Medal, Session, etc.)
 - **NewgroundsIO.models.components** - Component definitions organized by scope (e.g., `NewgroundsIO.models.components.Medal.unlock`)
-- **NewgroundsIO.models.results** - Result objects matching component structure (e.g., `NewgroundsIO.models.results.Medal.unlock`)
+- **NewgroundsIO.models.results** - Result objects matching component structure (e.g., `NewgroundsIO.models.results.Medal.unlockResult`)
+
+**The `Result` suffix on result classes is required**, because the component and its result would otherwise be the same symbol in the same scope. The suffix applies to the class and file name only — the model still reports its `objectName` as the bare component path, `"Medal.unlock"`, which is what result dispatch matches on:
+
+| | value |
+|---|---|
+| class / file name | `unlockResult` |
+| namespace | `NewgroundsIO.models.results.Medal` |
+| `objectName` | `"Medal.unlock"` — **no** suffix |
+| `objectType` | `"result"` |
 
 ### Core Classes
 
@@ -106,7 +117,7 @@ Use namespaces or prefixes to avoid naming conflicts. This guide uses dot syntax
 - Provides public `encryptData()` method for component encryption and testing
 - Dispatches and processes server responses
 - Supports multiple instances for accessing multiple projects
-- Lives at `NewgroundsIO.core`
+- Lives at `NewgroundsIO.Core`
 
 **AppState**
 - Stores current application state loaded from the server
@@ -159,8 +170,8 @@ Some models will also require additional methods relating to actions that can be
 Ensure your environment supports or provide libraries for:
 - HTTPS network requests, either using Form Data via POST, or using the JavaScript Fetch API
 - JSON encoding/decoding
-- AES-128 (preferred) or RC4 encryption
-- Base64 (prefererd) or Hexadecimal encoding
+- AES-128 or RC4 encryption — either is fully supported; the reference libraries use RC4
+- Base64 or Hexadecimal encoding — either is fully supported; the reference libraries use Base64
 
 ---
 

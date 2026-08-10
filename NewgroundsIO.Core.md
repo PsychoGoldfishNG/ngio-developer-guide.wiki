@@ -37,6 +37,11 @@ These are set once and never change.
 - **Type**: String
 - **Value**: https://www.newgrounds.io/gateway_v3.php
 
+### LIBRARY_VERSION
+- **Description**: The version of *this library*, not of the app or the gateway.
+- **Type**: String
+- **Notes**: Bump it when you release a change. It is worth logging at init alongside the app id and build version — when someone reports a bug against "the Newgrounds.io library", this is what identifies which one and which revision they actually have.
+
 ### MAX_QUEUE_SIZE
 - **Description**: The maximum number of components that can be executed in a single request.
 - **Type**: Number
@@ -83,6 +88,44 @@ These properties can be read and modified by other scripts.
 - **Description**: Informs the core whether or not to operate in debug mode. In debug mode, component calls will return expected results, but will not actually record anything on the server. Useful for testing features like medal unlocks, without actually unlocking them on your account.
 - **Type**: Boolean
 - **Default Value**: false
+
+### debugNetworkCalls
+- **Description**: When true, log every request sent and every response received.
+- **Type**: Boolean
+- **Default Value**: false
+- **Notes**: Separate from `useDebugMode`, and the two are easy to confuse. This one only affects *logging* and changes nothing about what the server does; `useDebugMode` changes server behaviour, so calls execute but do not save. You can want either without the other, which is why they are two flags.
+
+---
+
+## Session Access
+
+### hasSession()
+
+#### Purpose:
+Reports whether there is a usable session, without contacting the server.
+
+#### Returns:
+Boolean.
+
+#### Behavior:
+- Return true only if `appState`, `appState.session` and `appState.session.id` all exist and the id is not empty
+- Otherwise return false
+
+#### Notes:
+- A session object exists from construction onward but starts with a null id, so **"session is not null" does not mean "we have a session"** — the id check is the one that matters.
+- This is what `ScoreBoard.getScores()` consults before applying a `social` filter, and what component validation uses for `requiresSession`.
+
+---
+
+### sessionId
+
+A read/write accessor for the current session ID, provided as a convenience over reaching through `appState.session.id`.
+
+**Reading**: return `appState.session.id`, or null if there is no app state or no session.
+
+**Writing**: assign to `appState.session.id`. If no session object exists yet, build one through the object factory first, then assign — so setting an ID on a fresh Core works rather than failing silently.
+
+Used when restoring a session from persistent storage or from a launch parameter.
 
 ---
 
@@ -140,8 +183,16 @@ Nothing.
 
 #### Behavior:
 - Check if `componentQueue` has fewer than `MAX_QUEUE_SIZE` items:
-  - If yes: Add `componentModel` to the `componentQueue`
   - If no: Throw an error: "Component queue limit exceeded"
+  - If yes:
+    - Build an `Execute` wrapper through the object factory
+    - Set its `core` to this Core instance
+    - Call `setComponent(componentModel)` on it
+    - Add **the wrapper**, not the bare component, to `componentQueue`
+
+**Queue the wrapper, not the component.** Wrapping at queue time rather than at send time means the queue holds one uniform type, and `executeQueue()` becomes a straight batch-and-send instead of a loop that has to build things. It also fixes the identity of each entry at the moment it was queued, which is what makes ordering predictable when components are queued from several places.
+
+This does **not** mean the parameters are frozen — `setComponent()` records the component and reads it again at send time, which is why encryption happens during serialization rather than here. See [Model Generation](Model-Generation.md#special-methods).
 
 ---
 
@@ -161,29 +212,30 @@ Nothing. Response will be passed to `callback`.
 
 #### Behavior:
 - If `componentQueue` is empty:
-  - Call `callback` with an empty array
+  - Call `callback` with **null**
   - Return
 
-- Create empty array `toExecute`
+- **Partition first.** Walk `componentQueue` once and sort each entry into one of two lists, without modifying the queue:
+  - Entries whose wrapped component has `redirect` set to true → the redirect list
+  - Everything else → `toExecute`
 
-- For each `componentModel` in `componentQueue`:
-  - If `componentModel.redirect` is true:
-    - Clear `componentQueue`
-    - Execute this component separately (redirects open in browser windows)
-    - Call `executeComponent(componentModel, callback)`
-  - Otherwise, if `componentModel.redirect` is false:
-    - Create new `NewgroundsIO.models.objects.Execute` called `executeModel`
-    - Set `executeModel.core` to this Core instance
-    - Call `executeModel.setComponent(componentModel)` to wrap the component
-    - Add `executeModel` to `toExecute` array
+- **Clear `componentQueue`** now that the walk is finished, so nothing can execute twice.
 
-- Clear `componentQueue` (we don't want these executing again).
+- Send each entry in the redirect list on its own, via `executeComponent()`. Redirects navigate the browser rather than exchanging JSON, so they cannot be batched with anything.
 
 - If `toExecute` is empty:
-  - Call `callback` with an empty array
+  - Call `callback` with **null**
   - Return
 
-- Call `sendRequest(toExecute, false, callback)` to send all components at once
+- Call `sendRequest(toExecute, false, callback)` to send the remaining components in one request
+
+> **Do not clear the queue from inside the loop.** Modifying a list while iterating it is
+> undefined-to-unpleasant in most languages, and it is reachable here — a redirect anywhere but
+> the last position triggers it. Partition, then clear, then act.
+
+> **The empty-queue callback value is `null`, not an empty array.** Callers receive a Response
+> model on the normal path, and handing back an array on one branch means every caller has to
+> test the type before using it. Null reads as "no response", which is what happened.
 
 ---
 
@@ -334,6 +386,31 @@ String - The encrypted/encoded data.
 
 ---
 
+### encryptObject(obj)
+
+#### Purpose:
+Encrypts a structured object rather than a string. This is the form the request serializer uses when encrypting a secure component.
+
+#### Parameters:
+`obj`
+- **Description**: The object to encrypt — for a secure component, `{ component: <name>, parameters: <params> }`
+- **Type**: Object/Dictionary
+- **Required**
+
+#### Returns:
+The encrypted string, or null if encryption fails.
+
+#### Behavior:
+- Encode `obj` to a JSON string
+- Pass that string to `encryptData()`
+- Return the result
+
+#### Notes:
+- Provide **both** this and `encryptData()`. Callers almost always have an object, and making each of them serialize it first invites inconsistent encoding — the encrypted payload must be byte-identical to what the server expects, so the JSON encoding step belongs in one place.
+- Returning null rather than throwing lets the caller decide. A component that cannot be encrypted must not be sent in plaintext, so the serializer's job is to fail the request, not to fall back.
+
+---
+
 ## Private Methods 
 These are methods hidden from other scripts and used only internally.
 
@@ -425,10 +502,43 @@ unconditionally changes behavior for every release build.
   - If in 200-299 range:
     - Try to decode response as JSON into `jsonObject`:
       - If decode fails:
-        - Set `responseModel.error` to `NewgroundsIO.Errors.getError(NewgroundsIO.Errors.INVALID_REQUEST, "Unable to parse JSON response")`
+        - Set `responseModel.error` to `NewgroundsIO.Errors.getError(NewgroundsIO.Errors.INVALID_RESPONSE, "Unable to parse JSON response")`
       - If decode succeeds:
-        - Call `responseModel.importFromObject(jsonObject)` to populate all result models
+        - Import the response (see the ordered steps below)
 
 - Call `callback` with `responseModel`
 
-**Note**: The Response model will automatically call `appState.setValueFromResult()` for each result during import to update local state.
+#### Importing the response
+
+This is more than one `importFromObject()` call, and the order is load-bearing. Like request
+building, it belongs in a helper rather than on the `Response` model — the reference libraries
+use an `HttpResponseHelper.importResponseObject()`.
+
+1. **Take `result` out of the decoded object before the base import.** The base import walks
+   declared properties and casts them; handed a raw result payload it will try to cast data it
+   has no type for. Remove it, import the rest, then deal with it separately.
+
+2. **Run the base import** for the response's own properties (`success`, `error`, and so on).
+
+3. **Build the typed result models.** For each entry: read its component name, ask the object
+   factory for the matching result model, import the entry into it, and pass it to
+   `appState.setValueFromResult()`. Collect into a list or single value and call the matching
+   setter. An unrecognized component name yields null from the factory — skip it rather than
+   failing the whole response.
+
+4. **Propagate a response-level error into results that have none.** If the response carries an
+   error and a result does not, copy it down.
+
+Step 4 must run **after** step 2, so what gets copied is the typed Error model rather than the
+raw dictionary it was decoded from.
+
+**Why step 4 exists:** a transport-level failure produces an error on the response and results
+with empty `error` slots. Callers that check the result — which is most of them, since that is
+where component outcomes live — would otherwise see no error at all and treat the call as having
+quietly returned nothing.
+
+If the import fails partway, set `responseModel.error` to
+`Errors.getError(Errors.INVALID_RESPONSE)` rather than returning a half-populated model.
+
+**Note**: Step 3's `appState.setValueFromResult()` call is what keeps cached medals, scoreboards
+and save slots in sync with the server. Skip it and those caches silently never update.
