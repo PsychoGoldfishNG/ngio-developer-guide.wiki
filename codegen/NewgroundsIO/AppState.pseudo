@@ -58,9 +58,9 @@ CLASS AppState
         from the URL so the server knows where the app is running
     
     sessionStorageKey: string | null = null
-        PURPOSE: Unique key for storing the session ID in browser localStorage
+        PURPOSE: Unique key for storing the session ID in persistent storage
         WHY: When user closes and reopens the app, we can restore their session
-        from localStorage using this key. Key includes App ID to avoid collisions
+        from persistent storage using this key. Key includes App ID to avoid collisions
         between multiple apps sharing the same domain.
     
     session: NewgroundsIO.models.objects.Session
@@ -98,7 +98,7 @@ CLASS AppState
         PURPOSE: Array of Medal objects for achievements
         WHY: Stores medal data loaded from server
     
-    medalScore: number = 0
+    medalScore: integer = 0
         PURPOSE: Total points earned from all unlocked medals, across all games
         WHY: Displays user's achievement score
     
@@ -119,15 +119,16 @@ CLASS AppState
             
             COMMENT: Create a new empty Session object
             SET this.session TO new NewgroundsIO.models.objects.Session()
+            SET this.session.id TO null
             
             COMMENT: Create unique storage key including app ID
             COMMENT: This prevents different apps from overwriting each other's session data
             SET this.sessionStorageKey TO "ngio-saved-session-id-for-" + core.appId
             
-            COMMENT: Try to restore session from browser localStorage
+            COMMENT: Try to restore session from persistent storage
             COMMENT: If user has been here before, their session might still be valid
-            CREATE savedSessionId AS GET_FROM_LOCAL_STORAGE(this.sessionStorageKey)
-            IF savedSessionId exists THEN
+            CREATE savedSessionId AS GET_FROM_PERSISTENT_STORAGE(this.sessionStorageKey)
+            IF savedSessionId exists AND savedSessionId is not empty THEN
                 COMMENT: Restore the saved session ID
                 SET this.session.id TO savedSessionId
             ELSE
@@ -135,21 +136,17 @@ CLASS AppState
                 COMMENT: Newgrounds includes session ID in URLs for hosted games
                 COMMENT: Example URL: ?ngio_session_id=123456789.aBcdEfG
                 CREATE sessionIdFromURL AS EXTRACT_QUERY_PARAMETER("ngio_session_id")
-                IF sessionIdFromURL exists THEN
+                IF sessionIdFromURL exists AND sessionIdFromURL is not empty THEN
+                    SET this.session.preauthenticatedId TO sessionIdFromURL
                     SET this.session.id TO sessionIdFromURL
                 END IF
             END IF
             
             COMMENT: Determine the domain hosting this app
-            IF RUNNING_IN_WEB_BROWSER THEN
-                CREATE currentURL AS GET_CURRENT_URL()
-                IF currentURL starts with "http" THEN
-                    COMMENT: Web-hosted app - extract domain
-                    SET this.host TO EXTRACT_HOST_DOMAIN(currentURL)
-                ELSE IF currentURL starts with "file" THEN
-                    COMMENT: Running locally (file:// URL)
-                    SET this.host TO "localHost"
-                END IF
+            IF PLATFORM_SUPPORTS_DOMAIN_DETECTION THEN
+                COMMENT: Extract domain from environment (implementation varies by platform)
+                COMMENT: See IMPLEMENTATION-GUIDE.txt for platform-specific domain detection patterns
+                SET this.host TO GET_CURRENT_DOMAIN()
             END IF
     END CONSTRUCTOR
     
@@ -157,7 +154,7 @@ CLASS AppState
     PUBLIC METHODS
     ====================
     
-    FUNCTION loadData(propertyNames: array, callback: function|null = null)
+    FUNCTION loadData(propertyNames: array, callback: function|null = null, thisArg: any = null)
         
         PURPOSE: Bulk-load app data from the server (medals, scoreboards, versions, etc.)
         WHY: Instead of loading each piece separately, batch them in one request for efficiency
@@ -165,6 +162,7 @@ CLASS AppState
         PARAMETERS:
             propertyNames: (required) Array of property names to load (must exist in dataProperties)
             callback: (optional, default: null) Function called when done - receives (appState, error)
+            thisArg: (optional, default: null) Context to use when calling the callback
         CALLBACK PARAMETERS:
             appState: (required) AppState - The updated AppState instance
             error: (optional, default: null) Error - Error object if something went wrong
@@ -200,33 +198,37 @@ CLASS AppState
                 SWITCH propertyName
                     CASE 'gatewayVersion':
                         COMMENT: Component to get gateway version info
-                        SET component TO new NewgroundsIO.models.components.Gateway.getVersion()
+                        CREATE component AS CALL ObjectFactory.CreateComponent("Gateway", "getVersion", null, this.core)
                     
                     CASE 'currentVersion':
                         COMMENT: Component to check for app updates
-                        SET component TO new NewgroundsIO.models.components.App.getCurrentVersion()
-                        SET component.version TO core.buildVersion
+                        CREATE component AS CALL ObjectFactory.CreateComponent("App", "getCurrentVersion", null, this.core)
+                        IF component is not null THEN
+                            SET component.version TO core.buildVersion
+                        END IF
                     
                     CASE 'hostApproved':
                         COMMENT: Component to check if current domain is approved
-                        SET component TO new NewgroundsIO.models.components.App.getHostLicense()
-                        SET component.host TO this.host
+                        CREATE component AS CALL ObjectFactory.CreateComponent("App", "getHostLicense", null, this.core)
+                        IF component is not null THEN
+                            SET component.host TO this.host
+                        END IF
                     
                     CASE 'saveSlots':
                         COMMENT: Component to load cloud save slots
-                        SET component TO new NewgroundsIO.models.components.CloudSave.loadSlots()
+                        CREATE component AS CALL ObjectFactory.CreateComponent("CloudSave", "loadSlots", null, this.core)
                     
                     CASE 'medals':
                         COMMENT: Component to load medal list
-                        SET component TO new NewgroundsIO.models.components.Medal.getList()
+                        CREATE component AS CALL ObjectFactory.CreateComponent("Medal", "getList", null, this.core)
                     
                     CASE 'medalScore':
                         COMMENT: Component to get user's total medal score
-                        SET component TO new NewgroundsIO.models.components.Medal.getMedalScore()
+                        CREATE component AS CALL ObjectFactory.CreateComponent("Medal", "getMedalScore", null, this.core)
                     
                     CASE 'scoreBoards':
                         COMMENT: Component to load scoreboard data
-                        SET component TO new NewgroundsIO.models.components.ScoreBoard.getBoards()
+                        CREATE component AS CALL ObjectFactory.CreateComponent("ScoreBoard", "getBoards", null, this.core)
                 END SWITCH
                 
                 COMMENT: Queue the component for execution
@@ -257,7 +259,7 @@ CLASS AppState
                     
                     COMMENT: Call the developer's callback with results
                     IF callback is not null THEN
-                        CALL callback(this, localError)
+                        CALL callback WITH context thisArg PASSING this, localError
                     END IF
                 END FUNCTION
             )
@@ -336,6 +338,13 @@ CLASS AppState
                 RETURN sessionStatus
             END IF
             
+            COMMENT: === Check if session is pre-authenticated ===
+            IF session.isPreauthenticated() THEN
+                COMMENT: Session ID was provided but user not verified yet
+                SET sessionStatus.status TO NewgroundsIO.SessionStatus.SESSION_ID_PROVIDED
+                RETURN sessionStatus
+            END IF
+            
             COMMENT: === Check if we've verified this session ===
             IF session.passport_url is empty THEN
                 COMMENT: We haven't contacted server about this session yet
@@ -355,7 +364,7 @@ CLASS AppState
             RETURN sessionStatus
     END FUNCTION
     
-    FUNCTION setValueFromResult(resultObject: NewgroundsIO.models.BaseResult)
+    FUNCTION setValueFromResult(resultObject: NewgroundsIO.BaseResult)
         
         PURPOSE: Updates app state properties from server result values
         EXPLANATION: Called when a result object is parsed from server.
@@ -366,8 +375,11 @@ CLASS AppState
             resultObject: A result model that extends BaseResult.
         
         BEHAVIOR:
-            COMMENT: Get the type name of this result
-            CREATE objectName AS resultObject.getObjectName()
+            COMMENT: Get the type name of this result. For results, objectName is the
+            COMMENT: COMPONENT path that produced it - "Medal.unlock", not
+            COMMENT: "Medal.unlockResult". Every branch below dispatches on that string,
+            COMMENT: so the naming rule in BaseResult.pseudo is what makes this work.
+            CREATE objectName AS resultObject.objectName
             
             COMMENT: === Gateway.getVersion results ===
             IF objectName equals "Gateway.getVersion" THEN
@@ -386,6 +398,9 @@ CLASS AppState
                     CALL this.session.importFromObject(resultObject.session)
                 END IF
                 
+                COMMENT: if we got any errors, copy them to the session for handling
+                SET this.session.error TO resultObject.error
+                
                 COMMENT: Mark session as verified if it's valid (not expired, no error)
                 IF this.session.expired is false AND this.session.error is null THEN
                     SET this.session.verified TO true
@@ -397,7 +412,6 @@ CLASS AppState
                 SET this.currentVersion TO resultObject.current_version
                 SET this.clientDeprecated TO resultObject.client_deprecated
                 CALL setLoaded('currentVersion')
-                CALL setLoaded('clientDeprecated')
             END IF
             
             COMMENT: === App.getHostLicense results ===
@@ -501,7 +515,7 @@ CLASS AppState
             IF this.session is not null AND this.session.remember is true THEN
                 COMMENT: Save session ID for next app start
                 CREATE expirationTime AS CURRENT_TIME + 30 DAYS
-                CALL SAVE_TO_LOCAL_STORAGE(this.sessionStorageKey, this.session.id, expirationTime)
+                CALL SAVE_TO_PERSISTENT_STORAGE(this.sessionStorageKey, this.session.id, expirationTime)
             END IF
             
             COMMENT: Check if passport login is still in progress
@@ -590,9 +604,9 @@ CLASS AppState
             COMMENT: Clear session-specific data from the session object
             CALL session.clearSessionData()
             
-            COMMENT: Also remove the saved session from browser storage
+            COMMENT: Also remove the saved session from persistent storage
             COMMENT: So next time they open the app, they won't be auto-logged-in
-            CALL CLEAR_FROM_LOCAL_STORAGE(sessionStorageKey)
+            CALL CLEAR_FROM_PERSISTENT_STORAGE(sessionStorageKey)
     END FUNCTION
 
 END CLASS

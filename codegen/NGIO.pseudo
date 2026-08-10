@@ -39,21 +39,105 @@ CLASS NGIO
     PRIVATE STATIC PROPERTIES
     ====================
     
-    lastCheckSessionTime: Date|Timestamp | null = null
+    lastCheckSessionTime: Timestamp | null = null
         PURPOSE: Tracks the last time we called checkSession on the server.
         WHY: We use this to implement the throttle - we compare the current time to this
         value to avoid checking too frequently. See CHECKSESSION_THROTTLE_TIME.
     
-    lastKeepAliveTime: Date|Timestamp | null = null
-        PURPOSE: Tracks the last time we pinged the server to keep the session alive.
-        WHY: Similar to lastCheckSessionTime, we use this to avoid flooding the server
-        with too many keep-alive pings.
-        NOTE: This is optional - if your platform supports timers, you might not need this.
+    lastKeepAliveTime: Timestamp | null = null
+        PURPOSE: Tracks the last time we sent a keep-alive ping to the server.
+        WHY: Used for manual throttling ONLY on platforms with no repeating-timer
+        facility, where keepAlive() has to be driven by hand. See the note at the
+        bottom of keepAlive(). Where real timers exist the timer supplies the
+        spacing and this field is unused - neither reference library declares it.
+
+    keepAliveTimer: TimerHandle | null = null
+        PURPOSE: Handle for the automatic keep-alive timer mechanism.
+        WHY: Sessions expire after inactivity. This automatically sends keep-alive pings
+        every KEEP_ALIVE_TIME seconds to prevent session timeouts. Only needed for authenticated
+        sessions (guest sessions don't expire).
+        NOTE: Implementation varies by platform. See IMPLEMENTATION-GUIDE.txt for timer patterns.
     
+    ====================
+    UI COMPONENT REGISTRATION SLOTS
+    ====================
+
+    COMMENT: These are OPTIONAL. Port them only if you are also porting the drop-in
+    COMMENT: UI components (a login connector, a medal-unlock popup, a scoreboard
+    COMMENT: browser, a save-slot manager). If your port is library-only, skip this
+    COMMENT: whole section - nothing in the API surface depends on it.
+    COMMENT:
+    COMMENT: The problem they solve: these components need to find each other, and
+    COMMENT: they have no shared parent to look under. A medal popup has to know
+    COMMENT: whether a connector is currently showing a login prompt; a scoreboard has
+    COMMENT: to know it is already open. NGIO is the one object all of them can
+    COMMENT: already see, so it holds the slots.
+
+    connectorComponent: UIElement | null = null
+        PURPOSE: The login/connector component, if one is present.
+
+    medalPopup: UIElement | null = null
+        PURPOSE: The medal unlock notification component, if one is present.
+
+    scoreboardComponent: UIElement | null = null
+        PURPOSE: The scoreboard browser component, if one is present.
+
+    saveManagerComponent: UIElement | null = null
+        PURPOSE: The cloud-save slot manager component, if one is present.
+
+    audio: object = { volume: 1, muted: false }
+        PURPOSE: Global volume control for sounds the components play.
+        WHY: Games need one place to duck or mute library sound effects along with
+        their own audio, without reaching inside each component.
+
+    COMMENT: THE REGISTRATION CONTRACT, which components must follow exactly:
+    COMMENT:
+    COMMENT:   On appear/initialize:  SET NGIO.<slot> TO this
+    COMMENT:   On disappear/dispose:  SET NGIO.<slot> TO null
+    COMMENT:
+    COMMENT: Both halves are required. A component that registers but never clears
+    COMMENT: leaves a dangling reference to something no longer on screen, and every
+    COMMENT: later `IF NGIO.medalPopup is not null` test believes a popup exists.
+    COMMENT: Whatever your platform's teardown hook is called, clear the slot there.
+
+    ====================
+    THE CALLBACK CONVENTION
+    ====================
+
+    COMMENT: EVERY method here that takes a callback also takes a trailing `thisArg`,
+    COMMENT: and invokes the callback with thisArg as its context:
+    COMMENT:
+    COMMENT:     FUNCTION loadMedals(callback: function|null = null, thisArg: any = null)
+    COMMENT:         ...
+    COMMENT:         CALL callback WITH context thisArg PASSING core.appState.medals, error
+    COMMENT:
+    COMMENT: "WITH context thisArg" means: invoke the callback such that its `this` /
+    COMMENT: `self` is thisArg. In ActionScript and JavaScript that is
+    COMMENT: callback.call(thisArg, ...). In a language with bound methods or
+    COMMENT: closures that capture their receiver, the parameter may be unnecessary -
+    COMMENT: accept it and ignore it rather than dropping it from the signature, so
+    COMMENT: call sites stay portable across ports.
+    COMMENT:
+    COMMENT: WHY THIS IS NOT OPTIONAL: it is the whole reason callers can pass a plain
+    COMMENT: method reference instead of building a closure at every call site. The
+    COMMENT: shipped Flash components are written against it throughout:
+    COMMENT:
+    COMMENT:     NGIO.checkSession(this.onCheckSession, this)
+    COMMENT:     NGIO.loadAppData(["medals", "scoreBoards"], this.onDataLoaded, this)
+    COMMENT:     medal.unlock(this.onMedalUnlocked, this)
+    COMMENT:
+    COMMENT: Drop thisArg and every one of those becomes a closure the caller has to
+    COMMENT: write by hand.
+    COMMENT:
+    COMMENT: thisArg goes on the METHOD, never in the callback's own parameter list.
+    COMMENT: Callback signatures are (value, error) - see the wrapper-callback rule in
+    COMMENT: BaseResult.pseudo - with `error` null on success. It is the ONLY reliable
+    COMMENT: success signal, because most of these hand back a value either way.
+
     ====================
     PUBLIC STATIC METHODS
     ====================
-    
+
     COMMENT: ==================== CORE INITIALIZATION & SESSION MANAGEMENT ====================
     COMMENT: Essential methods for starting your app and managing user authentication.
     COMMENT: These are typically called first and used throughout your app's lifecycle.
@@ -71,7 +155,8 @@ CLASS NGIO
         BEHAVIOR:
             COMMENT: First, check if we've already initialized. We should only do this once.
             IF core is already set THEN
-                THROW error "Core already initialized"
+                LOG_WARNING("Warning: NGIO has already been initialized")
+                RETURN
             END IF
             
             COMMENT: Create the Core instance with the provided settings.
@@ -80,12 +165,14 @@ CLASS NGIO
             
             COMMENT: Create a logView component - this tells the server we viewed this app.
             COMMENT: This tracks view counts, which is useful for analytics.
-            CREATE logViewComponent AS new NewgroundsIO.models.components.App.logView()
+            CREATE logViewComponent AS CALL ObjectFactory.CreateComponent("App", "logView", null, core)
+            IF logViewComponent is null THEN
+                THROW error "Could not create App.logView component"
+            END IF
+            SET logViewComponent.host TO (core.appState.host IF NOT NULL, OTHERWISE "N/A")
             CALL core.executeComponent(logViewComponent, null)
             
-            COMMENT: Start the keep-alive timer if the platform supports it.
-            COMMENT: This will automatically ping the server every KEEP_ALIVE_TIME seconds
-            COMMENT: to prevent active sessions from expiring.
+            COMMENT: Start the keep-alive timer if supported by platform
             CALL startKeepAliveTimer()
     END FUNCTION
     
@@ -164,7 +251,7 @@ CLASS NGIO
         PARAMETERS:
             target: (optional) Browser window target ("_blank" = new tab)
         RETURNS: true if passport was opened, false if it couldn't be opened for some reason.
-        NOTE: This must be called from a user click event in web-based applications (security requirement in browsers).
+        NOTE: URL opening must be triggered by user interaction in many platforms (security requirement).
         
         BEHAVIOR:
             IF core is null THEN
@@ -175,66 +262,89 @@ CLASS NGIO
             COMMENT: 1. We have a valid session (to attach the user to)
             COMMENT: 2. We don't already have a logged-in user
             IF hasSession() is false OR hasUser() is true THEN
+                LOG_WARNING("Cannot open passport - " + (hasSession() is false ? "no session" : "user already logged in"))
                 RETURN false
             END IF
             
             COMMENT: Don't try to open if we've already opened it (user might be filling it out)
             IF core.appState.passportIsOpen is true THEN
+                LOG_WARNING("Cannot open passport - passport window already open")
                 RETURN false
             END IF
             
             COMMENT: We need to have the passport URL from a previous session check
             IF core.appState.session.passport_url is empty THEN
+                LOG_WARNING("Cannot open passport - no passport URL available (call checkSession first)")
                 RETURN false
             END IF
             
-            COMMENT: Actually open the browser window with the passport URL
-            OPEN_BROWSER_WINDOW(core.appState.session.passport_url, target)
-            
-            COMMENT: Mark that we've opened the passport so checkSession() knows to expect login activity
-            SET core.appState.passportIsOpen TO true
+            COMMENT: Actually open the URL with the passport URL
+            TRY
+                OPEN_URL(core.appState.session.passport_url, target)
+                
+                COMMENT: Mark that we've opened the passport so checkSession() knows to expect login activity
+                SET core.appState.passportIsOpen TO true
+                
+            CATCH error
+                LOG_ERROR("Failed to open passport URL - " + error.message)
+                RETURN false
+            END TRY
             
             RETURN true
     END FUNCTION
     
     FUNCTION keepAlive()
-        
+
         PURPOSE: Pings the server to keep the current authenticated session alive.
         WHY: Sessions expire after a period of inactivity. This ping resets the expiration timer.
-        NOTE: Usually called automatically by a timer. Manual call is for advanced use.
-        
+        NOTE: Normally driven by the keep-alive timer that init() starts. Calling it by
+        hand is valid but rarely needed.
+
         BEHAVIOR:
             IF core is null THEN
                 THROW error "Core not initialized"
             END IF
-            
-            COMMENT: Only keep alive authenticated sessions (sessions with a logged-in user)
-            COMMENT: Guest sessions don't need to be kept alive
+
+            COMMENT: Only keep alive authenticated sessions (sessions with a logged-in user).
+            COMMENT: Guest sessions don't expire, so there is nothing to refresh.
             IF hasUser() is false THEN
                 RETURN
             END IF
-            
-            COMMENT: If we don't have an automatic timer, manually throttle the requests
-            COMMENT: to avoid flooding the server
-            IF startKeepAliveTimer is not implemented THEN
-                COMMENT: Check if enough time has passed since the last keep-alive
-                IF lastKeepAliveTime is set AND 
-                   (CURRENT_TIME - lastKeepAliveTime) < KEEP_ALIVE_TIME THEN
-                    RETURN
-                END IF
-                COMMENT: Update the timestamp since we're about to make the request
-                SET lastKeepAliveTime TO CURRENT_TIME
+
+            COMMENT: Send a ping to the server to keep the session alive.
+            COMMENT: This builds the component directly rather than going through
+            COMMENT: sendPing(), because sendPing() is the PUBLIC ping - it takes a
+            COMMENT: callback and reports reachability to the caller. Keep-alive is
+            COMMENT: fire-and-forget and wants no callback plumbing.
+            CREATE pingComponent AS CALL ObjectFactory.CreateComponent("Gateway", "ping", null, core)
+            IF pingComponent is null THEN
+                THROW error "Could not create Gateway.ping component"
             END IF
-            
-            COMMENT: Send a ping to the server to keep the session alive
-            CALL sendPing()
+            CALL core.executeComponent(pingComponent, null)
+
+        PLATFORMS WITHOUT TIMERS:
+            COMMENT: If your platform has no repeating-timer facility, startKeepAliveTimer()
+            COMMENT: cannot do its job and you must call keepAlive() yourself - typically
+            COMMENT: from whatever per-frame or per-update hook you do have. In that case
+            COMMENT: throttle it, or you will ping the server every frame:
+            COMMENT:
+            COMMENT:     IF lastKeepAliveTime is not null AND
+            COMMENT:        (GET_CURRENT_TIME() - lastKeepAliveTime) < KEEP_ALIVE_TIME THEN
+            COMMENT:         RETURN
+            COMMENT:     END IF
+            COMMENT:     SET lastKeepAliveTime TO GET_CURRENT_TIME()
+            COMMENT:
+            COMMENT: This is the ONLY use for lastKeepAliveTime. On a platform with real
+            COMMENT: timers the timer already provides the spacing, and neither reference
+            COMMENT: library declares the field at all.
     END FUNCTION
-    
-    FUNCTION checkSession(callback: function)
+
+    FUNCTION checkSession(callback: function, thisArg: any = null)
         
         PURPOSE: Check the current session status and report back via callback.
         PARAMETERS:
             callback: (required) Function to call when done. Receives SessionStatus object.
+            thisArg: (optional, default: null) Context to use when calling the callback
         CALLBACK PARAMETERS:
             sessionStatus: (required) SessionStatus - The current session status information
         NOTE: This is asynchronous - the callback will be called later when the server responds.
@@ -262,15 +372,7 @@ CLASS NGIO
             IF hasUser() is true THEN
                 SET sessionStatus.status TO NewgroundsIO.SessionStatus.LOGGED_IN
                 SET sessionStatus.user TO core.appState.session.user
-                CALL callback(sessionStatus)
-                RETURN
-            END IF
-            
-            COMMENT: Check if user has passport window open (they're logging in)
-            COMMENT: If so, don't check the server - they're still typing their credentials
-            IF core.appState.passportIsOpen is true THEN
-                SET sessionStatus.status TO NewgroundsIO.SessionStatus.WAITING_FOR_USER
-                CALL callback(sessionStatus)
+                CALL callback WITH context thisArg PASSING sessionStatus
                 RETURN
             END IF
             
@@ -278,29 +380,36 @@ CLASS NGIO
             COMMENT: This prevents flooding the server with repeated requests
             IF lastCheckSessionTime is set AND 
                (CURRENT_TIME - lastCheckSessionTime) < CHECKSESSION_THROTTLE_TIME THEN
-                COMMENT: Check if session has been verified with server
-                IF core.appState.session.verified is false THEN
+                COMMENT: if the user was logging in during the last check, assume they are still doing so
+                IF core.appState.passportIsOpen is true THEN
+                    SET sessionStatus.status TO NewgroundsIO.SessionStatus.WAITING_FOR_PASSPORT
+                COMMENT: if we haven't verified the session id yet, set the status to unverified
+                ELSE IF core.appState.session.verified is not true THEN
                     SET sessionStatus.status TO NewgroundsIO.SessionStatus.UNVERIFIED
+                COMMENT: otherwise, we should have a valid session, but the user isn't logged in yet
                 ELSE
                     SET sessionStatus.status TO NewgroundsIO.SessionStatus.NOT_LOGGED_IN
                 END IF
-                CALL callback(sessionStatus)
+                CALL callback WITH context thisArg PASSING sessionStatus
                 RETURN
             END IF
             
             COMMENT: Update timestamp now to prevent multiple requests from racing
-            SET lastCheckSessionTime TO CURRENT_TIME
+            SET lastCheckSessionTime TO GET_CURRENT_TIME()
             
             COMMENT: If we don't have any session yet, we need to create one on the server
             IF hasSession() is false THEN
-                CREATE startSessionComponent AS new NewgroundsIO.models.components.App.startSession()
+                CREATE startSessionComponent AS CALL ObjectFactory.CreateComponent("App", "startSession", null, core)
+                IF startSessionComponent is null THEN
+                    THROW error "Could not create App.startSession component"
+                END IF
                 CALL core.executeComponent(startSessionComponent, 
                     FUNCTION onComplete(result)
                         COMMENT: Check if the server request succeeded
-                        IF result.success is true THEN
+                        IF result is not null AND result.success is true THEN
                             COMMENT: Session created successfully (user will not be logged in yet)
                             SET sessionStatus.status TO NewgroundsIO.SessionStatus.NOT_LOGGED_IN
-                        ELSE IF result.error exists THEN
+                        ELSE IF result is not null AND result.error is not null THEN
                             COMMENT: Something went wrong creating the session
                             SET sessionStatus.status TO NewgroundsIO.SessionStatus.ERROR
                             SET sessionStatus.error TO result.error
@@ -311,54 +420,84 @@ CLASS NGIO
                         END IF
                         
                         COMMENT: Call the callback to report the result
-                        CALL callback(sessionStatus)
+                        CALL callback WITH context thisArg PASSING sessionStatus
                     END FUNCTION
                 )
                 RETURN
             END IF
             
             COMMENT: We have a session but no user. Check with the server if that's changed.
-            CREATE checkSessionComponent AS new NewgroundsIO.models.components.App.checkSession()
+            CREATE checkSessionComponent AS CALL ObjectFactory.CreateComponent("App", "checkSession", null, core)
+            IF checkSessionComponent is null THEN
+                THROW error "Could not create App.checkSession component"
+            END IF
             CALL core.executeComponent(checkSessionComponent, 
-                FUNCTION onComplete(result)
-                    IF result.success is true THEN
-                        COMMENT: Server confirmed the session is valid
-                        COMMENT: Check if user logged in while we weren't looking
-                        IF core.appState.session.user exists THEN
-                            SET sessionStatus.status TO NewgroundsIO.SessionStatus.LOGGED_IN
-                            SET sessionStatus.user TO core.appState.session.user
-                        ELSE
-                            SET sessionStatus.status TO NewgroundsIO.SessionStatus.NOT_LOGGED_IN
-                        END IF
-                    ELSE
-                        COMMENT: Server returned an error - something went wrong
-                        SET sessionStatus.status TO NewgroundsIO.SessionStatus.ERROR
+                FUNCTION onComplete(response)
+                    COMMENT: verify the overall response is good
+                    IF response is not null AND response.success is true THEN
+                        SET result TO CALL response.getResult()
                         
-                        IF result.error exists THEN
-                            COMMENT: Check for specific error types
-                            IF result.error.code equals NewgroundsIO.Errors.CANCELLED_SESSION THEN
-                                COMMENT: User cancelled the session - it's gone
-                                SET sessionStatus.status TO NewgroundsIO.SessionStatus.LOGIN_CANCELLED
+                        COMMENT: verify the component response is also good
+                        IF result is not null AND result.success is true THEN
+                            
+                            IF core.appState.session.user is not null THEN
+                                SET sessionStatus.status TO NewgroundsIO.SessionStatus.LOGGED_IN
+                                SET sessionStatus.user TO core.appState.session.user
+                            
+                            COMMENT: Check if user has passport window open (they're logging in)
+                            ELSE IF core.appState.passportIsOpen is true THEN
+                                SET sessionStatus.status TO NewgroundsIO.SessionStatus.WAITING_FOR_PASSPORT
+                            
+                            COMMENT: looks like they aren't logged in
                             ELSE
-                                COMMENT: Some other error - pass it along
+                                SET sessionStatus.status TO NewgroundsIO.SessionStatus.NOT_LOGGED_IN
+                            END IF
+                            
+                        COMMENT: the component failed, lets see why
+                        ELSE IF result is not null AND result.error is not null THEN
+                            
+                            COMMENT: looks like the user cancelled the login
+                            IF result.error.code equals NewgroundsIO.Errors.CANCELLED_SESSION THEN
+                                SET sessionStatus.status TO NewgroundsIO.SessionStatus.LOGIN_CANCELLED
+                            
+                            COMMENT: Some other error occurred
+                            ELSE
+                                SET sessionStatus.status TO NewgroundsIO.SessionStatus.ERROR
                                 SET sessionStatus.error TO result.error
                             END IF
+                        COMMENT: We don't know what happened, use a generic error
                         ELSE
-                            COMMENT: Error occurred but no details from server
+                            SET sessionStatus.error TO NewgroundsIO.Errors.getError()
+                            SET sessionStatus.status TO NewgroundsIO.SessionStatus.ERROR
+                        END IF
+                        
+                    COMMENT: Looks like the entire request had an issue...
+                    ELSE
+                        
+                        COMMENT: This is an error
+                        SET sessionStatus.status TO NewgroundsIO.SessionStatus.ERROR
+                        
+                        COMMENT: hopefully the response has a proper error object with details
+                        IF response is not null AND response.error is not null THEN
+                            SET sessionStatus.error TO response.error
+                        
+                        COMMENT: if not, use a generic error
+                        ELSE
                             SET sessionStatus.error TO NewgroundsIO.Errors.getError()
                         END IF
                     END IF
                     
-                    CALL callback(sessionStatus)
+                    CALL callback WITH context thisArg PASSING sessionStatus
                 END FUNCTION
             )
     END FUNCTION
     
-    FUNCTION endSession(callback: function|null = null)
+    FUNCTION endSession(callback: function|null = null, thisArg: any = null)
         
         PURPOSE: Log the user out and end the session.
         PARAMETERS:
             callback: (optional, default: null) Function to call when logout is complete.
+            thisArg: (optional, default: null) Context to use when calling the callback
         CALLBACK PARAMETERS:
             None - callback receives no parameters
         
@@ -371,18 +510,23 @@ CLASS NGIO
             IF hasSession() is false THEN
                 COMMENT: No session to end, but call callback if provided to avoid hanging
                 IF callback is not null THEN
-                    CALL callback()
+                    CALL callback WITH context thisArg
                 END IF
                 RETURN
             END IF
             
-            COMMENT: Create the end session component and send it to the server
-            CREATE endSessionComponent AS new NewgroundsIO.models.components.App.endSession()
-            CALL core.executeComponent(endSessionComponent, 
+            COMMENT: Create the end session component and send it to the server.
+            COMMENT: Build it through the factory, like every other component call here -
+            COMMENT: the factory sets core for you and keeps name resolution in one place.
+            CREATE endSessionComponent AS CALL ObjectFactory.CreateComponent("App", "endSession", null, core)
+            IF endSessionComponent is null THEN
+                THROW error "Could not create App.endSession component"
+            END IF
+            CALL core.executeComponent(endSessionComponent,
                 FUNCTION onComplete(result)
                     COMMENT: Ignore result and call user callback with no parameters
                     IF callback is not null THEN
-                        CALL callback()
+                        CALL callback WITH context thisArg
                     END IF
                 END FUNCTION
             )
@@ -396,14 +540,14 @@ CLASS NGIO
     COMMENT: Methods for checking app version status, host approval, and gateway information.
     COMMENT: Use these to ensure your app is running the correct version on an approved domain.
     
-    FUNCTION loadAppData(propertyNames: array, callback: function|null = null)
+    FUNCTION loadAppData(propertyNames: array, callback: function|null = null, thisArg: any = null)
         
         PURPOSE: Load metadata about the app from the server (versions, medals, scoreboards, etc.)
         PARAMETERS:
             propertyNames: (required) Array of property names to load (e.g., ['medals', 'scoreboards'])
-            callback: (optional, default: null) Function called when done - receives (appState, error)
+            callback: (optional, default: null) Function called when done - receives (error)
+            thisArg: (optional, default: null) Context to use when calling the callback
         CALLBACK PARAMETERS:
-            appState: (required) Updated AppState object with loaded data
             error: (optional, default: null) Error object if something went wrong, or null on success
         
         BEHAVIOR:
@@ -411,9 +555,17 @@ CLASS NGIO
                 THROW error "Core not initialized"
             END IF
             
+            COMMENT: Wrap the callback to adapt from AppState's (appState, error) signature to simple (error) signature
+            SET wrappedCallback TO null
+            IF callback is not null THEN
+                SET wrappedCallback TO FUNCTION(appState, error)
+                    COMMENT: Call user's callback with just the error (or null if success)
+                    CALL callback WITH context thisArg PASSING error
+                END FUNCTION
+            END IF
+            
             COMMENT: This is a convenience wrapper around AppState.loadData()
-            COMMENT: It lets developers load app data through the simplified wrapper
-            CALL core.appState.loadData(propertyNames, callback)
+            CALL core.appState.loadData(propertyNames, wrappedCallback, null)
     END FUNCTION
     
     FUNCTION getGatewayVersion(): string | null
@@ -429,12 +581,13 @@ CLASS NGIO
             RETURN core.appState.gatewayVersion
     END FUNCTION
     
-    FUNCTION loadGatewayVersion(callback: function|null)
+    FUNCTION loadGatewayVersion(callback: function|null, thisArg: any = null)
         
         PURPOSE: Load the current Newgrounds gateway version from the server.
         PARAMETERS:
             callback: Function called with (gatewayVersion, error)
         
+            thisArg: (optional, default: null) Context to use when calling the callback
         BEHAVIOR:
             IF core is null THEN
                 THROW error "Core not initialized"
@@ -445,7 +598,7 @@ CLASS NGIO
                 FUNCTION onComplete(appState, error)
                     COMMENT: Extract the version and pass to callback
                     IF callback is not null THEN
-                        CALL callback(core.appState.gatewayVersion, error)
+                        CALL callback WITH context thisArg PASSING core.appState.gatewayVersion, error
                     END IF
                 END FUNCTION
             )
@@ -464,12 +617,13 @@ CLASS NGIO
             RETURN core.appState.currentVersion
     END FUNCTION
     
-    FUNCTION loadCurrentVersion(callback: function|null)
+    FUNCTION loadCurrentVersion(callback: function|null, thisArg: any = null)
         
         PURPOSE: Load the current production version from server.
         PARAMETERS:
             callback: Function called with (currentVersion, error)
         
+            thisArg: (optional, default: null) Context to use when calling the callback
         BEHAVIOR:
             IF core is null THEN
                 THROW error "Core not initialized"
@@ -478,7 +632,7 @@ CLASS NGIO
             CALL core.appState.loadData(['currentVersion'], 
                 FUNCTION onComplete(appState, error)
                     IF callback is not null THEN
-                        CALL callback(core.appState.currentVersion, error)
+                        CALL callback WITH context thisArg PASSING core.appState.currentVersion, error
                     END IF
                 END FUNCTION
             )
@@ -495,12 +649,13 @@ CLASS NGIO
             RETURN core.appState.clientDeprecated
     END FUNCTION
     
-    FUNCTION loadClientDeprecated(callback: function|null)
+    FUNCTION loadClientDeprecated(callback: function|null, thisArg: any = null)
         
         PURPOSE: Check if the local build version differs from server's production version.
         PARAMETERS:
             callback: Function called with (clientDeprecated, error)
         
+            thisArg: (optional, default: null) Context to use when calling the callback
         BEHAVIOR:
             IF core is null THEN
                 THROW error "Core not initialized"
@@ -509,7 +664,7 @@ CLASS NGIO
             CALL core.appState.loadData(['currentVersion'], 
                 FUNCTION onComplete(appState, error)
                     IF callback is not null THEN
-                        CALL callback(core.appState.clientDeprecated, error)
+                        CALL callback WITH context thisArg PASSING core.appState.clientDeprecated, error
                     END IF
                 END FUNCTION
             )
@@ -526,12 +681,13 @@ CLASS NGIO
             RETURN core.appState.hostApproved
     END FUNCTION
     
-    FUNCTION loadHostApproved(callback: function|null)
+    FUNCTION loadHostApproved(callback: function|null, thisArg: any = null)
         
         PURPOSE: Load host approval status from server.
         PARAMETERS:
             callback: Function called with (hostApproved, error)
         
+            thisArg: (optional, default: null) Context to use when calling the callback
         BEHAVIOR:
             IF core is null THEN
                 THROW error "Core not initialized"
@@ -540,7 +696,7 @@ CLASS NGIO
             CALL core.appState.loadData(['hostApproved'], 
                 FUNCTION onComplete(appState, error)
                     IF callback is not null THEN
-                        CALL callback(core.appState.hostApproved, error)
+                        CALL callback WITH context thisArg PASSING core.appState.hostApproved, error
                     END IF
                 END FUNCTION
             )
@@ -561,12 +717,13 @@ CLASS NGIO
             RETURN core.appState.medals
     END FUNCTION
     
-    FUNCTION loadMedals(callback: function|null)
+    FUNCTION loadMedals(callback: function|null, thisArg: any = null)
         
         PURPOSE: Load list of medals from server.
         PARAMETERS:
             callback: Function called with (medals, error)
         
+            thisArg: (optional, default: null) Context to use when calling the callback
         BEHAVIOR:
             IF core is null THEN
                 THROW error "Core not initialized"
@@ -575,13 +732,13 @@ CLASS NGIO
             CALL core.appState.loadData(['medals'], 
                 FUNCTION onComplete(appState, error)
                     IF callback is not null THEN
-                        CALL callback(core.appState.medals, error)
+                        CALL callback WITH context thisArg PASSING core.appState.medals, error
                     END IF
                 END FUNCTION
             )
     END FUNCTION
     
-    FUNCTION getMedalScore(): number | null
+    FUNCTION getMedalScore(): integer | null
         
         PURPOSE: Get cached total medal score, or null if not loaded.
         BEHAVIOR:
@@ -592,12 +749,13 @@ CLASS NGIO
             RETURN core.appState.medalScore
     END FUNCTION
     
-    FUNCTION loadMedalScore(callback: function|null)
+    FUNCTION loadMedalScore(callback: function|null, thisArg: any = null)
         
         PURPOSE: Load user's total medal score from server.
         PARAMETERS:
             callback: Function called with (medalScore, error)
         
+            thisArg: (optional, default: null) Context to use when calling the callback
         BEHAVIOR:
             IF core is null THEN
                 THROW error "Core not initialized"
@@ -606,13 +764,13 @@ CLASS NGIO
             CALL core.appState.loadData(['medalScore'], 
                 FUNCTION onComplete(appState, error)
                     IF callback is not null THEN
-                        CALL callback(core.appState.medalScore, error)
+                        CALL callback WITH context thisArg PASSING core.appState.medalScore, error
                     END IF
                 END FUNCTION
             )
     END FUNCTION
     
-    FUNCTION getMedal(medalId: number): NewgroundsIO.models.objects.Medal | null
+    FUNCTION getMedal(medalId: integer): NewgroundsIO.models.objects.Medal | null
         
         PURPOSE: Find and return a specific medal by ID.
         PARAMETERS:
@@ -660,12 +818,13 @@ CLASS NGIO
             RETURN core.appState.scoreBoards
     END FUNCTION
     
-    FUNCTION loadScoreBoards(callback: function|null)
+    FUNCTION loadScoreBoards(callback: function|null, thisArg: any = null)
         
         PURPOSE: Load list of scoreboards from server.
         PARAMETERS:
             callback: Function called with (scoreBoards, error)
         
+            thisArg: (optional, default: null) Context to use when calling the callback
         BEHAVIOR:
             IF core is null THEN
                 THROW error "Core not initialized"
@@ -674,13 +833,13 @@ CLASS NGIO
             CALL core.appState.loadData(['scoreBoards'], 
                 FUNCTION onComplete(appState, error)
                     IF callback is not null THEN
-                        CALL callback(core.appState.scoreBoards, error)
+                        CALL callback WITH context thisArg PASSING core.appState.scoreBoards, error
                     END IF
                 END FUNCTION
             )
     END FUNCTION
     
-    FUNCTION getScoreBoard(boardId: number): NewgroundsIO.models.objects.ScoreBoard | null
+    FUNCTION getScoreBoard(boardId: integer): NewgroundsIO.models.objects.ScoreBoard | null
         
         PURPOSE: Find and return a specific scoreboard by ID.
         PARAMETERS:
@@ -724,12 +883,13 @@ CLASS NGIO
             RETURN core.appState.saveSlots
     END FUNCTION
     
-    FUNCTION loadSaveSlots(callback: function|null)
+    FUNCTION loadSaveSlots(callback: function|null, thisArg: any = null)
         
         PURPOSE: Load list of cloud save slots from server.
         PARAMETERS:
             callback: Function called with (saveSlots, error)
         
+            thisArg: (optional, default: null) Context to use when calling the callback
         BEHAVIOR:
             IF core is null THEN
                 THROW error "Core not initialized"
@@ -738,13 +898,13 @@ CLASS NGIO
             CALL core.appState.loadData(['saveSlots'], 
                 FUNCTION onComplete(appState, error)
                     IF callback is not null THEN
-                        CALL callback(core.appState.saveSlots, error)
+                        CALL callback WITH context thisArg PASSING core.appState.saveSlots, error
                     END IF
                 END FUNCTION
             )
     END FUNCTION
     
-    FUNCTION getSaveSlot(slotId: number): NewgroundsIO.models.objects.SaveSlot | null
+    FUNCTION getSaveSlot(slotId: integer): NewgroundsIO.models.objects.SaveSlot | null
         
         PURPOSE: Find and return a specific save slot by ID.
         PARAMETERS:
@@ -777,71 +937,61 @@ CLASS NGIO
     COMMENT: Methods for server time synchronization, connectivity testing, and custom event tracking.
     COMMENT: These are utility functions for advanced features.
     
-    FUNCTION loadGatewayDateTime(callback: function)
-        
-        PURPOSE: Get current server time in ISO 8601 format.
+    COMMENT: The next three methods all call the SAME component, Gateway.getDatetime,
+    COMMENT: and differ only in how they present its result. Implement them as three
+    COMMENT: thin wrappers over one shared private routine (see
+    COMMENT: executeGatewayDateTime below) rather than three copies of the same call.
+
+    FUNCTION loadGatewayDateTime(callback: function, thisArg: any = null)
+
+        PURPOSE: Get current server time as an ISO 8601 string.
         PARAMETERS:
-            callback: Function called with (dateTime, error)
-        
+            callback: (required) Function called with (dateTime, error)
+            thisArg: (optional, default: null) Context to use when calling the callback
+        CALLBACK PARAMETERS:
+            dateTime: string|null - ISO 8601 server time, null on failure
+            error: NewgroundsIO.models.objects.Error|null - null on success
+
         BEHAVIOR:
-            IF core is null THEN
-                THROW error "Core not initialized"
-            END IF
-            
-            CREATE component AS new NewgroundsIO.models.components.Gateway.getDateTime()
-            
-            CALL core.executeComponent(component, 
-                FUNCTION onComplete(result)
-                    IF result is null THEN
-                        CALL callback(null, null)
-                        RETURN
-                    END IF
-                    
-                    CREATE error AS null
-                    IF result.error is not null THEN
-                        SET error TO result.error
-                    END IF
-                    
-                    CALL callback(result.datetime, error)
-                END FUNCTION
-            )
+            CALL executeGatewayDateTime(callback, thisArg, "datetime")
     END FUNCTION
-    
-    FUNCTION loadGatewayTimestamp(callback: function)
-        
-        PURPOSE: Get current server time as UNIX timestamp.
+
+    FUNCTION loadGatewayTimestamp(callback: function, thisArg: any = null)
+
+        PURPOSE: Get current server time as a UNIX timestamp (seconds).
         PARAMETERS:
-            callback: Function called with (timestamp, error)
-        
+            callback: (required) Function called with (timestamp, error)
+            thisArg: (optional, default: null) Context to use when calling the callback
+        CALLBACK PARAMETERS:
+            timestamp: number|null - seconds since the epoch, null on failure
+            error: NewgroundsIO.models.objects.Error|null - null on success
+
         BEHAVIOR:
-            IF core is null THEN
-                THROW error "Core not initialized"
-            END IF
-            
-            CREATE component AS new NewgroundsIO.models.components.Gateway.getDateTime()
-            
-            CALL core.executeComponent(component, 
-                FUNCTION onComplete(result)
-                    IF result is null THEN
-                        CALL callback(null, null)
-                        RETURN
-                    END IF
-                    
-                    CREATE error AS null
-                    IF result.error is not null THEN
-                        SET error TO result.error
-                    END IF
-                    
-                    CALL callback(result.timestamp, error)
-                END FUNCTION
-            )
+            CALL executeGatewayDateTime(callback, thisArg, "timestamp")
     END FUNCTION
-    
-    FUNCTION sendPing(callback: function|null = null)
+
+    FUNCTION loadGatewayDate(callback: function, thisArg: any = null)
+
+        PURPOSE: Get current server time as your platform's native date type.
+        WHY: Most callers want a date object they can format or compare, not a string
+        to parse. Skip this method only if your language has no native date type.
+        PARAMETERS:
+            callback: (required) Function called with (date, error)
+            thisArg: (optional, default: null) Context to use when calling the callback
+        CALLBACK PARAMETERS:
+            date: Date|null - native date built from the server timestamp, null on failure
+            error: NewgroundsIO.models.objects.Error|null - null on success
+
+        BEHAVIOR:
+            CALL executeGatewayDateTime(callback, thisArg, "date")
+    END FUNCTION
+
+    FUNCTION sendPing(callback: function|null = null, thisArg: any = null)
         
         PURPOSE: Send a simple ping to test server connectivity.
         PARAMETERS:
             callback: (optional, default: null) Function called with (pong, error)
+            thisArg: (optional, default: null) Context to use when calling the callback
         CALLBACK PARAMETERS:
             pong: (required) A simple string 'pong' indicating successful connection
             error: (optional, default: null) Error object if something went wrong, or null on success
@@ -851,12 +1001,17 @@ CLASS NGIO
                 THROW error "Core not initialized"
             END IF
             
-            CREATE component AS new NewgroundsIO.models.components.Gateway.ping()
+            CREATE component AS CALL ObjectFactory.CreateComponent("Gateway", "ping", null, core)
+            IF component is null THEN
+                THROW error "Could not create Gateway.ping component"
+            END IF
             
             CALL core.executeComponent(component, 
                 FUNCTION onComplete(result)
+                    IF callback is null THEN RETURN END IF
+                    
                     IF result is null THEN
-                        CALL callback(null, null)
+                        CALL callback WITH context thisArg PASSING null, null
                         RETURN
                     END IF
                     
@@ -865,17 +1020,18 @@ CLASS NGIO
                         SET error TO result.error
                     END IF
                     
-                    CALL callback('pong', error)
+                    CALL callback WITH context thisArg PASSING 'pong', error
                 END FUNCTION
             )
     END FUNCTION
     
-    FUNCTION logEvent(eventName: string, callback: function|null = null)
+    FUNCTION logEvent(eventName: string, callback: function|null = null, thisArg: any = null)
         
         PURPOSE: Log a custom event to server for tracking.
         PARAMETERS:
             eventName: (required) Name of the event to log
             callback: (optional, default: null) Function called with (error)
+            thisArg: (optional, default: null) Context to use when calling the callback
         CALLBACK PARAMETERS:
             error: (optional, default: null) Error object if something went wrong, or null on success
         
@@ -884,8 +1040,11 @@ CLASS NGIO
                 THROW error "Core not initialized"
             END IF
             
-            CREATE component AS new NewgroundsIO.models.components.Event.log()
-            SET component.host TO core.appState.host
+            CREATE component AS CALL ObjectFactory.CreateComponent("Event", "logEvent", null, core)
+            IF component is null THEN
+                THROW error "Could not create Event.logEvent component"
+            END IF
+            SET component.host TO (core.appState.host IF NOT NULL, OTHERWISE "N/A")
             SET component.event_name TO eventName
             
             CALL core.executeComponent(component, 
@@ -895,22 +1054,22 @@ CLASS NGIO
                         IF result is not null AND result.error is not null THEN
                             SET error TO result.error
                         END IF
-                        CALL callback(error)
+                        CALL callback WITH context thisArg PASSING error
                     END IF
                 END FUNCTION
             )
     END FUNCTION
     
     COMMENT: ==================== URL NAVIGATION ====================
-    COMMENT: Methods for opening and loading various Newgrounds URLs.
-    COMMENT: NOTE: All open* methods must be called from user click events in web-based applications.
+    COMMENT: Methods for opening and loading various URLs.
+    COMMENT: NOTE: Some platforms have security restrictions on programmatic URL opening.
     
-    FUNCTION openOfficialUrl(target: string|null = "_blank", logEvent: boolean = true)
+    FUNCTION openOfficialUrl(target: string = "_blank", logEvent: boolean = true)
         
-        PURPOSE: Open URL where latest official version can be found in a new browser window.
-        NOTE: This must be called from a user click event in web-based applications (security requirement in browsers).
+        PURPOSE: Open URL where latest official version can be found in a new window/tab.
+        NOTE: Some platforms have security restrictions on programmatic URL opening.
         PARAMETERS:
-            target: (optional, default: "_blank") Browser window target
+            target: (optional, default: platform default) Window/tab target for opening URL
             logEvent: (optional, default: true) Log this action
         
         BEHAVIOR:
@@ -925,8 +1084,12 @@ CLASS NGIO
                 SET logEvent TO true
             END IF
             
-            CREATE component AS new NewgroundsIO.models.components.Loader.loadOfficialUrl()
-            SET component.host TO core.appState.host
+            CREATE component AS CALL ObjectFactory.CreateComponent("Loader", "loadOfficialUrl", null, core)
+            IF component is null THEN
+                THROW error "Could not create Loader.loadOfficialUrl component"
+            END IF
+            
+            SET component.host TO (core.appState.host IF NOT NULL, OTHERWISE "N/A")
             SET component.browserTarget TO target
             SET component.log_stat TO logEvent
             SET component.redirect TO true
@@ -934,12 +1097,13 @@ CLASS NGIO
             CALL core.executeComponent(component, null)
     END FUNCTION
     
-    FUNCTION loadOfficialUrl(logEvent: boolean = true, callback: function|null = null)
+    FUNCTION loadOfficialUrl(logEvent: boolean = true, callback: function|null = null, thisArg: any = null)
         
         PURPOSE: Load URL where latest official version can be found (asynchronously).
         PARAMETERS:
             logEvent: (optional, default: true) Log this action
             callback: (optional, default: null) Function called with (url, error)
+            thisArg: (optional, default: null) Context to use when calling the callback
         CALLBACK PARAMETERS:
             url: (required) String - The URL to open
             error: (optional, default: null) Error - Error object if something went wrong
@@ -953,8 +1117,12 @@ CLASS NGIO
                 SET logEvent TO true
             END IF
             
-            CREATE component AS new NewgroundsIO.models.components.Loader.loadOfficialUrl()
-            SET component.host TO core.appState.host
+            CREATE component AS CALL ObjectFactory.CreateComponent("Loader", "loadOfficialUrl", null, core)
+            IF component is null THEN
+                THROW error "Could not create Loader.loadOfficialUrl component"
+            END IF
+            
+            SET component.host TO (core.appState.host IF NOT NULL, OTHERWISE "N/A")
             SET component.log_stat TO logEvent
             SET component.redirect TO false
             
@@ -963,7 +1131,7 @@ CLASS NGIO
                     IF callback is null THEN RETURN END IF
                     
                     IF result is null THEN
-                        CALL callback(null, null)
+                        CALL callback WITH context thisArg PASSING null, null
                         RETURN
                     END IF
                     
@@ -972,15 +1140,15 @@ CLASS NGIO
                         SET error TO result.error
                     END IF
                     
-                    CALL callback(result.url, error)
+                    CALL callback WITH context thisArg PASSING result.url, error
                 END FUNCTION
             )
     END FUNCTION
     
-    FUNCTION openAuthorUrl(target: string|null = "_blank", logEvent: boolean = true)
+    FUNCTION openAuthorUrl(target: string = "_blank", logEvent: boolean = true)
         
         PURPOSE: Open author's home page URL in a new browser window.
-        NOTE: This must be called from a user click event in web-based applications (security requirement in browsers).
+        NOTE: URL opening must be triggered by user interaction in many platforms (security requirement).
         PARAMETERS:
             target: (optional, default: "_blank") Browser window target
             logEvent: (optional, default: true) Log this action
@@ -997,8 +1165,12 @@ CLASS NGIO
                 SET logEvent TO true
             END IF
             
-            CREATE component AS new NewgroundsIO.models.components.Loader.loadAuthorUrl()
-            SET component.host TO core.appState.host
+            CREATE component AS CALL ObjectFactory.CreateComponent("Loader", "loadAuthorUrl", null, core)
+            IF component is null THEN
+                THROW error "Could not create Loader.loadAuthorUrl component"
+            END IF
+            
+            SET component.host TO (core.appState.host IF NOT NULL, OTHERWISE "N/A")
             SET component.browserTarget TO target
             SET component.log_stat TO logEvent
             SET component.redirect TO true
@@ -1006,12 +1178,13 @@ CLASS NGIO
             CALL core.executeComponent(component, null)
     END FUNCTION
     
-    FUNCTION loadAuthorUrl(logEvent: boolean = true, callback: function|null = null)
+    FUNCTION loadAuthorUrl(logEvent: boolean = true, callback: function|null = null, thisArg: any = null)
         
         PURPOSE: Load author's home page URL (asynchronously).
         PARAMETERS:
             logEvent: (optional, default: true) Log this action
             callback: (optional, default: null) Function called with (url, error)
+            thisArg: (optional, default: null) Context to use when calling the callback
         CALLBACK PARAMETERS:
             url: (required) String - The URL to open
             error: (optional, default: null) Error - Error object if something went wrong
@@ -1025,8 +1198,12 @@ CLASS NGIO
                 SET logEvent TO true
             END IF
             
-            CREATE component AS new NewgroundsIO.models.components.Loader.loadAuthorUrl()
-            SET component.host TO core.appState.host
+            CREATE component AS CALL ObjectFactory.CreateComponent("Loader", "loadAuthorUrl", null, core)
+            IF component is null THEN
+                THROW error "Could not create Loader.loadAuthorUrl component"
+            END IF
+            
+            SET component.host TO (core.appState.host IF NOT NULL, OTHERWISE "N/A")
             SET component.log_stat TO logEvent
             SET component.redirect TO false
             
@@ -1035,7 +1212,7 @@ CLASS NGIO
                     IF callback is null THEN RETURN END IF
                     
                     IF result is null THEN
-                        CALL callback(null, null)
+                        CALL callback WITH context thisArg PASSING null, null
                         RETURN
                     END IF
                     
@@ -1044,15 +1221,15 @@ CLASS NGIO
                         SET error TO result.error
                     END IF
                     
-                    CALL callback(result.url, error)
+                    CALL callback WITH context thisArg PASSING result.url, error
                 END FUNCTION
             )
     END FUNCTION
     
-    FUNCTION openMoreGames(target: string|null = "_blank", logEvent: boolean = true)
+    FUNCTION openMoreGames(target: string = "_blank", logEvent: boolean = true)
         
         PURPOSE: Open author's "More Games" page URL in a new browser window.
-        NOTE: This must be called from a user click event in web-based applications (security requirement in browsers).
+        NOTE: URL opening must be triggered by user interaction in many platforms (security requirement).
         PARAMETERS:
             target: (optional, default: "_blank") Browser window target
             logEvent: (optional, default: true) Log this action
@@ -1069,8 +1246,12 @@ CLASS NGIO
                 SET logEvent TO true
             END IF
             
-            CREATE component AS new NewgroundsIO.models.components.Loader.loadMoreGames()
-            SET component.host TO core.appState.host
+            CREATE component AS CALL ObjectFactory.CreateComponent("Loader", "loadMoreGames", null, core)
+            IF component is null THEN
+                THROW error "Could not create Loader.loadMoreGames component"
+            END IF
+            
+            SET component.host TO (core.appState.host IF NOT NULL, OTHERWISE "N/A")
             SET component.browserTarget TO target
             SET component.log_stat TO logEvent
             SET component.redirect TO true
@@ -1078,12 +1259,13 @@ CLASS NGIO
             CALL core.executeComponent(component, null)
     END FUNCTION
     
-    FUNCTION loadMoreGames(logEvent: boolean = true, callback: function|null = null)
+    FUNCTION loadMoreGames(logEvent: boolean = true, callback: function|null = null, thisArg: any = null)
         
         PURPOSE: Load author's "More Games" page URL (asynchronously).
         PARAMETERS:
             logEvent: (optional, default: true) Log this action
             callback: (optional, default: null) Function called with (url, error)
+            thisArg: (optional, default: null) Context to use when calling the callback
         CALLBACK PARAMETERS:
             url: (required) String - The URL to open
             error: (optional, default: null) Error - Error object if something went wrong
@@ -1097,8 +1279,12 @@ CLASS NGIO
                 SET logEvent TO true
             END IF
             
-            CREATE component AS new NewgroundsIO.models.components.Loader.loadMoreGames()
-            SET component.host TO core.appState.host
+            CREATE component AS CALL ObjectFactory.CreateComponent("Loader", "loadMoreGames", null, core)
+            IF component is null THEN
+                THROW error "Could not create Loader.loadMoreGames component"
+            END IF
+            
+            SET component.host TO (core.appState.host IF NOT NULL, OTHERWISE "N/A")
             SET component.log_stat TO logEvent
             SET component.redirect TO false
             
@@ -1107,7 +1293,7 @@ CLASS NGIO
                     IF callback is null THEN RETURN END IF
                     
                     IF result is null THEN
-                        CALL callback(null, null)
+                        CALL callback WITH context thisArg PASSING null, null
                         RETURN
                     END IF
                     
@@ -1116,17 +1302,17 @@ CLASS NGIO
                         SET error TO result.error
                     END IF
                     
-                    CALL callback(result.url, error)
+                    CALL callback WITH context thisArg PASSING result.url, error
                 END FUNCTION
             )
     END FUNCTION
     
-    FUNCTION openNewgrounds(target: string|null = "_blank", logEvent: boolean = true)
+    FUNCTION openNewgrounds(target: string = "_blank", logEvent: boolean = true)
         
-        PURPOSE: Open Newgrounds.com in a new browser window.
-        NOTE: This must be called from a user click event in web-based applications (security requirement in browsers).
+        PURPOSE: Open Newgrounds.com in a new window/tab.
+        NOTE: Some platforms have security restrictions on programmatic URL opening.
         PARAMETERS:
-            target: (optional, default: "_blank") Browser window target
+            target: (optional, default: platform default) Window/tab target
             logEvent: (optional, default: true) Log this action
         
         BEHAVIOR:
@@ -1135,14 +1321,18 @@ CLASS NGIO
             END IF
             
             IF target is null THEN
-                SET target TO "_blank"
+                SET target TO platform_default_target
             END IF
             IF logEvent is null THEN
                 SET logEvent TO true
             END IF
             
-            CREATE component AS new NewgroundsIO.models.components.Loader.loadNewgrounds()
-            SET component.host TO core.appState.host
+            CREATE component AS CALL ObjectFactory.CreateComponent("Loader", "loadNewgrounds", null, core)
+            IF component is null THEN
+                THROW error "Could not create Loader.loadNewgrounds component"
+            END IF
+            
+            SET component.host TO (core.appState.host IF NOT NULL, OTHERWISE "N/A")
             SET component.browserTarget TO target
             SET component.log_stat TO logEvent
             SET component.redirect TO true
@@ -1150,12 +1340,13 @@ CLASS NGIO
             CALL core.executeComponent(component, null)
     END FUNCTION
     
-    FUNCTION loadNewgrounds(logEvent: boolean = true, callback: function|null = null)
+    FUNCTION loadNewgrounds(logEvent: boolean = true, callback: function|null = null, thisArg: any = null)
         
         PURPOSE: Load Newgrounds.com URL (asynchronously).
         PARAMETERS:
             logEvent: (optional, default: true) Log this action
             callback: (optional, default: null) Function called with (url, error)
+            thisArg: (optional, default: null) Context to use when calling the callback
         CALLBACK PARAMETERS:
             url: (required) String - The URL to open
             error: (optional, default: null) Error - Error object if something went wrong
@@ -1169,8 +1360,12 @@ CLASS NGIO
                 SET logEvent TO true
             END IF
             
-            CREATE component AS new NewgroundsIO.models.components.Loader.loadNewgrounds()
-            SET component.host TO core.appState.host
+            CREATE component AS CALL ObjectFactory.CreateComponent("Loader", "loadNewgrounds", null, core)
+            IF component is null THEN
+                THROW error "Could not create Loader.loadNewgrounds component"
+            END IF
+            
+            SET component.host TO (core.appState.host IF NOT NULL, OTHERWISE "N/A")
             SET component.log_stat TO logEvent
             SET component.redirect TO false
             
@@ -1179,7 +1374,7 @@ CLASS NGIO
                     IF callback is null THEN RETURN END IF
                     
                     IF result is null THEN
-                        CALL callback(null, null)
+                        CALL callback WITH context thisArg PASSING null, null
                         RETURN
                     END IF
                     
@@ -1188,15 +1383,15 @@ CLASS NGIO
                         SET error TO result.error
                     END IF
                     
-                    CALL callback(result.url, error)
+                    CALL callback WITH context thisArg PASSING result.url, error
                 END FUNCTION
             )
     END FUNCTION
     
-    FUNCTION openReferral(referralName: string, target: string|null = "_blank", logReferral: boolean = true)
+    FUNCTION openReferral(referralName: string, target: string = "_blank", logReferral: boolean = true)
         
         PURPOSE: Open a custom referral URL by name in a new browser window.
-        NOTE: This must be called from a user click event in web-based applications (security requirement in browsers).
+        NOTE: URL opening must be triggered by user interaction in many platforms (security requirement).
         PARAMETERS:
             referralName: (required) Name of referral configured in Newgrounds project
             target: (optional, default: "_blank") Browser window target
@@ -1214,8 +1409,12 @@ CLASS NGIO
                 SET logReferral TO true
             END IF
             
-            CREATE component AS new NewgroundsIO.models.components.Loader.loadReferral()
-            SET component.host TO core.appState.host
+            CREATE component AS CALL ObjectFactory.CreateComponent("Loader", "loadReferral", null, core)
+            IF component is null THEN
+                THROW error "Could not create Loader.loadReferral component"
+            END IF
+            
+            SET component.host TO (core.appState.host IF NOT NULL, OTHERWISE "N/A")
             SET component.referral_name TO referralName
             SET component.browserTarget TO target
             SET component.log_stat TO logReferral
@@ -1224,13 +1423,14 @@ CLASS NGIO
             CALL core.executeComponent(component, null)
     END FUNCTION
     
-    FUNCTION loadReferral(referralName: string, logReferral: boolean = true, callback: function|null = null)
+    FUNCTION loadReferral(referralName: string, logReferral: boolean = true, callback: function|null = null, thisArg: any = null)
         
         PURPOSE: Load a custom referral URL by name (asynchronously).
         PARAMETERS:
             referralName: (required) Name of referral configured in Newgrounds project
             logReferral: (optional, default: true) Log this action
             callback: (optional, default: null) Function called with (url, error)
+            thisArg: (optional, default: null) Context to use when calling the callback
         CALLBACK PARAMETERS:
             url: (required) String - The URL to open
             error: (optional, default: null) Error - Error object if something went wrong
@@ -1244,8 +1444,12 @@ CLASS NGIO
                 SET logReferral TO true
             END IF
             
-            CREATE component AS new NewgroundsIO.models.components.Loader.loadReferral()
-            SET component.host TO core.appState.host
+            CREATE component AS CALL ObjectFactory.CreateComponent("Loader", "loadReferral", null, core)
+            IF component is null THEN
+                THROW error "Could not create Loader.loadReferral component"
+            END IF
+            
+            SET component.host TO (core.appState.host IF NOT NULL, OTHERWISE "N/A")
             SET component.referral_name TO referralName
             SET component.log_stat TO logReferral
             SET component.redirect TO false
@@ -1255,7 +1459,7 @@ CLASS NGIO
                     IF callback is null THEN RETURN END IF
                     
                     IF result is null THEN
-                        CALL callback(null, null)
+                        CALL callback WITH context thisArg PASSING null, null
                         RETURN
                     END IF
                     
@@ -1264,7 +1468,7 @@ CLASS NGIO
                         SET error TO result.error
                     END IF
                     
-                    CALL callback(result.url, error)
+                    CALL callback WITH context thisArg PASSING result.url, error
                 END FUNCTION
             )
     END FUNCTION
@@ -1276,16 +1480,81 @@ CLASS NGIO
     FUNCTION startKeepAliveTimer()
         
         PURPOSE: Sets up an automatic timer that pings the server periodically.
-        NOTE: This is optional - if your platform doesn't support timers, the
-        manual throttling in keepAlive() will handle it instead. Should be called by init().
+        NOTE: Implementation varies by platform. See IMPLEMENTATION-GUIDE.txt for timer patterns.
         
-        IMPLEMENTATION:
-            COMMENT: Implement this if your platform supports timers/intervals (like JavaScript setInterval)
-            COMMENT: Set up a repeating timer that calls keepAlive() every KEEP_ALIVE_TIME seconds
-            COMMENT: This keeps active user sessions from expiring
-            COMMENT:
-            COMMENT: Example (JavaScript):
-            COMMENT:   setInterval(() => keepAlive(), KEEP_ALIVE_TIME * 1000)
+        BEHAVIOR:
+            COMMENT: Set up repeating timer that calls keepAlive() every KEEP_ALIVE_TIME seconds
+            COMMENT: This prevents active user sessions from expiring due to inactivity
+            IF platform_supports_timers THEN
+                SET keepAliveTimer TO START_REPEATING_TIMER(keepAlive, KEEP_ALIVE_TIME)
+            END IF
+    END FUNCTION
+
+    FUNCTION executeGatewayDateTime(callback: function, thisArg: any, returnType: string)
+
+        PURPOSE: Shared body for loadGatewayDateTime / loadGatewayTimestamp / loadGatewayDate.
+        WHY: All three send the same component and differ only in what they hand back.
+
+        PARAMETERS:
+            callback: Function to call with (value, error)
+            thisArg: (optional, default: null) Context to use when calling the callback
+            returnType: One of "datetime", "timestamp", "date"
+
+        BEHAVIOR:
+            IF core is null THEN
+                THROW error "Core not initialized"
+            END IF
+
+            COMMENT: CASING: the component class is Gateway.getDatetime - lowercase 't'.
+            COMMENT: The factory lowercases before matching, so the string passed here is
+            COMMENT: forgiving, but a direct `new ...Gateway.getDateTime()` is not: that
+            COMMENT: class does not exist and will not compile. Always go through the
+            COMMENT: factory, and spell the class name getDatetime if you must name it.
+            CREATE component AS CALL ObjectFactory.CreateComponent("Gateway", "getDatetime", null, core)
+            IF component is null THEN
+                THROW error "Could not create Gateway.getDatetime component"
+            END IF
+
+            CALL core.executeComponent(component,
+                FUNCTION onComplete(response)
+                    IF response is null THEN
+                        IF callback is not null THEN
+                            CALL callback WITH context thisArg PASSING null, null
+                        END IF
+                        RETURN
+                    END IF
+
+                    COMMENT: Resolve the error from BOTH levels. The gateway returns a
+                    COMMENT: successful RESPONSE carrying a component result that failed,
+                    COMMENT: so the outer flag alone is not a success signal.
+                    CREATE error AS response.error
+
+                    CREATE result AS null
+                    IF response.success equals true THEN
+                        SET result TO response.getResult()
+                    END IF
+
+                    IF error is null AND result is not null AND result.error is not null THEN
+                        SET error TO result.error
+                    END IF
+
+                    IF callback is null THEN
+                        RETURN
+                    END IF
+
+                    IF error is not null OR result is null THEN
+                        CALL callback WITH context thisArg PASSING null, error
+                    ELSE IF returnType equals "datetime" THEN
+                        CALL callback WITH context thisArg PASSING result.datetime, error
+                    ELSE IF returnType equals "date" THEN
+                        COMMENT: Server timestamp is in SECONDS. Scale it to whatever unit
+                        COMMENT: your platform's date type expects - milliseconds in most.
+                        CALL callback WITH context thisArg PASSING NEW_DATE_FROM_SECONDS(result.timestamp), error
+                    ELSE
+                        CALL callback WITH context thisArg PASSING result.timestamp, error
+                    END IF
+                END FUNCTION
+            )
     END FUNCTION
 
 END CLASS

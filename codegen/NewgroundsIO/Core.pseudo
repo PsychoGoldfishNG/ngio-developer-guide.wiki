@@ -1,0 +1,642 @@
+CLASS Core
+    DESCRIPTION: Handles core API communication, encryption, and app state management
+    NAMESPACE: NewgroundsIO
+    
+    PURPOSE: This class is the heart of the Newgrounds.io library. It handles:
+    - Network communication with the Newgrounds servers
+    - Encrypting secure components to prevent cheating
+    - Managing a queue of components to send in batch requests
+    - Parsing server responses and updating the app state
+    
+    WHY SEPARATE?: Developers should use the NGIO wrapper for simple tasks, but advanced users
+    can access Core directly for more control (via NGIO.core).
+    
+    ====================
+    CONSTANTS
+    ====================
+    
+    GATEWAY_URL = "https://www.newgrounds.io/gateway_v3.php"
+        PURPOSE: The server endpoint where all API calls are sent.
+        WHY: All requests go to this single URL on the Newgrounds servers.
+    
+    MAX_QUEUE_SIZE = 10
+        PURPOSE: Maximum number of components that can be bundled in a single request.
+        WHY: The server has limits to prevent abuse. If we send too many at once, the server rejects it.
+    
+    ====================
+    READONLY PROPERTIES
+    ====================
+    
+    appId: string
+        PURPOSE: Stores the app ID provided at initialization.
+        WHY: Every request needs the app ID so the server knows which app is making the request.
+    
+    buildVersion: string | null
+        PURPOSE: Stores the app's version number provided at initialization.
+        WHY: Used to check if the app is outdated and notify the user to update.
+    
+    appState: NewgroundsIO.AppState
+        PURPOSE: Stores cached data loaded from the server (medals, scoreboards, etc.)
+        WHY: Instead of contacting the server repeatedly, we cache the data locally for fast access.
+    
+    ====================
+    PUBLIC PROPERTIES
+    ====================
+    
+    debugNetworkCalls: boolean = false
+        PURPOSE: Set to true to show packets going to and from the server.
+        WHY: Helps debug network issues by logging all request/response data.
+        USAGE: Set to true during development to see what's being sent to the server.
+    
+    useDebugMode: boolean = false
+        PURPOSE: If true, API calls don't actually save to the server.
+        WHY: Useful for testing - you can unlock medals, post scores, etc. without affecting
+        the actual game data. When a developer tests, they don't want test data in the real system.
+    
+    ====================
+    PRIVATE PROPERTIES
+    ====================
+    
+    encryptionKeyBytes: BinaryData
+        PURPOSE: Stores the encryption key used to encrypt secure components (decoded from Base64).
+        WHY: The library encrypts certain components (like medal unlocks) to prevent cheating.
+        NOTE: Implementation varies by platform. See IMPLEMENTATION-GUIDE.txt for encryption patterns.
+        SECURITY: Store as binary/bytes for better performance and security.
+    
+    componentQueue: array = []
+        PURPOSE: Temporary storage for components waiting to be sent to the server.
+        WHY: Instead of sending each component immediately, we batch them together for efficiency.
+        This means one network request can execute multiple components at once.
+    
+    ====================
+    CONSTRUCTOR
+    ====================
+    
+    CONSTRUCTOR(appId: string, encryptionKey: string, buildVersion: string|null = null, useDebugMode: boolean = false)
+        
+        PURPOSE: Initialize the Core object with the settings needed to communicate with the server.
+        
+        PARAMETERS:
+            appId: (required) The unique identifier for the app (from Newgrounds)
+            encryptionKey: (required) The Base64-encoded key used for encryption (from Newgrounds)
+            buildVersion: (optional, default: null) The app's version number in XX.XX.XXXX format
+            useDebugMode: (optional, default: false) Whether to run in test mode (components execute but don't save to server)
+        
+        BEHAVIOR:
+            COMMENT: Store all the configuration values we'll need
+            SET this.appId TO appId
+            
+            COMMENT: Decode Base64 encryption key once and store as bytes
+            IF encryptionKey is null OR encryptionKey.length equals 0 THEN
+                LOG_ERROR("Encryption Error: Missing Base64 encryption key")
+                SET this.encryptionKeyBytes TO empty byte array
+            ELSE
+                TRY
+                    SET this.encryptionKeyBytes TO DECODE_BASE64(encryptionKey)
+                CATCH error
+                    LOG_ERROR("Encryption Error: Invalid Base64 encryption key - " + error)
+                    SET this.encryptionKeyBytes TO empty byte array
+                END TRY
+            END IF
+            
+            SET this.buildVersion TO buildVersion
+            SET this.useDebugMode TO useDebugMode
+            
+            COMMENT: Create an empty queue for components
+            COMMENT: This will be filled by queueComponent() and sent by executeQueue()
+            SET this.componentQueue TO []
+            
+            COMMENT: Create a new AppState instance
+            SET this.appState TO new NewgroundsIO.AppState(this)
+            
+    END CONSTRUCTOR
+    
+    ====================
+    PUBLIC METHODS
+    ====================
+    
+    FUNCTION hasSession(): boolean
+        
+        PURPOSE: Check if the user has an active session.
+        WHY: Many operations require a logged-in user with a valid session.
+        
+        RETURNS: true if there's an active session with a valid session ID
+        
+        BEHAVIOR:
+            RETURN (appState is not null AND 
+                    appState.session is not null AND 
+                    appState.session.id is not null AND 
+                    appState.session.id.length > 0)
+    END FUNCTION
+    
+    FUNCTION GET sessionId(): string | null
+        
+        PURPOSE: Get the current session ID.
+        WHY: Convenient access to session ID for checking login state.
+        
+        RETURNS: The current session ID, or null if no session exists
+        
+        BEHAVIOR:
+            IF appState is not null AND appState.session is not null THEN
+                RETURN appState.session.id
+            END IF
+            RETURN null
+    END FUNCTION
+    
+    FUNCTION SET sessionId(value: string)
+        
+        PURPOSE: Set the session ID.
+        WHY: Allows manually setting session after login or restoration from storage.
+        
+        PARAMETERS:
+            value: (required) The session ID to set
+        
+        BEHAVIOR:
+            IF appState is not null THEN
+                IF appState.session is null THEN
+                    COMMENT: Create a new session if needed
+                    SET appState.session TO ObjectFactory.CreateObject("Session", null, this)
+                END IF
+                SET appState.session.id TO value
+            END IF
+    END FUNCTION
+    
+    FUNCTION callComponent(componentPath: string, componentParams: object|null = null, callback: function|null = null, thisArg: any = null)
+        
+        PURPOSE: Convenience method to call a component directly with parameters.
+        WHY: This handles creating the component, executing it, and managing callbacks in one call.
+        
+        PARAMETERS:
+            componentPath: (required) The component to call (e.g. "Medal.unlock")
+            componentParams: (optional) Parameters for the component
+            callback: (optional) Function to call with the result
+            thisArg: (optional) Context for the callback
+        CALLBACK PARAMETERS:
+            result: (Required) The result object from the component execution
+        
+        BEHAVIOR:
+            COMMENT: Parse the component path (e.g. "Medal.unlock" -> component="Medal", method="unlock")
+            CREATE parts AS SPLIT(componentPath, ".")
+            IF parts.length NOT equals 2 THEN
+                LOG_ERROR("callComponent Error: Invalid component path - " + componentPath)
+                IF callback is not null THEN
+                    CREATE error AS {success: false, error: "Invalid component path: " + componentPath}
+                    CALL callback WITH context thisArg PASSING error
+                END IF
+                RETURN
+            END IF
+            
+            CREATE componentName AS parts[0]
+            CREATE methodName AS parts[1]
+            
+            TRY
+                COMMENT: Create component using ObjectFactory if available
+                CREATE component AS ObjectFactory.CreateComponent(componentName, methodName, null, this)
+                
+                IF component is not null AND componentParams is not null THEN
+                    COMMENT: Set component properties from params
+                    FOR EACH key IN componentParams
+                        IF component has property key THEN
+                            SET component[key] TO componentParams[key]
+                        END IF
+                    END FOR
+                END IF
+                
+                COMMENT: Execute the component
+                IF callback is not null THEN
+                    CALL executeComponent(component, FUNCTION(result)
+                        CALL callback WITH context thisArg PASSING result
+                    END FUNCTION)
+                ELSE
+                    CALL executeComponent(component, null)
+                END IF
+            CATCH error
+                LOG_ERROR("callComponent Error: " + error)
+                COMMENT: Component not found or error creating it
+                IF callback is not null THEN
+                    CREATE errorResult AS {success: false, error: "Component not found: " + componentPath}
+                    CALL callback WITH context thisArg PASSING errorResult
+                END IF
+            END TRY
+    END FUNCTION
+    
+    FUNCTION queueComponent(componentModel: NewgroundsIO.BaseComponent)
+        
+        PURPOSE: Add a component to the queue of components to send.
+        WHY: Queuing lets us send multiple components in one network request for efficiency.
+        
+        PARAMETERS:
+            componentModel: A component instance (like Medal.unlock) ready to send
+        
+        BEHAVIOR:
+            COMMENT: Check that the queue isn't full
+            COMMENT: If it is, sending it would exceed the server's limits
+            IF componentQueue.length < MAX_QUEUE_SIZE THEN
+                COMMENT: Wrap the component in an Execute object for transmission
+                CREATE executeModel AS ObjectFactory.CreateObject("Execute", null, this)
+                
+                CALL executeModel.setComponent(componentModel)
+                
+                COMMENT: Add to queue
+                APPEND executeModel TO componentQueue
+            ELSE
+                COMMENT: Queue is full - this is a developer error
+                THROW error "Component queue limit exceeded"
+            END IF
+    END FUNCTION
+    
+    FUNCTION executeQueue(callback: function|null = null, thisArg: any = null)
+        
+        PURPOSE: Send all queued components to the server in a single request.
+        WHY: Batching requests improves performance and reduces server load.
+        Note: Components are already wrapped in Execute objects by queueComponent()
+        
+        PARAMETERS:
+            callback: Function called with (resultModel) when server replies
+            thisArg: Context for the callback
+        CALLBACK PARAMETERS:
+            resultModel: (Required) NewgroundsIO.models.objects.Response - The response object returned from the server
+        
+        BEHAVIOR:
+            COMMENT: If queue is empty, nothing to do
+            IF componentQueue.length equals 0 THEN
+                IF callback is not null THEN
+                    CALL callback WITH context thisArg PASSING null
+                END IF
+                RETURN
+            END IF
+            
+            COMMENT: Create array to hold Execute wrappers that will be sent
+            CREATE toExecute AS new array
+            
+            COMMENT: Process each queued Execute object (queue already contains wrapped Execute objects)
+            FOR EACH executeWrapper IN componentQueue
+                COMMENT: Get the component model inside the Execute wrapper
+                CREATE componentModel AS executeWrapper.componentModel
+                
+                COMMENT: Check if the wrapped component is a redirect loader
+                COMMENT: These open external windows instead of returning JSON responses
+                COMMENT: The flag is named `redirect` on BaseComponent, so every component
+                COMMENT: carries it. Test its value, not its presence - presence checks are
+                COMMENT: unreliable across platforms (see the hasOwnProperty note in
+                COMMENT: BaseObject.pseudo) and there is nothing to detect here anyway.
+                CREATE isRedirect AS false
+                IF componentModel is not null AND componentModel.redirect equals true THEN
+                    SET isRedirect TO true
+                END IF
+
+                IF isRedirect equals true THEN
+                    COMMENT: Execute this loader separately (these don't batch with regular components)
+                    CALL executeComponent(componentModel, callback, thisArg)
+                    CONTINUE TO NEXT COMPONENT
+                END IF
+                
+                COMMENT: Add the already-wrapped Execute object to the batch
+                COMMENT: It's already been processed by queueComponent() and has the component set
+                SET executeWrapper.core TO this
+                APPEND executeWrapper TO toExecute
+            END FOR
+            
+            COMMENT: Queue has been processed - clear it for next batch
+            CLEAR componentQueue
+            
+            COMMENT: If we ended up with no components to send, we're done
+            IF toExecute.length equals 0 THEN
+                IF callback is not null THEN
+                    CALL callback WITH context thisArg PASSING null
+                END IF
+                RETURN
+            END IF
+            
+            COMMENT: Send all the components to the server
+            CALL sendRequest(toExecute, false, callback, thisArg)
+    END FUNCTION
+    
+    FUNCTION executeComponent(componentModel: NewgroundsIO.BaseComponent, callback: function|null = null, thisArg: any = null)
+        
+        PURPOSE: Execute a single component immediately (not queued).
+        WHY: Some components need immediate execution, not batching.
+        
+        PARAMETERS:
+            componentModel: The component to execute
+            callback: Function called with (resultModel) when server replies
+            thisArg: Context for the callback
+        CALLBACK PARAMETERS:
+            resultModel: (Required) NewgroundsIO.models.objects.Response - The response object returned from the server
+        
+        BEHAVIOR:
+            COMMENT: Set core reference on component if not already set
+            IF componentModel is not null AND componentModel.core is null THEN
+                SET componentModel.core TO this
+            END IF
+            
+            COMMENT: Wrap the component for transmission
+            CREATE executeModel AS ObjectFactory.CreateObject("Execute", null, this)
+            
+            SET executeModel.core TO this
+            CALL executeModel.setComponent(componentModel)
+            
+            COMMENT: Get redirect flag from the component
+            CREATE isRedirect AS componentModel.redirect
+            COMMENT: Send it with the redirect flag from the component
+            CALL sendRequest(executeModel, isRedirect, callback, thisArg)
+    END FUNCTION
+    
+    FUNCTION encryptObject(obj: object): string | null
+        
+        PURPOSE: Encrypts a plain object to obfuscate secure components.
+        WHY: Makes cheating harder - medal unlocks and score posts are encrypted.
+        
+        PARAMETERS:
+            obj: The plain object to encrypt (usually a JSON-compatible object)
+        
+        RETURNS: The encrypted data encoded as Base64 string, or null if encryption failed
+        
+        BEHAVIOR:
+            TRY
+                COMMENT: Convert the object to a JSON string
+                CREATE jsonString AS JSON_ENCODE(obj)
+            CATCH error
+                LOG_ERROR("Encryption Error: Failed to convert object to JSON - " + error)
+                RETURN null
+            END TRY
+
+            TRY
+                COMMENT: Encrypt the JSON string using the encryption key
+                CREATE encryptedString AS CALL encryptData(jsonString)
+            CATCH error
+                LOG_ERROR("Encryption Error: Failed to encrypt JSON string - " + error)
+                RETURN null
+            END TRY
+
+            RETURN encryptedString
+    END FUNCTION
+    
+    FUNCTION encryptData(text: string): string | null
+        
+        PURPOSE: Encrypts text (usually JSON) to obfuscate secure components.
+        WHY: Makes cheating harder - medal unlocks and score posts are encrypted so cheaters can't easily manipulate server requests.
+        
+        IMPLEMENTATION: Uses AES-128-CBC (Advanced Encryption Standard, 128-bit key, Cipher Block Chaining mode)
+        - Padding: PKCS5 (standard padding for block ciphers)
+        - Output: Base64-encoded ciphertext with prepended IV
+        
+        PARAMETERS:
+            text: The data to encrypt (usually a JSON string)
+        
+        RETURNS: The encrypted data encoded as Base64 string, or null if encryption failed
+        
+        BEHAVIOR:
+            COMMENT: Use the cached Base64-decoded encryption key bytes
+            IF this.encryptionKeyBytes is null OR this.encryptionKeyBytes.length equals 0 THEN
+                LOG_ERROR("Encryption Error: Encryption key bytes not set")
+                RETURN null
+            END IF
+            
+            COMMENT: Create a copy of the key bytes for encryption
+            CREATE keyBytes AS COPY(this.encryptionKeyBytes)
+            
+            COMMENT: Create AES-128-CBC cipher with automatic IV handling
+            COMMENT: See IMPLEMENTATION-GUIDE.txt for platform-specific encryption patterns
+            CREATE cipher AS CREATE_CIPHER("AES-128-CBC", keyBytes, "PKCS5")
+            
+            COMMENT: Convert the input text to binary data
+            CREATE inputBytes AS TEXT_TO_BYTES(text)
+            
+            COMMENT: Encrypt the data
+            COMMENT: The cipher modifies the binary data in-place
+            CALL cipher.encrypt(inputBytes)
+            
+            COMMENT: Encode encrypted bytes as Base64 string for transmission
+            CREATE encryptedBase64 AS ENCODE_BASE64(inputBytes)
+            
+            RETURN encryptedBase64
+    END FUNCTION
+    
+    ====================
+    PRIVATE METHODS
+    ====================
+    
+    FUNCTION sendRequest(toExecute: NewgroundsIO.models.objects.Execute | array, 
+                        openInBrowser: boolean, 
+                        callback: function|null = null, thisArg: any = null)
+        
+        PURPOSE: The core network communication method. Handles all server communication.
+        WHY: This method coordinates encryption, HTTPS requests, response parsing, and error handling.
+        
+        PARAMETERS:
+            toExecute: One or more Execute objects wrapping components
+            openInBrowser: If true, open in new window instead of making network request
+            callback: Function called with (resultModel) when server replies
+            thisArg: Context for the callback
+        CALLBACK PARAMETERS:
+            resultModel: (Required) NewgroundsIO.models.objects.Response - The response object returned from the server
+        
+        EXPLANATION:
+            This method does several things:
+            1. Wraps all components in a Request object
+            2. Converts to JSON string
+            3. Sends HTTPS POST to the gateway
+            4. Receives response from server
+            5. Parses JSON response
+            6. Creates Response and Result objects
+            7. Updates app state from results
+            8. Calls callback with results
+        
+        BEHAVIOR:
+            COMMENT: ==================== PREPARE THE REQUEST ====================
+            COMMENT: Create a proper Request object using ObjectFactory
+            CREATE requestModel AS ObjectFactory.CreateObject("Request", null, this)
+            
+            SET requestModel.core TO this
+            SET requestModel.app_id TO this.appId
+            SET requestModel.debug TO this.useDebugMode
+            
+            COMMENT: Add session ID if available
+            IF this.appState is not null AND this.appState.session is not null AND this.appState.session.id is not null THEN
+                SET requestModel.session_id TO this.appState.session.id
+            END IF
+            
+            COMMENT: Add components to the request using mixed-type handling
+            IF toExecute is not null THEN
+                COMMENT: Handle both single Execute object and array of Execute objects
+                IF toExecute is array THEN
+                    COMMENT: Array of Execute objects
+                    IF toExecute.length > 0 THEN
+                        CALL requestModel.setExecuteList(toExecute)
+                    END IF
+                ELSE
+                    COMMENT: Single Execute object
+                    CALL requestModel.setExecute(toExecute)
+                END IF
+            END IF
+            
+            COMMENT: Convert to API format using prepareForJson (handles encryption, formatting)
+            CREATE plainObject AS CALL requestModel.prepareForJson()
+            COMMENT: Encode as JSON string for transmission
+            CREATE requestString AS JSON_ENCODE(plainObject)
+            
+            COMMENT: ==================== SEND THE REQUEST ====================
+            
+            COMMENT: Loader components open external windows, not JSON API
+            IF openInBrowser equals true THEN
+                COMMENT: Create URL request with the same parameters as the background process
+                CREATE browserRequest AS CREATE_URL_REQUEST(GATEWAY_URL)
+                SET browserRequest.method TO "POST"
+                SET browserRequest.contentType TO "application/x-www-form-urlencoded"
+                
+                COMMENT: Add the request data as form parameter
+                CREATE browserFormData AS "request=" + URL_ENCODE(requestString)
+                SET browserRequest.data TO browserFormData
+                
+                COMMENT: Open in a new external window
+                TRY
+                    COMMENT: Determine window target from the component
+                    CREATE browserTarget AS "_blank"
+                    IF toExecute is not null AND toExecute is NOT array THEN
+                        CREATE component AS toExecute.component
+                        IF component is not null AND component has property "browserTarget" AND component.browserTarget is not null THEN
+                            SET browserTarget TO component.browserTarget
+                        END IF
+                    END IF
+
+                    IF this.debugNetworkCalls equals true THEN
+                        LOG_INFO("NETWORK: Opening external window to " + GATEWAY_URL + " with target " + browserTarget)
+                        LOG_INFO("         Request Data: " + requestString)
+                    END IF
+
+                    OPEN_URL(browserRequest, browserTarget)
+
+                CATCH error
+                    IF this.debugNetworkCalls equals true THEN
+                        LOG_ERROR("NETWORK: Error opening external window - " + error.message)
+                    END IF
+                END TRY
+                
+                COMMENT: Call callback with null (external windows don't return JSON responses)
+                IF callback is not null THEN
+                    CALL callback WITH context thisArg PASSING null
+                END IF
+                RETURN
+            END IF
+            
+            COMMENT: ==================== MAKE THE HTTPS REQUEST ====================
+            
+            CREATE request AS CREATE_URL_REQUEST(GATEWAY_URL)
+            SET request.method TO "POST"
+            
+            COMMENT: Set proper headers for JSON POST request
+            SET request.contentType TO "application/x-www-form-urlencoded"
+            
+            COMMENT: Send as form parameter "request" with the JSON string
+            COMMENT: This is the format the Newgrounds API expects
+            CREATE formData AS "request=" + URL_ENCODE(requestString)
+            SET request.data TO formData
+            
+            COMMENT: Set up event handlers
+            CREATE onSuccess AS FUNCTION(event)
+                IF this.debugNetworkCalls equals true THEN
+                    LOG_INFO("NETWORK: Received response from server")
+                    LOG_INFO("         Response Data: " + event.responseText)
+                END IF
+                CALL onHTTPResponse(200, event.responseText, callback, thisArg)
+            END FUNCTION
+            
+            CREATE onIOError AS FUNCTION(event)
+                IF this.debugNetworkCalls equals true THEN
+                    LOG_ERROR("NETWORK: IOError occurred - " + event.text)
+                END IF
+                COMMENT: Network error occurred
+                CALL onHTTPResponse(500, null, callback, thisArg)
+            END FUNCTION
+            
+            CREATE onSecurityError AS FUNCTION(event)
+                IF this.debugNetworkCalls equals true THEN
+                    LOG_ERROR("NETWORK: SecurityError occurred - " + event.text)
+                END IF
+                COMMENT: Security error occurred
+                CALL onHTTPResponse(403, null, callback, thisArg)
+            END FUNCTION
+            
+            COMMENT: Send the request
+            TRY
+                IF this.debugNetworkCalls equals true THEN
+                    LOG_INFO("NETWORK: Sending request to " + GATEWAY_URL)
+                    LOG_INFO("         Request Data: " + requestString)
+                END IF
+                SEND_HTTP_REQUEST(request, onSuccess, onIOError, onSecurityError)
+            CATCH error
+                IF this.debugNetworkCalls equals true THEN
+                    LOG_ERROR("NETWORK: Error sending request - " + error.message)
+                END IF
+                COMMENT: Network error occurred
+                CALL onHTTPResponse(500, null, callback, thisArg)
+            END TRY
+        
+    END FUNCTION
+    
+    FUNCTION onHTTPResponse(statusCode: integer, responseText: string|null, callback: function|null, thisArg: any = null)
+        
+        PURPOSE: Handle HTTP response from the server.
+        WHY: Centralizes response processing, error handling, and callback management.
+        
+        PARAMETERS:
+            statusCode: HTTP status code (200 = success, 4xx/5xx = error)
+            responseText: Response body from server
+            callback: Developer's callback function
+            thisArg: Context for the callback
+        
+        BEHAVIOR:
+            IF this.debugNetworkCalls equals true THEN
+                LOG_INFO("NETWORK: HTTP Response received with status " + statusCode)
+                LOG_INFO("         Response Text: " + responseText)
+            END IF
+            
+            COMMENT: Create a Response object to hold all the results
+            CREATE responseModel AS ObjectFactory.CreateObject("Response", null, this)
+
+            COMMENT: Check HTTP status code
+            COMMENT: 200-299 = success, anything else = error
+            IF statusCode < 200 OR statusCode > 299 THEN
+                COMMENT: HTTP error - create error model
+                SET responseModel.error TO Errors.getError(statusCode)
+            ELSE
+                COMMENT: HTTP succeeded - parse the response JSON
+                TRY
+                    CREATE jsonObject AS JSON_DECODE(responseText)
+                CATCH error
+                    COMMENT: JSON parsing failed - create appropriate error
+                    LOG_ERROR("JSON parsing error - " + error.message)
+
+                    SET responseModel.error TO Errors.getError(
+                        Errors.INVALID_REQUEST,
+                        "Unable to parse JSON response"
+                    )
+
+                    SET jsonObject TO null
+                END TRY
+
+                COMMENT: Import the JSON into the Response model
+                COMMENT: This also automatically updates appState
+                IF jsonObject is not null THEN
+                    TRY
+                        CALL responseModel.importFromObject(jsonObject)
+                    CATCH importError
+                        COMMENT: Importing JSON into model failed
+                        LOG_ERROR("IMPORT ERROR: Error importing into Response model with object: "+ JSON_ENCODE(jsonObject)+ " :: " + importError.message)
+
+                        SET responseModel.error TO Errors.getError(
+                            Errors.INVALID_RESPONSE,
+                            "Error importing response data"
+                        )
+                    END TRY
+                END IF
+            END IF
+            
+            COMMENT: Call the callback to return results to the developer
+            IF callback is not null THEN
+                CALL callback WITH context thisArg PASSING responseModel
+            END IF
+    END FUNCTION
+
+END CLASS

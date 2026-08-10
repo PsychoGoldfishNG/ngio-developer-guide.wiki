@@ -135,9 +135,9 @@ Every component, result, and data object should have a model class:
 - **Result Models** - Define data structures returned from components.
 
 **Base Models:**
-- `NewgroundsIO.models.BaseObject` - Parent class for all models with type validation (`getFullObjectName()`), observer patterns (`importFromObject()`), and serialization methods
-- `NewgroundsIO.models.BaseComponent` - Extended by component models, handles session validation
-- `NewgroundsIO.models.BaseResult` - Extended by result models, provides consistent response structure with `success` and `error` properties
+- `NewgroundsIO.BaseObject` - Parent class for all models with type validation (`getFullObjectName()`), observer patterns (`importFromObject()`), and serialization methods
+- `NewgroundsIO.BaseComponent` - Extended by component models, handles session validation
+- `NewgroundsIO.BaseResult` - Extended by result models, provides consistent response structure with `success` and `error` properties
 
 Base models will contain all shared properties and methods. You will need to extend these for every API object, data wrapper, component and component result to fill in their individual properties.
 
@@ -178,14 +178,27 @@ Whenever possible, class files should be saved in paths matching their namespace
 ./newgrounds-io-js/NewgroundsIO/AppState.js
 ./newgrounds-io-js/NewgroundsIO/SessionStatus.js
 ./newgrounds-io-js/NewgroundsIO/Errors.js
-./newgrounds-io-js/NewgroundsIO/models/BaseObject.js
-./newgrounds-io-js/NewgroundsIO/models/BaseComponent.js
-./newgrounds-io-js/NewgroundsIO/models/BaseResult.js
+./newgrounds-io-js/NewgroundsIO/BaseObject.js
+./newgrounds-io-js/NewgroundsIO/BaseComponent.js
+./newgrounds-io-js/NewgroundsIO/BaseResult.js
 ./newgrounds-io-js/NewgroundsIO/models/objects/Medal.js
 ./newgrounds-io-js/NewgroundsIO/models/components/Medal/unlock.js
-./newgrounds-io-js/NewgroundsIO/models/results/Medal/unlock.js
+./newgrounds-io-js/NewgroundsIO/models/results/Medal/unlockResult.js
 ... etc ...
 ```
+
+Note where the base classes sit: **directly under `NewgroundsIO/`, not inside `models/`.**
+
+That split is a working rule, not a taxonomy preference. Everything under `models/`
+is generated output — the generator owns that directory outright and can delete and
+rebuild it without destroying hand-written work. Put a base class in there and that
+guarantee is gone, because now the directory holds some files you must never lose.
+Anything hand-written lives above `models/`.
+
+Note also that the result file is `unlockResult.js`, not `unlock.js` — result classes
+take a `Result` suffix so they don't collide with the component of the same name. The
+suffix is on the class and file name only; the model still reports its `objectName` as
+the bare component path, `"Medal.unlock"`. See [Model Generation](Model-Generation.md).
 
 Always aim to use the best practices for your target platform, but do your best to stick to the spirit of these conventions.
 
@@ -195,9 +208,9 @@ Always aim to use the best practices for your target platform, but do your best 
 - **[NewgroundsIO.Errors](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.Errors)**
 - **[NewgroundsIO.AppState](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.AppState)**
 - **[NewgroundsIO.SessionStatus](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.SessionStatus)**
-- **[NewgroundsIO.models.BaseObject](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.models.BaseObject)**
-- **[NewgroundsIO.models.BaseComponent](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.models.BaseComponent)**
-- **[NewgroundsIO.models.BaseResult](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.models.BaseResult)**
+- **[NewgroundsIO.BaseObject](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.BaseObject)**
+- **[NewgroundsIO.BaseComponent](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.BaseComponent)**
+- **[NewgroundsIO.BaseResult](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.BaseResult)**
 - **[NGIO](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NGIO)**
 
 For information about generating individual **Object**, **Component** and **Result** models, see [Model Generation](Model-Generation.md)

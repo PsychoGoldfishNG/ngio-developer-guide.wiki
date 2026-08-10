@@ -25,13 +25,13 @@ It is intended for:
 Before diving into model generation, understand that all generated models must extend one of three base classes. Each base class provides core functionality and requires specific properties to be set.
 
 For detailed documentation of each base class, see:
-- **[BaseObject](NewgroundsIO.models.BaseObject.md)**
-- **[BaseComponent](NewgroundsIO.models.BaseComponent.md)**
-- **[BaseResult](NewgroundsIO.models.BaseResult.md)**
+- **[BaseObject](NewgroundsIO.BaseObject.md)**
+- **[BaseComponent](NewgroundsIO.BaseComponent.md)**
+- **[BaseResult](NewgroundsIO.BaseResult.md)**
 
 ### Extending BaseObject
 
-Object models (User, Medal, Session, etc.) should extend **[BaseObject](NewgroundsIO.models.BaseObject.md)** and:
+Object models (User, Medal, Session, etc.) should extend **[BaseObject](NewgroundsIO.BaseObject.md)** and:
 - Set `objectType` to "object"
 - Set `objectName` to the model name (e.g., "User", "Medal")
 - Define `propertyNames` array/list with all property names
@@ -41,7 +41,7 @@ Object models (User, Medal, Session, etc.) should extend **[BaseObject](Newgroun
 
 ### Extending BaseComponent
 
-Component models should extend **[BaseComponent](NewgroundsIO.models.BaseComponent.md)** and:
+Component models should extend **[BaseComponent](NewgroundsIO.BaseComponent.md)** and:
 - Set `objectType` to "component"
 - Set `objectName` to the full component path (e.g., "Medal.unlock")
 - Set `isSecure` appropriately (typically true for components that modify user data)
@@ -51,11 +51,11 @@ Component models should extend **[BaseComponent](NewgroundsIO.models.BaseCompone
 
 ### Extending BaseResult
 
-Result models should extend **[BaseResult](NewgroundsIO.models.BaseResult.md)** and:
+Result models should extend **[BaseResult](NewgroundsIO.BaseResult.md)** and:
 - Set `objectType` to "result"
 - Set `objectName` to match the corresponding component (e.g., "Medal.unlock")
 - Define all result-specific properties
-- Inherit `success` and `error` properties from [BaseResult](NewgroundsIO.models.BaseResult.md)
+- Inherit `success` and `error` properties from [BaseResult](NewgroundsIO.BaseResult.md)
 
 ---
 
@@ -319,7 +319,7 @@ Each component object has the same structure as objects described above:
 - Result models mirror component structure (e.g., `NewgroundsIO.models.results.Medal.unlock` for the Medal.unlock component)
 - Set `objectName` to match the corresponding component (e.g., "Medal.unlock" for the Medal.unlock result)
 - Properties from the `result.properties` become properties of the result model
-- All result models extend [BaseResult](NewgroundsIO.models.BaseResult.md) which provides `success` and `error` properties
+- All result models extend [BaseResult](NewgroundsIO.BaseResult.md) which provides `success` and `error` properties
 
 ---
 
@@ -374,7 +374,7 @@ The factory should:
 
 ## Special Objects
 
-These **object** models require special handling beyond the standard [BaseObject](NewgroundsIO.models.BaseObject.md) implementation:
+These **object** models require special handling beyond the standard [BaseObject](NewgroundsIO.BaseObject.md) implementation:
 
 ### Execute Model
 
@@ -405,7 +405,7 @@ The Execute object is used to format any component data being sent to the server
 **Parameters**:
 `componentModel`
 - **Description**: A component model instance with all required properties set
-- **Type**: Any [BaseComponent](NewgroundsIO.models.BaseComponent.md) model
+- **Type**: Any [BaseComponent](NewgroundsIO.BaseComponent.md) model
 - **Required**
 
 **Returns**: Nothing.
@@ -440,7 +440,7 @@ The Execute object is used to format any component data being sent to the server
 
 While the JSON schema includes a generic Result model definition, it's not intended to be instantiated directly. Instead, use the specific result model that corresponds to each component (e.g., `Medal.unlock` returns `NewgroundsIO.models.results.Medal.unlock`).
 
-All result models extend [BaseResult](NewgroundsIO.models.BaseResult.md) and inherit the `success` and `error` properties.
+All result models extend [BaseResult](NewgroundsIO.BaseResult.md) and inherit the `success` and `error` properties.
 
 Do not generate this model. **BaseResult** already serves its purpose.
 
@@ -463,17 +463,17 @@ The Response object contains results from executed components and must handle mi
 The `result` property supports both single and array values. Follow the Mixed Type Handling pattern:
 
 **Properties to create**:
-- `result` - Stores a single [BaseResult](NewgroundsIO.models.BaseResult.md) instance
-- `resultList` - Stores an array/list of [BaseResult](NewgroundsIO.models.BaseResult.md) instances
+- `result` - Stores a single [BaseResult](NewgroundsIO.BaseResult.md) instance
+- `resultList` - Stores an array/list of [BaseResult](NewgroundsIO.BaseResult.md) instances
 
 **Setters**:
 
 `setResult(value)`
-- Set `result` to the provided [BaseResult](NewgroundsIO.models.BaseResult.md) instance
+- Set `result` to the provided [BaseResult](NewgroundsIO.BaseResult.md) instance
 - Set `resultList` to null/empty
 
 `setResultList(values)`
-- Set `resultList` to the provided array/list of [BaseResult](NewgroundsIO.models.BaseResult.md) instances
+- Set `resultList` to the provided array/list of [BaseResult](NewgroundsIO.BaseResult.md) instances
 - Set `result` to null
 
 **Helpers**:
@@ -483,10 +483,10 @@ The `result` property supports both single and array values. Follow the Mixed Ty
 - Behavior: Check if `resultList` is not null/empty
 
 `getResult()`
-- Returns: Single [BaseResult](NewgroundsIO.models.BaseResult.md) instance or null
+- Returns: Single [BaseResult](NewgroundsIO.BaseResult.md) instance or null
 
 `getResultList()`
-- Returns: Array/list of [BaseResult](NewgroundsIO.models.BaseResult.md) instances or null
+- Returns: Array/list of [BaseResult](NewgroundsIO.BaseResult.md) instances or null
 
 #### Custom importFromObject() Override
 

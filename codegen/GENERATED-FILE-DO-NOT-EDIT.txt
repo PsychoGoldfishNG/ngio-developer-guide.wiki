@@ -1,0 +1,10 @@
+These files are copied verbatim from the model generator repo:
+
+    ngio-object-model-generator/samples/skeletons/
+
+Do not edit anything in this directory. Edit the source in that repo and run:
+
+    node sync-wiki-codegen.js <path-to-this-wiki>
+
+Hand-edits here will be silently overwritten by the next sync, and - worse -
+will not reach anyone using the generator directly, which is most people.

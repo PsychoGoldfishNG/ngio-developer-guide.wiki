@@ -1,6 +1,6 @@
 CLASS BaseObject
     DESCRIPTION: Foundation class for all model objects with serialization/deserialization
-    NAMESPACE: NewgroundsIO.models
+    NAMESPACE: NewgroundsIO
     NOTE: This is an abstract class - you should NOT create instances directly
     
     PURPOSE: Every model in Newgrounds (User, Medal, Score, SaveSlot, etc.) extends BaseObject.
@@ -51,21 +51,49 @@ CLASS BaseObject
     
     castTypes: object (ABSTRACT - must be overridden in subclass)
         PURPOSE: Specifies how to cast (convert) each property value to the correct type
-        WHY: Server returns everything as JSON strings. We need to convert to numbers, booleans, 
+        WHY: Server returns everything as JSON strings. We need to convert to integers, booleans, 
              nested objects, arrays, etc.
         EXAMPLE: { id: 'number', name: 'string', unlocked: 'boolean', metadata: User }
         CAST TYPE VALUES:
             - 'string': Keep as text
-            - 'number': Convert to integer or float
+            - 'number': Convert to integer
             - 'boolean': Convert to true/false
             - ClassName: Create an instance of ClassName and recursively import
             - 'array-of-ClassName': Create array of instances
     
     ====================
+    PUBLIC PROPERTIES
+    ====================
+    
+    core: NewgroundsIO.Core | null = null
+        PURPOSE: Reference to the Core instance for accessing core functionality
+        WHY: Objects may need access to encryption, AppState, or other core methods
+        USAGE: Set by the system when objects are created or imported
+        EXAMPLE: this.core.encryptData(jsonString), this.core.appState.setValueFromResult()
+    
+    parent: BaseObject | null = null
+        PURPOSE: Parent object if this is nested (used for hierarchical naming)
+        WHY: Allows objects to track their position in object hierarchies
+        USAGE: Set automatically when objects are nested during import
+        EXAMPLE: If a User contains a Medal, Medal.parent points to User
+    
+    parentPropertyName: string | null = null
+        PURPOSE: Property name in parent object (used for hierarchical naming)
+        WHY: Tracks which property this object represents in its parent
+        USAGE: Set automatically during import when nested
+        EXAMPLE: If User.currentMedal = medal, then medal.parentPropertyName = "currentMedal"
+    
+    error: Error | null = null
+        PURPOSE: Error details if something went wrong (can be set on any object)
+        WHY: Allows objects to carry error state from server responses
+        USAGE: Set automatically if server response contains error data
+        EXAMPLE: If server returns { error: { message: "Invalid ID" } }, error is populated
+    
+    ====================
     PUBLIC METHODS
     ====================
     
-    FUNCTION importFromObject(importObject: object, preserveObjects: boolean = false)
+    FUNCTION importFromObject(importObject: object)
         
         PURPOSE: Import data from a plain object (usually JSON parsed from server)
         WHY: When the server sends back data, it's in plain JSON format. This method
@@ -73,18 +101,13 @@ CLASS BaseObject
         
         PARAMETERS:
             importObject: (required) Plain object with raw data (e.g., from JSON.parse)
-            preserveObjects: (optional, default: false) If true, don't overwrite existing object properties
         
         EXPLANATION:
-            STEP 1: Loop through each property in importObject
-            STEP 2: Validate that each property name is in propertyNames
-            STEP 3: Cast the value to the correct type (string, number, object, array, etc.)
+            STEP 1: Validate input and handle BaseObject imports
+            STEP 2: Loop through each property in propertyNames
+            STEP 3: Cast the value to the correct type (string, integer, object, array, etc.)
             STEP 4: Set the property on this object
-            STEP 5: Call observers/listeners if present (for reactive/event systems)
-            
-            OBSERVER PATTERN: After setting a property, if the property has an observer
-            (listener/callback), call it. This allows reactive frameworks to update.
-            For example: if user.name changes, UI can automatically update.
+            STEP 5: Handle error property if present
         
         BEHAVIOR:
             COMMENT: ==================== VALIDATE INPUT ====================
@@ -92,11 +115,11 @@ CLASS BaseObject
                 COMMENT: Nothing to import
                 RETURN
             END IF
-            
+
             COMMENT: ==================== HANDLE BASEOBJECT IMPORT ====================
             COMMENT: If importing from another BaseObject instance
             IF importObject has getFullObjectName method THEN
-                COMMENT: It's a BaseObject instance - verify same type
+                COMMENT: Verify same type
                 IF importObject.getFullObjectName() NOT equals this.getFullObjectName() THEN
                     THROW error "Cannot import " + importObject.getFullObjectName() + 
                                 " into " + this.getFullObjectName()
@@ -111,71 +134,62 @@ CLASS BaseObject
             END IF
             
             COMMENT: ==================== IMPORT EACH PROPERTY ====================
+            COMMENT: importFromObject is a FULL REPLACE, not a patch. A property the
+            COMMENT: import omits is RESET to its default - it does not keep whatever
+            COMMENT: value the instance happened to be holding.
+            COMMENT:
+            COMMENT: WHY: server results are complete snapshots. If absent properties kept
+            COMMENT: their old values, a medal that stopped being unlocked (session ended,
+            COMMENT: different user) would keep reporting unlocked=true forever, because
+            COMMENT: "not mentioned" and "no longer true" look identical on the wire.
+            COMMENT:
+            COMMENT: CONSEQUENCE FOR CALLERS: never use importFromObject to apply a partial
+            COMMENT: update. Anything you do not send is erased.
+            COMMENT:
+            COMMENT: Build one throwaway instance of this same type to read defaults from.
+            COMMENT: Reading them off a fresh instance rather than hardcoding them keeps
+            COMMENT: this in sync with whatever the subclass declares.
+            CREATE defaultObject AS ObjectFactory.CreateObject(this.objectName, null, this.core)
+
             FOR EACH propertyName IN propertyNames
-                COMMENT: Check if property exists in the import object
+                COMMENT: Check if property exists in the import object.
+                COMMENT: Test for MISSING specifically - an explicit null in the payload is
+                COMMENT: a real value the server sent and must be imported as null.
                 IF propertyName NOT in importObject THEN
-                    COMMENT: Property not provided - keep existing value
+                    IF defaultObject is not null THEN
+                        SET this[propertyName] TO defaultObject[propertyName]
+                    END IF
+                    COMMENT: If the factory could not build a default instance, keep the
+                    COMMENT: value the constructor/field initializer set. This happens for
+                    COMMENT: result models, whose objectName is a dotted component path
+                    COMMENT: ("Medal.unlock") that CreateObject does not resolve. Do NOT
+                    COMMENT: skip the null check and index into it - on strict platforms
+                    COMMENT: that is a null-reference crash on every result import.
                     CONTINUE TO NEXT PROPERTY
                 END IF
-                
+
                 CREATE propertyValue AS importObject[propertyName]
                 
-                COMMENT: === HANDLE PRESERVEOBJECTS CASE ===
-                COMMENT: Try to update existing objects instead of replacing them
-                IF preserveObjects THEN
-                    COMMENT: Check if current property is already a BaseObject instance
-                    IF this[propertyName] is not null AND this[propertyName] has importFromObject method THEN
-                        COMMENT: Check if the incoming value is a simple object (not array, not null)
-                        IF propertyValue is an object AND propertyValue is NOT an array AND propertyValue is NOT null THEN
-                            COMMENT: Get expected type from castTypes
-                            CREATE expectedType AS castTypes[propertyName]
-                            
-                            COMMENT: Verify type compatibility by checking objectName field
-                            CREATE incomingObjectName AS propertyValue.objectName
-                            CREATE isTypeCompatible AS false
-                            
-                            IF incomingObjectName is not null THEN
-                                COMMENT: Check if types match by full object name
-                                COMMENT: The incoming value should match expected type
-                                IF this[propertyName].getFullObjectName() has matching prefix with incomingObjectName THEN
-                                    SET isTypeCompatible TO true
-                                END IF
-                            END IF
-                            
-                            IF isTypeCompatible THEN
-                                COMMENT: Types match - recursively import to preserve reference
-                                CALL this[propertyName].importFromObject(propertyValue, preserveObjects)
-                                COMMENT: Notify observers of update
-                                IF this.observers exists AND propertyName in this.observers THEN
-                                    FOR EACH observer IN this.observers[propertyName]
-                                        CALL observer(propertyName, this[propertyName])
-                                    END FOR
-                                END IF
-                                CONTINUE TO NEXT PROPERTY
-                            ELSE
-                                COMMENT: Type mismatch - log warning and fall through to replace
-                                CALL LOG_WARNING("Type mismatch for " + propertyName + ": expected " + 
-                                                 this[propertyName].getFullObjectName() + " but got different type")
-                            END IF
-                        END IF
-                    END IF
-                END IF
-                
                 COMMENT: === STANDARD CAST AND ASSIGN ===
-                CREATE castValue AS CALL castValue(propertyName, propertyValue)
-                SET this[propertyName] TO castValue
-                
-                COMMENT: === CALL OBSERVERS ===
-                COMMENT: If anyone is listening for changes to this property, notify them
-                IF this.observers exists AND propertyName in this.observers THEN
-                    FOR EACH observer IN this.observers[propertyName]
-                        CALL observer(propertyName, castValue)
-                    END FOR
-                END IF
+                CREATE castValue AS CALL castToExpectedType(propertyName, propertyValue)
+                SET this[propertyName] TO castValue		
             END FOR
+
+            COMMENT: ==================== CHECK FOR ERROR PROPERTY ====================
+            COMMENT: If the import object contains an error property, create an Error model
+            IF "error" in importObject AND importObject.error is not null THEN
+                COMMENT: Look the class up by its SCHEMA name, "Error", even though the
+                COMMENT: emitted class is probably called something else - most languages
+                COMMENT: already have an Error type, so the generator renames this one
+                COMMENT: (NgioError in the ActionScript ports). The factory owns that
+                COMMENT: mapping; naming the class directly here would hardcode the
+                COMMENT: wrong side of it.
+                SET this.error TO ObjectFactory.CreateObject("Error", importObject.error, this.core)
+            END IF
+            
     END FUNCTION
     
-    FUNCTION castValue(propertyName: string, value: any): any
+    FUNCTION castToExpectedType(propertyName: string, value: any): any
         
         PURPOSE: Convert a property value to its correct type
         WHY: JSON only has strings, numbers, booleans, arrays, and objects. We need to
@@ -193,7 +207,7 @@ CLASS BaseObject
             - JSON has: { "unlocked": "true" }  -> cast to: boolean true
             - JSON has: { "medals": [...] } -> cast to: array of Medal instances
             - JSON has: { "user": {...} } -> cast to: User instance
-            - JSON has: { "score": "1000" } -> cast to: number 1000
+            - JSON has: { "score": "1000" } -> cast to: integer 1000
         
         BEHAVIOR:
             COMMENT: If value is null or undefined, keep it null
@@ -208,11 +222,15 @@ CLASS BaseObject
             END IF
             
             CREATE castType AS castTypes[propertyName]
-            
+
             COMMENT: ==================== HANDLE PRIMITIVES ====================
             IF castType equals 'string' THEN
                 RETURN TO_STRING(value)
             ELSE IF castType equals 'number' THEN
+                COMMENT: TO_NUMBER, not TO_INTEGER. 'number' covers both int and float
+                COMMENT: properties, and truncating would corrupt every float the API
+                COMMENT: returns - score values, medal point values, unix timestamps.
+                COMMENT: If your language distinguishes them, use its widest numeric type.
                 RETURN TO_NUMBER(value)
             ELSE IF castType equals 'boolean' THEN
                 IF value is string THEN
@@ -225,43 +243,44 @@ CLASS BaseObject
             COMMENT: ==================== HANDLE ARRAYS ====================
             COMMENT: Check for array-of-X pattern (e.g., "array-of-Medal")
             IF castType starts with 'array-of-' THEN
-                COMMENT: Get the element type (remove 'array-of-' prefix)
-                CREATE elementTypeName AS castType.substring(9)
+                COMMENT: Extract the item type from "array-of-ClassName"
+                CREATE itemType AS castType.substring(9) // Remove "array-of-" prefix
                 
-                COMMENT: Make sure the value is actually an array
-                IF value is NOT an array THEN
-                    COMMENT: Not an array - return empty array
-                    RETURN empty array
-                END IF
-                
-                COMMENT: Convert each element to the element type
+                COMMENT: Handle both single item and array cases
                 CREATE resultArray AS new array
-                FOR EACH element IN value
-                    COMMENT: Skip null/undefined elements
-                    IF element is null OR element is undefined THEN
-                        CONTINUE TO NEXT ELEMENT
-                    END IF
-                    
-                    COMMENT: Recursively create instances of elementType
-                    CREATE instance AS new (elementTypeName)()
-                    CALL instance.importFromObject(element)
-                    APPEND instance TO resultArray
-                END FOR
+                
+                IF value is an array THEN
+                    COMMENT: Value is already an array - convert each element
+                    FOR EACH element IN value
+                        IF element is an object AND element is NOT an array THEN
+                            COMMENT: Convert plain object to typed object using the factory.
+                            COMMENT: itemType is a NAME, not a class - the factory is what
+                            COMMENT: turns one into the other. Passing this.core is what
+                            COMMENT: lets the nested object build ITS nested objects.
+                            CREATE convertedElement AS ObjectFactory.CreateObject(itemType, element, this.core)
+                            APPEND convertedElement TO resultArray
+                        ELSE
+                            APPEND element TO resultArray
+                        END IF
+                    END FOR
+                ELSE IF value is an object THEN
+                    COMMENT: Value is a single object - convert and wrap in array
+                    CREATE singleElement AS ObjectFactory.CreateObject(itemType, value, this.core)
+                    RETURN [singleElement]
+                ELSE
+                    COMMENT: Value is neither array nor object - return empty array
+                    RETURN []
+                END IF
                 
                 RETURN resultArray
             END IF
             
             COMMENT: ==================== HANDLE SINGLE OBJECTS ====================
-            COMMENT: castType is a class name (e.g., User, Medal, etc.)
+            COMMENT: castType is an object model class name (e.g., User, Medal, etc.)
             COMMENT: value should be a plain object that we'll convert to castType
             
-            IF value is an object THEN
-                COMMENT: Create a new instance of the target type
-                CREATE instance AS new (castType)()
-                COMMENT: Recursively import the nested object
-                COMMENT: Always use preserveObjects=false for new instances
-                CALL instance.importFromObject(value, false)
-                RETURN instance
+            IF value is an object AND value is NOT an array AND castType is NOT equals to "Array" THEN
+                RETURN ObjectFactory.CreateObject(castType, value, this.core)
             END IF
             
             COMMENT: Value isn't the right format - return as-is
@@ -318,7 +337,7 @@ CLASS BaseObject
                     END IF
                 END IF
                 
-                COMMENT: Note: The number 0 and boolean false are considered valid values
+                COMMENT: Note: The integer 0 and boolean false are considered valid values
             END FOR
             
             COMMENT: All required properties are present and valid
@@ -362,7 +381,7 @@ CLASS BaseObject
                     END IF
                 END IF
                 
-                COMMENT: Note: The number 0 and boolean false are considered valid values
+                COMMENT: Note: The integer 0 and boolean false are considered valid values
             END FOR
             
             RETURN errors
@@ -442,15 +461,11 @@ CLASS BaseObject
             RETURN JSON_ENCODE(plainObject)
     END FUNCTION
     
-    ====================
-    PRIVATE METHODS
-    ====================
-    
     FUNCTION prepareForJson(): object
         
         PURPOSE: Prepares this object for JSON serialization
-        WHY: Used internally before JSON encoding to ensure all nested objects
-        are converted to plain objects and nulls are excluded
+        WHY: Container objects need to call this when rendering their nested objects to JSON.
+        Used to ensure all nested objects are converted to plain objects and nulls are excluded.
         
         RETURNS: Plain object ready for JSON encoding
         
@@ -458,5 +473,57 @@ CLASS BaseObject
             COMMENT: Convert to plain object with recursive flattening and null exclusion
             RETURN CALL toObject(true, true)
     END FUNCTION
+    
+    FUNCTION toJSON(): object
+        
+        PURPOSE: Convert this object to a JSON-serializable Object
+        WHY: Standard method name that JSON serializers often look for automatically
+        
+        RETURNS: Object representation of this object ready for JSON encoding
+        
+        BEHAVIOR:
+            RETURN CALL prepareForJson()
+    END FUNCTION
+    
+    FUNCTION toString(): string
+        
+        PURPOSE: Convert this object to a human-readable string representation
+        WHY: Allows automatic string conversion for logging, debugging, and display.
+        Subclasses can override for specific, meaningful representations.
+        
+        RETURNS: String representation of this object (defaults to object type name)
+        
+        BEHAVIOR:
+            COMMENT: Default implementation returns the object type name
+            COMMENT: Example: User -> "User", Medal -> "Medal", etc.
+            COMMENT: Subclasses are encouraged to override with more meaningful output
+            COMMENT: See partials/objects/*/methods.ejs for examples
+            RETURN this.objectName
+    END FUNCTION
+    
+    ====================
+    NAME-TO-CLASS RESOLUTION
+    ====================
+
+    COMMENT: BaseObject does NOT resolve class names itself. Do not add a
+    COMMENT: getClassByName() hook or any per-subclass class-resolution override -
+    COMMENT: ObjectFactory owns this job completely, and a second mechanism just gives
+    COMMENT: you two places that can disagree about what "Medal" means.
+    COMMENT:
+    COMMENT: Everything that needs a class from a name goes through the factory:
+    COMMENT:
+    COMMENT:    ObjectFactory.CreateObject(name, data, core)     - "Medal", "Session"
+    COMMENT:    ObjectFactory.CreateComponent(name, data, core)  - "Medal.unlock"
+    COMMENT:    ObjectFactory.CreateResult(name, data, core)     - "Medal.unlock"
+    COMMENT:
+    COMMENT: castToExpectedType calls CreateObject for its object and array-of-object
+    COMMENT: casts, so nested models are built by the same single lookup.
+    COMMENT:
+    COMMENT: The factory is generated, so it always covers exactly the schema you built
+    COMMENT: from. Match on the SCHEMA name, lowercased - not the emitted class name.
+    COMMENT: These differ wherever a schema name collides with a language built-in
+    COMMENT: (schema "Error" is emitted as class NgioError but is still looked up,
+    COMMENT: and still reports objectName, as "Error").
 
 END CLASS
+

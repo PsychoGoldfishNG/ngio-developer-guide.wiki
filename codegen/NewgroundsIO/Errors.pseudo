@@ -59,8 +59,10 @@ CLASS Errors
     SERVER_ERROR = 500
     SERVER_UNAVAILABLE = 503
     GATEWAY_TIMEOUT = 504
+    INVALID_RESPONSE = 505
         PURPOSE: Server-side problems
         WHY: Newgrounds servers are down, experiencing issues, or unreachable
+        NOTE: INVALID_RESPONSE indicates server returned malformed JSON
     
     ====================
     STATIC READONLY PROPERTIES
@@ -79,7 +81,7 @@ CLASS Errors
         110: "You must be logged in to do that.",
         111: "Your session was cancelled on the server.",
         200: "Invalid App ID.",
-        201: "An encrypted object failed to decrypt on the server. Make sure you are using the correct key, cypher, and encoding format.",
+        201: "An encrypted object failed to decrypt on the server. Make sure you are using the correct key, cipher, and encoding format.",
         202: "Requested Medal does not exist, or is not associated with this App ID.",
         203: "Requested ScoreBoard does not exist, or is not associated with this App ID.",
         204: "Requested SaveSlot does not exist, or is not associated with this App ID.",
@@ -89,7 +91,8 @@ CLASS Errors
         429: "You are making too many requests.",
         500: "An unexpected error has occurred on the server. If error persists, contact support.",
         503: "The server is currently down, try again later.",
-        504: "Unable to reach the server, try again later."
+        504: "Unable to reach the server, try again later.",
+        505: "Invalid response received from server."
     }
         PURPOSE: Maps error codes to human-readable error messages
         WHY: Instead of numeric codes, users see helpful messages like
@@ -103,7 +106,7 @@ CLASS Errors
     PUBLIC STATIC METHODS
     ====================
     
-    FUNCTION getDefaultMessage(errorCode: number = 0): string
+    FUNCTION getDefaultMessage(errorCode: integer = 0): string
         
         PURPOSE: Look up the default error message for a specific error code
         WHY: Developers need readable error messages to show users
@@ -128,7 +131,7 @@ CLASS Errors
             END IF
     END FUNCTION
     
-    FUNCTION getError(errorCode: number = 0, 
+    FUNCTION getError(errorCode: integer = 0, 
                      errorMessage: string|null = null, 
                      appendMessage: boolean = false): NewgroundsIO.models.objects.Error
         
@@ -150,13 +153,16 @@ CLASS Errors
             3. Default message + custom message (if appendMessage=true)
             
             Example: If EXPIRED_SESSION message is "Your session has expired." and
-            developer provides custom message "Attempt was made at 3:45 PM", result could be:
+            developer provides custom message "Attempt was made at [time]", result could be:
             - appendMessage=false: "Attempt was made at 3:45 PM"
             - appendMessage=true: "Your session has expired. Attempt was made at 3:45 PM"
         
         BEHAVIOR:
-            COMMENT: Create a new Error model
-            CREATE errorModel AS new NewgroundsIO.models.objects.Error()
+            COMMENT: Create a new Error model. Look it up by its SCHEMA name, "Error" -
+            COMMENT: the emitted class is usually renamed to avoid colliding with the
+            COMMENT: language's own Error type (NgioError in the ActionScript ports), and
+            COMMENT: the factory is what owns that mapping.
+            CREATE errorModel AS ObjectFactory.CreateObject("Error")
             
             COMMENT: Set the error code
             SET errorModel.code TO errorCode

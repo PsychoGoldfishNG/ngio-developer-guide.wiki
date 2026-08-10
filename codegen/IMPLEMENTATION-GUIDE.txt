@@ -12,6 +12,9 @@ TARGET AUDIENCE:
 - Contributors working in unfamiliar languages
 - Developers seeking clarification on design decisions
 
+IMPORTANT: If you are using AI/LLM assistance (Claude, ChatGPT, etc.), please
+read the "AI/LLM TRANSLATION GUIDANCE" section before beginning translation.
+
 ================================================================================
 CORE CONCEPTS
 ================================================================================
@@ -70,6 +73,131 @@ Translate to your language's equivalent:
 - C#: null
 - Ruby: nil
 - Go: nil
+
+
+================================================================================
+AI/LLM TRANSLATION GUIDANCE
+================================================================================
+
+CRITICAL: The pseudo-code files (especially NGIO.pseudo) are very large and contain
+many methods. AI models with limited context windows may skip or miss methods in
+the middle sections of files due to attention degradation.
+
+RECOMMENDED TRANSLATION PROCESS
+-------------------------------
+
+STEP 1: INVENTORY-FIRST APPROACH
+Before translating any code, create a complete inventory:
+
+1. Read the entire skeleton file carefully
+2. Create an itemized list of ALL properties, methods, and constants
+3. Note which sections they belong to (e.g., "Session Management", "Medals", etc.)
+4. Save this list as your translation checklist
+
+STEP 2: CHUNKED TRANSLATION
+Translate in manageable chunks to maintain accuracy:
+
+1. Translate methods 1-15 from your inventory list
+2. After completing each chunk, LIST what methods you just added
+3. VERIFY against your inventory what still needs translation
+4. Translate methods 16-30 from your inventory list
+5. Repeat until all methods are complete
+
+STEP 3: PROGRESSIVE VALIDATION
+After each chunk:
+
+1. List the specific methods you just translated
+2. Cross them off your inventory checklist
+3. Explicitly state what sections/methods remain
+4. Don't proceed until you confirm the previous chunk is complete
+
+STEP 4: EXPLICIT COVERAGE VERIFICATION
+Before finalizing your translation:
+
+1. Use search tools to verify ALL methods from your inventory exist in the final code
+2. Search for each method name individually to confirm it was implemented
+3. Compare the method count in your final code to your original inventory
+4. Flag any discrepancies and resolve them
+
+STEP 5: FINAL COMPLETENESS CHECK
+Perform these verification steps:
+
+1. Search your translated code for "TODO" or placeholder text
+2. Verify all imports/dependencies are included
+3. Confirm all classes extend the correct base classes
+4. Test that the code compiles/runs without errors
+5. Compare your translation against the original pseudo-code structure
+
+COMMON PITFALLS FOR AI TRANSLATION
+-----------------------------------
+
+1. ATTENTION DEGRADATION: Large files cause AI models to lose focus on middle sections
+   → Solution: Use the chunked approach above
+
+2. ASSUMING COMPLETION: AI models often think they've translated everything when they haven't
+   → Solution: Explicitly verify every method against your inventory
+
+3. PLACEHOLDER POLLUTION: AI models sometimes leave "TODO" comments or incomplete implementations
+   → Solution: Search for and resolve all placeholders before finishing
+
+4. INCONSISTENT PATTERNS: Different sections translated with different coding styles
+   → Solution: Establish coding patterns in the first chunk and maintain them throughout
+
+5. MISSING ERROR HANDLING: AI models often skip or simplify error handling logic
+   → Solution: Pay special attention to error handling patterns in the pseudo-code
+
+EXAMPLE INVENTORY FORMAT
+------------------------
+Create a checklist like this for each file:
+
+NGIO.pseudo Translation Checklist:
+□ init() method
+□ hasSession() method  
+□ hasUser() method
+□ getUser() method
+□ openPassport() method
+□ keepAlive() method
+□ checkSession() method
+□ endSession() method
+□ loadAppData() method
+□ getGatewayVersion() method
+□ loadGatewayVersion() method
+□ getCurrentVersion() method
+□ loadCurrentVersion() method
+□ getClientDeprecated() method
+□ loadClientDeprecated() method
+□ getHostApproved() method
+□ loadHostApproved() method
+□ getMedals() method
+□ loadMedals() method
+□ getMedalScore() method
+□ loadMedalScore() method
+□ getMedal() method
+□ getScoreBoards() method
+□ loadScoreBoards() method
+□ getScoreBoard() method
+□ getSaveSlots() method
+□ loadSaveSlots() method
+□ getSaveSlot() method
+□ loadGatewayDateTime() method
+□ loadGatewayTimestamp() method
+□ sendPing() method
+□ logEvent() method
+□ openOfficialUrl() method
+□ loadOfficialUrl() method
+□ openAuthorUrl() method
+□ loadAuthorUrl() method
+□ openMoreGames() method
+□ loadMoreGames() method
+□ openNewgrounds() method
+□ loadNewgrounds() method
+□ openReferral() method
+□ loadReferral() method
+□ startKeepAliveTimer() method
+□ All constants (CHECKSESSION_THROTTLE_TIME, KEEP_ALIVE_TIME)
+□ All static properties (core, lastCheckSessionTime, lastKeepAliveTime)
+
+Remember: This checklist should be created by carefully reading the ENTIRE file first.
 
 
 ================================================================================
@@ -132,7 +260,7 @@ Strongly-typed languages:
 - Use explicit types matching pseudo-code hints
 - string - String/string/str
 - number/int - int/Integer/int32/i32
-- number/float - float/double/f64
+- number/float - float/double/f64 (not used by model classes)
 - boolean - bool/boolean/Boolean
 - array - List<T>/Array<T>/Vec<T>/[]T
 - object/dictionary - Map<K,V>/Dictionary<K,V>/HashMap<K,V>
@@ -171,6 +299,20 @@ Most platforms provide HTTPS support out of the box:
 If your platform lacks HTTPS support, it cannot communicate with Newgrounds.io.
 
 THE RULE: Always use the full HTTPS URL. Don't try to use HTTP.
+
+
+NETWORK PERMISSIONS AND SECURITY POLICIES
+-----------------------------------------
+Some platforms require explicit network permissions or policy files before
+making HTTPS requests. The pseudo-code uses these generic helpers:
+
+PLATFORM NOTES:
+- Flash/AIR: load crossdomain policy files and allow network domains
+- Web browsers: no policy file, but CORS rules still apply
+- Mobile apps: ensure manifest permissions for network access
+- Desktop apps: ensure firewall or sandbox policies allow HTTPS
+
+If your platform does not require these steps, make the helpers no-ops.
 
 
 HTTP POST METHODS
@@ -349,6 +491,43 @@ OPTIONS:
    - Components list: https://www.newgrounds.io/help/components/
    - More time-consuming but gives you full control
 
+
+GENERATOR WORKFLOW (IMPORTANT)
+------------------------------
+When using the official model generator, understand which files are meant to be
+edited and which are regenerated:
+
+SCAFFOLD FILES (Convert once, then safe to edit):
+- NGIO.xxx, Core.xxx, AppState.xxx, Errors.xxx, SessionStatus.xxx
+- BaseObject.xxx, BaseComponent.xxx, BaseResult.xxx (in NewgroundsIO/)
+- Templates (object.ejs, component.ejs, etc.)
+- Partials (custom code for specific objects)
+- config.js and helpers.js
+
+These files are copied during scaffolding and translated to your language ONCE.
+After translation, you can freely edit them - they won't be overwritten.
+
+MODEL FILES (Regenerated on each build - DO NOT EDIT MANUALLY):
+- Everything in the NewgroundsIO/models/ subdirectory
+- Objects (NewgroundsIO/models/objects/Medal.xxx, User.xxx, Session.xxx, etc.)
+- Components (NewgroundsIO/models/components/Medal/unlock.xxx, etc.)
+- Results (NewgroundsIO/models/results/Medal/unlock.xxx, etc.)
+
+Note: Base classes (BaseObject, BaseComponent, BaseResult) are NOT in the models/
+subdirectory - they live in the NewgroundsIO/ directory alongside Core and AppState,
+so they are safe to edit and won't be regenerated.
+
+These model files are regenerated every time you run ngio-build. Any manual edits
+will be lost. To customize these, use partials or modify the templates instead.
+
+WORKFLOW:
+1. Run ngio-scaffold once
+2. Translate scaffold files to your language (including base classes)
+3. Customize templates for your needs
+4. Run ngio-build (regenerates NewgroundsIO/models/ only)
+5. Run ngio-build again when API changes (regenerates NewgroundsIO/models/ only)
+6. Continue editing scaffold files as needed - they're yours to maintain
+
 BASE CLASSES:
 All models extend one of three base classes:
 - BaseObject: For data objects (User, Medal, Session, etc.)
@@ -360,6 +539,9 @@ Each base class provides:
 - JSON serialization/deserialization
 - Property tracking
 - Consistent interface
+
+The base classes are scaffold files (in NewgroundsIO/, not in models/) that you
+translate once and can then edit freely. They will not be regenerated.
 
 Refer to model generator documentation for details on specific models.
 
@@ -378,6 +560,58 @@ IMPLEMENTATION PATTERN:
 
 This ensures type safety while supporting the API's flexibility.
 
+
+OBJECT CREATION
+-------------------------
+Every model instance in these skeletons is built through ObjectFactory. There is
+no second pattern to choose between, and the skeletons no longer contain the
+"IF ObjectFactory exists ... ELSE new Medal() ... END IF" branches that earlier
+revisions used.
+
+WHY THERE IS NO CHOICE HERE
+
+The factory is not an optional convenience layer - it is generated output. If you
+ran the model generator, you have one. It is emitted from the same schema as the
+models themselves, so it always covers exactly the types you built.
+
+More to the point, "direct creation" is not actually available at the places that
+matter. Look at what castToExpectedType has to work with:
+
+    CREATE itemType AS castType.substring(9)   // e.g. "Medal", from "array-of-Medal"
+    CREATE element AS ObjectFactory.CreateObject(itemType, value, this.core)
+
+itemType is a STRING, discovered at runtime. Turning it into an instance requires
+either reflection or a name-to-class lookup table - and a name-to-class lookup
+table maintained by hand is an ObjectFactory, just one that drifts out of sync
+with the schema instead of being regenerated with it. The same is true of
+Core.callComponent(), which receives "Medal.unlock" as a string.
+
+WHAT THE FACTORY GIVES YOU
+
+    ObjectFactory.CreateObject(name, data, core)     - "Medal", "Session", "Error"
+    ObjectFactory.CreateComponent(component, method, data, core)
+    ObjectFactory.CreateResult(component, method, data, core)
+
+Each one constructs with NO arguments, assigns core, then imports the data - in
+that order. The order is load-bearing: importFromObject casts nested values by
+calling back into the factory, which needs core already set to build them.
+
+Two rules that are easy to get wrong:
+
+1. Look types up by their SCHEMA name, not the emitted class name. Where a schema
+   name collides with a language built-in the generator renames the class, but the
+   lookup key does not change. Schema "Error" emits class NgioError in the
+   ActionScript ports and is still requested as CreateObject("Error").
+
+2. Match case-insensitively. Callers pass "getDateTime" for a component whose
+   class is getDatetime, and both must resolve.
+
+IF YOU ARE TRANSLATING WITHOUT A GENERATED FACTORY
+
+Write the factory first, by hand, as three switch statements over the schema
+names. Do not scatter direct constructor calls through the models instead - that
+is the same work spread across fifty files, where nothing tells you when you have
+missed a type.
 
 ================================================================================
 DEBUGGING AND TESTING
@@ -458,6 +692,122 @@ GAME ENGINES (Unity, Unreal, GameMaker, etc.)
 - Use engine's persistent storage for sessions
 - May lack native JSON and/or encryption (use plugins)
 
+TIMER PATTERNS FOR KEEP-ALIVE
+-----------------------------
+The NGIO.keepAliveTimer handles automatic session maintenance. Choose the 
+pattern that matches your platform's capabilities:
+
+PATTERN 1: Native Timers (PREFERRED)
+If your platform has timer/scheduler APIs:
+- JavaScript: setInterval(callback, milliseconds)
+- Python: threading.Timer or asyncio
+- C#: System.Threading.Timer or async Task.Delay
+- Java: ScheduledExecutorService
+- Unity: Coroutines with WaitForSeconds
+
+PATTERN 2: Manual Throttling (FALLBACK)
+If timers aren't available or reliable:
+- Set keepAliveTimer to null (disable automatic mode)
+- Use lastKeepAliveTime for manual throttling 
+- Call NGIO.keepAlive() from your game's update loop
+- Check if KEEP_ALIVE_TIME seconds have elapsed since last call
+
+PATTERN 3: No Keep-Alive (SIMPLE, NOT RECOMMENDED!)
+For simple games with short sessions:
+- Omit timer implementation entirely
+- Sessions will expire after inactivity (usually 1 hour)
+- Users will need to re-authenticate if expired
+
+URL OPENING SECURITY RESTRICTIONS
+---------------------------------
+Many platforms restrict programmatic URL opening for security:
+
+WEB BROWSERS:
+- Must be triggered by user interaction (click, touch, key press)
+- Cannot be called from timer callbacks or async responses
+- Solution: Show "Login" button that calls NGIO.openPassport()
+
+MOBILE APPS (iOS/Android):
+- May require permission declarations in manifest
+- Some app stores restrict external URL opening
+- Solution: Use in-app browser or WebView when possible
+
+DESKTOP APPLICATIONS:
+- Usually unrestricted, but may show security warnings
+- Solution: Inform user before opening external URLs
+
+GAME ENGINES:
+- Varies by platform and distribution (Steam, web, mobile)
+- Solution: Check engine documentation for URL opening APIs
+
+TIMESTAMP HANDLING VARIATIONS
+-----------------------------
+The pseudo-code uses "Timestamp" for time values. Platform translations:
+
+- JavaScript: Date object or integer (milliseconds since epoch)
+- Python: datetime object or time.time() float
+- C#: DateTime or DateTimeOffset
+- Java: Instant, LocalDateTime, or long milliseconds
+- Unity: DateTime (avoid float Time.time for network operations)
+
+Choose the type that best integrates with your platform's time APIs.
+
+PERSISTENT STORAGE PATTERNS
+---------------------------
+AppState requires persistent storage to save session IDs between app sessions.
+The pseudo-code uses generic storage functions that map to platform storage:
+
+WEB BROWSERS:
+- GET_FROM_PERSISTENT_STORAGE() → localStorage.getItem()
+- SAVE_TO_PERSISTENT_STORAGE() → localStorage.setItem()
+- CLEAR_FROM_PERSISTENT_STORAGE() → localStorage.removeItem()
+
+MOBILE APPS (iOS/Android):
+- Use platform keychain/SharedPreferences for security
+- iOS: Keychain Services or UserDefaults
+- Android: SharedPreferences or EncryptedSharedPreferences
+
+DESKTOP APPLICATIONS:
+- Windows: Registry or AppData folder files
+- macOS: Plists or Application Support folder
+- Linux: XDG config directories or dot files
+
+GAME ENGINES:
+- Unity: PlayerPrefs (automatic platform mapping)
+- Unreal: Game User Settings or Save Game system
+- GameMaker: ini_open/ini_write functions
+
+Choose storage that persists between app launches and is secure for session data.
+
+DOMAIN DETECTION PATTERNS
+-------------------------
+AppState needs to detect the current domain/host for domain-restricted apps.
+The pseudo-code uses GET_CURRENT_DOMAIN() which maps to platform APIs:
+
+WEB BROWSERS:
+- JavaScript: window.location.hostname or window.location.host
+- IMPORTANT: Extract base domain only - remove ALL subdomains
+- Examples: www.example.com → example.com, api.example.com → example.com, sub.api.example.com → example.com
+- Algorithm: Split by dots, keep only the last two components (domain + TLD)
+- Exception: Handle special cases like .co.uk (two-part TLDs) if needed for your use case
+
+MOBILE APPS:
+- iOS: Bundle.main.bundleIdentifier (app bundle ID)  
+- Android: applicationContext.packageName
+- Use consistent identifier across app versions
+
+DESKTOP APPLICATIONS:
+- May not have meaningful "domain" concept
+- Use application identifier or "localhost" as default
+- Consider command-line arguments for domain override
+
+GAME ENGINES:
+- Unity: Application.identifier or custom configuration
+- Check for runtime platform (WebGL vs standalone)
+- May need platform-specific conditional logic
+
+Use "N/A" as fallback when domain detection unavailable or not applicable.
+
 ================================================================================
 COMMON PITFALLS
 ================================================================================
@@ -496,6 +846,38 @@ COMMON PITFALLS
 ================================================================================
 BEST PRACTICES
 ================================================================================
+
+STRING CONVERSION (toString methods)
+------------------------------------
+Most model objects implement toString() for human-readable string conversion.
+This is useful for logging, debugging, and display purposes.
+
+BaseObject provides a default toString() that returns the object type name.
+Specific objects provide more meaningful output:
+
+  Error.toString()    → error message or "null"
+  Medal.toString()    → "Medal #[id] - [name]"
+  ScoreBoard.toString() → "ScoreBoard #[id] - [name]"
+  SaveSlot.toString() → "SaveSlot #[id]"
+  User.toString()     → user name or "null"
+  Score.toString()    → "Score Value: [value]"
+
+For languages that support automatic string conversion:
+  - Java: Implement toString() method (called by System.out.println)
+  - Python: Implement __str__() method (called by str() and print())
+  - C#: Override ToString() method (called by string concatenation)
+  - JavaScript: Implement toString() method (called by string context)
+  - Ruby: Implement to_s method (called by puts and string context)
+
+This allows convenient debugging:
+  - console.log(medal)  // outputs: Medal #5 - Achievement Unlocked
+  - LOG_INFO(error)     // outputs: Requested Medal does not exist
+
+Example usage in error handling:
+  IF error is not null THEN
+      LOG_ERROR("Operation failed: " + error)  // uses error.toString()
+  END IF
+
 
 CODE STYLE
 ----------
