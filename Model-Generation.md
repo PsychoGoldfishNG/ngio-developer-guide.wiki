@@ -253,23 +253,32 @@ When a property supports both single and array values, implement special setter 
    `getPropertyNameList()`
    - **Returns**: The array/list or null
 
-4. **Override prepareForJson():**
-   - Check which version is set using the `propertyNameIsArray()` helper
+   > `propertyNameIsArray` here is a placeholder standing in for the real property.
+   > The two concrete cases do **not** follow one naming rule — `Request.execute` uses
+   > `executeIsArray()` and `Response.result` uses `resultIsList()`. Match those exact
+   > names rather than regularizing them.
+
+4. **Override `toObject()`** — where the model owns its own output format:
+   - Check which version is set using the is-array helper
    - Include only the appropriate property in the returned object/dictionary
-   - Example for Request.execute property:
+   - Example:
      ```
-     FUNCTION prepareForJson(): object
-         CREATE jsonObj AS parent.prepareForJson()
-         
-         IF executeIsArray() THEN
-             SET jsonObj['execute'] TO executeList
-         ELSE IF execute is not null THEN
-             SET jsonObj['execute'] TO execute
+     FUNCTION toObject(recursive, excludeNulls): object
+         CREATE obj AS parent.toObject(recursive, excludeNulls)
+
+         IF resultIsList() THEN
+             SET obj['result'] TO resultList
+         ELSE IF result is not null THEN
+             SET obj['result'] TO result
          END IF
-         
-         RETURN jsonObj
+
+         RETURN obj
      END FUNCTION
      ```
+
+   Override `toObject()`, not `prepareForJson()`. `prepareForJson()` is defined as
+   `toObject(true, true)`, so overriding the outer one leaves the inner one wrong and
+   anything calling `toObject()` directly still gets the unfixed shape.
 
 **Example Implementation:**
 
@@ -278,7 +287,8 @@ For the **NewgroundsIO.models.objects.Request** model's `execute` property (whic
 - Properties: `execute` and `executeList`
 - Setters: `setExecute(value)` and `setExecuteList(values)`
 - Helpers: `executeIsArray()`, `getExecute()`, `getExecuteList()`
-- Override: `prepareForJson()` to output the correct format
+
+`Request` is the exception to step 4: it needs **no** serialization override at all. Its payload is assembled by the request helper, which reads these accessors directly — see [Where serialization lives](#where-serialization-lives). Implement the properties, setters and helpers; stop there.
 
 This pattern ensures type safety in strongly-typed languages while maintaining flexibility for the API's mixed-type requirements.
 
@@ -327,48 +337,47 @@ Each component object has the same structure as objects described above:
 
 When processing server responses, you'll need to create instances of the correct model classes for result objects. An Object Factory is a centralized helper that maps object/component names to their corresponding model classes, making it easy to create the right type of model from JSON data (plain objects/dictionaries).
 
-### Purpose
+The factory is **not optional**, and it is not only for response parsing. It is the single place that turns a type *name* into an instance, and several parts of the library only ever have a name: `castToExpectedType` receives `"Medal"` as a runtime string, `Core.callComponent` receives `"Medal.unlock"` as a runtime string. Without a factory those have nothing to resolve with.
 
-The factory should:
-- Map `objectType.objectName` strings to model classes (e.g., "object.User" → User class, "result.Medal.unlock" → Medal.unlock result class)
-- Create an instance of the appropriate model class when given a plain object/dictionary from JSON
-- Handle both object models and result models
+Since the factory is generated from the same schema as the models, it always covers exactly the types you built.
 
-### Implementation Pattern
+### Three methods, not one
 
-**createInstance(objectType, objectName, data)**
+Provide **three** entry points rather than a single generic one. Components and results are addressed by scope *and* method, and collapsing them into one dotted string means every caller has to reassemble a name the factory then has to take apart again.
 
-**Purpose**: Creates a model instance from plain object/dictionary data.
+| Method | Parameters | Example call |
+|---|---|---|
+| `CreateObject` | `name, data, core` | `CreateObject("Medal", medalData, core)` |
+| `CreateComponent` | `component, method, data, core` | `CreateComponent("Medal", "unlock", null, core)` |
+| `CreateResult` | `component, method, data, core` | `CreateResult("Medal", "unlock", resultData, core)` |
 
-**Parameters**:
-`objectType`
-- **Description**: The type of object ("object", "component", or "result")
-- **Type**: String
-- **Required**
+Each returns the model instance, or **null** if the name doesn't resolve. Callers must handle null — the object-model path in particular passes dotted names that deliberately have no match.
 
-`objectName`
-- **Description**: The name of the object/component (e.g., "User", "Medal.unlock")
-- **Type**: String
-- **Required**
+### The construction order is load-bearing
 
-`data`
-- **Description**: Plain object/dictionary data to populate the instance with
-- **Type**: Object/Dictionary
-- **Optional**
+All three follow the same three steps, in this order:
 
-**Returns**: Model instance of the appropriate class
+1. **Construct with no arguments.**
+2. **Assign `core`.**
+3. **Import the data**, if any was given.
 
-**Behavior**:
-- Build lookup key from objectType and objectName (e.g., "object.User", "result.Medal.unlock")
-- Look up corresponding model class in your class mapping/dictionary
-- Create new instance of that class
-- If data provided: Call `importFromObject(data)` on the instance
-- Return the instance
+Do not accept the data in the constructor. `importFromObject` casts nested values by calling back into the factory, and that nested call needs `core` already set — otherwise the level below can't build *its* nested objects, and secure components can't reach the encryption they need. Constructing with data runs the import before step 2 and breaks both.
 
-**Usage Examples**:
-- Response model might use factory to create result models from JSON data
-- Execute model might use factory to validate component types
-- [AppState](NewgroundsIO.AppState.md) might use factory when loading saved state from storage
+The `core` parameter is what makes this work, so every factory method takes it and every caller passes it.
+
+### Match on the schema name, case-insensitively
+
+Two rules that are easy to miss:
+
+- **Look up by the schema name, not the emitted class name.** These differ wherever a schema name collides with something built into your language. The schema type `Error` is emitted under a different class name in most ports (the ActionScript libraries call it `NgioError`), but it is still requested — and still reports its `objectName` — as `"Error"`.
+- **Normalize case before matching.** Callers pass `"getDateTime"` for a component whose class is `getDatetime`, and both must resolve.
+
+### Usage Examples
+- Response parsing builds result models from JSON data
+- `castToExpectedType` builds every nested object and every `array-of-X` element
+- `Core.callComponent` builds a component from a `"Scope.method"` string
+- `importFromObject` builds a throwaway default instance to read absent-property defaults from
+- [AppState](NewgroundsIO.AppState.md) builds the components it queues for `loadData`
 
 ---
 
@@ -381,26 +390,31 @@ These **object** models require special handling beyond the standard [BaseObject
 The Execute object is used to format any component data being sent to the server. This object is responsible for wrapping component instances into the format expected by the Newgrounds.io API server.
 
 #### Special Properties
+`componentModel`
+- **Description**: Reference to the component this Execute wraps
+- **Type**: Any [BaseComponent](NewgroundsIO.BaseComponent.md) model
+- **Notes**: Internal. Held so the component can be read again at send time — see the encryption timing note below.
+
 `component`
 - **Description**: The name of the component being executed (e.g., "Medal.unlock")
 - **Type**: String
-- **Derived From**: Set automatically by `setComponent()` using component's `getObjectName()`
+- **Derived From**: Set by `setComponent()` from the component's `objectName` — the full "Scope.method" path the gateway routes on
 
 `parameters`
 - **Description**: The parameters to execute the component with
 - **Type**: Object/Dictionary
-- **Derived From**: Set automatically by `setComponent()` using component's `prepareForJson()`
+- **Derived From**: Set by `setComponent()` from the component's serialized form
 
 `secure`
-- **Description**: Encrypted/encoded string containing the component and parameters (used when component.isSecure is true)
+- **Description**: Encrypted string containing the component and its parameters, used when `component.isSecure` is true
 - **Type**: String
-- **Derived From**: Created by encrypting the formatted component object using `core.encryptData()`
+- **Derived From**: Produced at **send** time, not here. See below.
 
 #### Special Methods
 
 ##### setComponent(componentModel)
 
-**Purpose**: Attaches a component model instance and formats it for server transmission.
+**Purpose**: Attaches a component model instance and records what needs to be sent.
 
 **Parameters**:
 `componentModel`
@@ -412,27 +426,17 @@ The Execute object is used to format any component data being sent to the server
 
 **Behavior**:
 - Store reference to `componentModel`
-- Call `componentModel.getObjectName()` and store as `component` property
-- If `componentModel.isSecure` is false:
-  - Call `componentModel.prepareForJson()` and store as `parameters` property
-- If `componentModel.isSecure` is true:
-  - Create temporary object/dictionary with `component` and `parameters` properties
-  - Convert temporary object/dictionary to JSON string
-  - Call **[core](NewgroundsIO.Core.md)**.`encryptData(jsonString)` and store result as `secure` property
+- Store `componentModel.objectName` as the `component` property
+- Store the component's serialized properties as the `parameters` property
+- **Do not encrypt here**, even when `componentModel.isSecure` is true
 
-##### prepareForJson() Override
+##### Encryption happens at send time, not at queue time
 
-**Purpose**: Returns properly formatted object/dictionary for JSON encoding.
+This is worth being explicit about, because encrypting inside `setComponent()` looks natural and is wrong.
 
-**Returns**: Object/dictionary formatted for API gateway
+Components can be **queued**. `queueComponent()` wraps a component in an Execute and holds it; `executeQueue()` sends the batch later. Encrypting during `setComponent()` freezes the parameters at the moment of queueing, so any change to the component between queueing and sending is silently discarded — the plaintext `parameters` update, the already-encrypted `secure` blob does not, and the server acts on the stale values.
 
-**Behavior**:
-- If component is secure (has `secure` property):
-  - Return object/dictionary with single `secure` property: `{ secure: <encrypted string> }`
-- If component is not secure:
-  - Return object/dictionary with `component` and `parameters` properties: `{ component: <name>, parameters: <object> }`
-
-**Note**: For array/list support (multiple components in one request), this method would return an array/list of formatted objects instead.
+So: `setComponent()` records the component and its parameters. The request serializer encrypts, reading the component again at that point. This also keeps `Execute` from needing an encryption dependency at all.
 
 ---
 
@@ -478,9 +482,10 @@ The `result` property supports both single and array values. Follow the Mixed Ty
 
 **Helpers**:
 
-`resultIsArray()`
+`resultIsList()`
 - Returns: Boolean - true if using list format, false if using single value
 - Behavior: Check if `resultList` is not null/empty
+- **Note the name.** The equivalent on `Request` is `executeIsArray()`. The two differ, and the inconsistency is baked into the reference implementations — match them rather than regularizing, or shared code that probes for one will miss the other.
 
 `getResult()`
 - Returns: Single [BaseResult](NewgroundsIO.BaseResult.md) instance or null
@@ -488,50 +493,59 @@ The `result` property supports both single and array values. Follow the Mixed Ty
 `getResultList()`
 - Returns: Array/list of [BaseResult](NewgroundsIO.BaseResult.md) instances or null
 
-#### Custom importFromObject() Override
+#### Response parsing lives outside the model
 
-**Purpose**: Instantiate proper result models and update app state automatically.
+Turning a raw server response into a populated Response is **not** an `importFromObject()` override. It is a distinct job with a required order of operations, and it belongs in the response helper described under [Where serialization lives](#where-serialization-lives) below.
 
-**Behavior**:
-- Extract and remove `result` property from input before calling parent (to prevent string type errors in the parent implementation)
-- Call parent's `importFromObject()` with modified input to handle standard properties
-- Check if extracted `result` property exists:
-  - If `result` is an array:
-    - Create empty results array
-    - For each item in array:
-      - Get component name from item
-      - Use Object Factory to create appropriate result model instance
-      - Call result model's `importFromObject()` with item data
-      - If `core` and `core.appState` exist: Call `core.appState.setValueFromResult(resultModel)`
-      - Add result model to results array
-    - Call `setResultList(resultsArray)`
-  - If `result` is a single object:
-    - Get component name from result object
-    - Use Object Factory to create appropriate result model instance
-    - Call result model's `importFromObject()` with result data
-    - If `core` and `core.appState` exist: Call `core.appState.setValueFromResult(resultModel)`
-    - Call `setResult(resultModel)`
+The order matters, so it is worth stating as a sequence:
+
+1. **Remove `result` from the input before the base import runs.** The base import would try to cast raw result payloads as ordinary properties and fail on them.
+2. **Run the base import** for the standard properties.
+3. **Build the typed result models.** For each entry, read its component name, ask the object factory for the matching result model, import the entry into it, and hand it to `appState.setValueFromResult()` so cached state stays in sync. Collect into a list or a single value and call the matching setter.
+4. **Propagate a response-level error down into any result that has none.** A transport-level failure produces a response error and results with empty `error` slots; without this step, callers that check only the result see no error at all.
+
+Step 4 must run **after** step 2, so it copies the typed Error model rather than the raw dictionary it came from.
+
+If the response can't be imported at all, produce an `INVALID_RESPONSE` error (code 505) rather than returning a half-built model.
 
 **Notes**:
-- Use Object Factory pattern to map component names (e.g., "Medal.unlock") to result model classes (e.g., `NewgroundsIO.models.results.Medal.unlock`)
-- Automatically calling `appState.setValueFromResult()` keeps local cached data synchronized with server responses
-- Handle cases where component name might not be recognized (fall back to generic error handling)
+- Handle an unrecognized component name gracefully — the factory returns null, which is not a crash
+- `appState.setValueFromResult()` is what keeps local cached data synchronized with server responses; skipping it means medals, scoreboards and save slots silently never update
 
-#### prepareForJson() Override
+#### toObject() Override
 
-**Purpose**: Returns properly formatted object/dictionary for JSON encoding.
+Response *does* override one serialization method, and it is `toObject()`, not `prepareForJson()`.
 
-**Returns**: Object/dictionary with correct result format
+**Purpose**: Emit the `result` property in the correct shape, since it may hold either a single result or a list.
 
 **Behavior**:
-- Get base object from parent's `prepareForJson()`
-- If `resultIsArray()` is true:
-  - Set `jsonObj['result']` to `resultList` (after calling `prepareForJson()` on each)
-- Else if `result` is not null:
-  - Set `jsonObj['result']` to `result` (after calling its `prepareForJson()`)
-- Return `jsonObj`
+- Get the base object from the parent's `toObject()`
+- If `resultIsList()` is true, set `result` to the serialized `resultList`
+- Else if `result` is not null, set `result` to the serialized `result`
+- Return the object
 
-**Note**: This ensures the response can be re-encoded to JSON with the correct structure (useful for debugging or caching).
+**Why `toObject()` and not `prepareForJson()`:** `prepareForJson()` is defined as `toObject(true, true)`. Overriding the outer one leaves the inner one wrong, so anything calling `toObject()` directly — including a parent model serializing this one as a nested value — gets the unfixed shape. Override the method that does the work.
+
+This is format selection, not serialization logic, which is why it stays on the model.
+
+---
+
+## Where serialization lives
+
+Models are declarative: properties, identity members, validation. **They do not build requests, encrypt, or parse responses.** That work lives in dedicated helpers alongside `Core`:
+
+| Job | Where it lives |
+|---|---|
+| Building the gateway request object | request helper |
+| Serializing an Execute, including encryption | request helper |
+| Parsing a raw response into typed results | response helper |
+| Selecting the output shape for a mixed-type property | the model (`Response.toObject()`) |
+
+So `Execute`, `Request` and `Response` have **no** `prepareForJson()` or `importFromObject()` overrides. They carry only genuine model methods — `setComponent`, `setExecute`/`getExecute`/`executeIsArray`, `setResult`/`getResult`/`resultIsList`.
+
+**Why:** request building needs the encryption key, the app id, the debug flag and the session id — all of which live on `Core`. Reaching them from inside a model means every model has to know about `Core`'s internals, and the encryption timing problem described under `setComponent()` becomes much easier to get wrong. Keeping the wire format in one place also means there is one file to look at when the gateway protocol changes, rather than three models to keep agreeing with each other.
+
+If your platform makes a different structure clearly better, that is a defensible deviation — but make it deliberately, and keep all of it in one place either way.
 
 ---
 
