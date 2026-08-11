@@ -456,8 +456,8 @@ Nothing.
 ### clearSession()
 
 #### Purpose:
-Signs the current user out. Called by [NGIO](NGIO) `endSession()` after the server has been told
-to end the session.
+Signs the current user out locally. Called by [NGIO](NGIO) `endSession()` immediately after the
+end-session request is sent, without waiting for the server response.
 
 #### Returns:
 Nothing.

@@ -120,7 +120,7 @@ This is a **simple data model** that does NOT extend `BaseObject`. It has no `ob
 ### Creation Context
 Instances of `SessionStatus` are created by:
 - `NewgroundsIO.AppState.getSessionStatus()` - Creates and populates a SessionStatus snapshot of the current session state
-- `NGIO.checkSession()` - Calls `AppState.getSessionStatus()` internally and returns the result to the caller
+- `NGIO.checkSession()` - Creates and populates a SessionStatus object as part of its session-check flow, using app state and server responses, then returns it to the caller
 
 ### Relationship to Session Model
 This object represents the **result of checking** a session's status, not the session itself. The actual session data is managed separately in `NGIO.appState.session` as a `NewgroundsIO.models.objects.Session` instance.

@@ -86,15 +86,15 @@ It goes on the **method**, never in the callback's own parameter list. Callback 
 
 **Callback shape**
 
-Callbacks receive `(value, error)`, with `error` null on success:
+Most callbacks receive `(value, error)`, with `error` null on success:
 
 ```
 unlock(function(medal, error) { ... }, this)
 ```
 
-Check `error` first. Most of these methods hand back a value on both paths — `Medal.unlock` returns the medal whether or not the server accepted it — so the value being non-null is **not** a success signal. `error` is the only reliable one.
+Check `error` first when it is present. Most methods hand back a value on both paths — `Medal.unlock` returns the medal whether or not the server accepted it — so the value being non-null is **not** a success signal. `error` is the reliable one on those methods.
 
-A few methods have no natural value and pass only `(error)`. Those are called out on their own pages.
+A few methods intentionally use different callback shapes (for example `(error)`-only or a single status object). Those are called out on their own pages and should be followed as documented.
 
 **Promises**
 

@@ -725,11 +725,9 @@ error otherwise, and a freshly created error if neither carries detail.
 > the very same result, so it is available from `NGIO.getMedalScore()` as soon as the callback
 > fires. A score cannot be reported and an error cannot be, so the error wins the slot.
 
-> **Unresolved:** this page previously specified an early return when `unlocked` is already
-> true, invoking the callback with `(null, null)`. The reference libraries do **not** do this —
-> they always call the server, which is harmless and returns the current medal state. Worth
-> settling deliberately: the early return saves a request but hands the developer nulls instead
-> of the medal, which is a different callback contract depending on prior state.
+> **Resolved:** do not short-circuit when `unlocked` is already true. Always call the server and
+> preserve a stable callback contract of `(medal, error)`, with the same medal instance in the
+> first slot on both success and failure.
 
 ---
 

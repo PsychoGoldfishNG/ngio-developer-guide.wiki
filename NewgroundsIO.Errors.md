@@ -194,7 +194,7 @@ These are properties that can be read globally, by any script, without creating 
         
         INVALID_APP_ID: "Invalid App ID.",
         
-        INVALID_ENCRYPTION: "An encrypted object failed to decrypt on the server. Make sure you are using the correct key, cypher, and encoding format.",
+        INVALID_ENCRYPTION: "An encrypted object failed to decrypt on the server. Make sure you are using the correct key, cipher, and encoding format.",
         
         INVALID_MEDAL_ID: "Requested Medal does not exist, or is not associated with this App ID.",
         
