@@ -56,7 +56,8 @@ These properties are inherited from BaseObject and must be defined by classes th
 - **Type**: Array/List of Strings
 - **Description**: The component's own parameters **only**
 - **Required**
-- **Notes**: **Do not include the standard BaseComponent properties.** `isSecure`, `requiresSession`, `redirect` and `browserTarget` describe how to *send* the component; they are not parameters the server accepts.
+- **Notes**: **Do not include the standard BaseComponent properties by default.** `isSecure`, `requiresSession`, and `browserTarget` describe how to *send* the component; they are not parameters the server accepts.
+- **Exception - Loader components**: `redirect` is both a transport flag and a real server parameter on `Loader.*`. For those components, include `redirect` in `propertyNames` so `redirect:false` is sent in the `parameters` payload for load-style calls.
 - `propertyNames` drives `toObject()`, and a component's `toObject()` output becomes the `parameters` block of the request. Listing the flags there ships all four to the gateway on every call.
 - `Medal.unlock` has exactly one entry: `["id"]`.
 

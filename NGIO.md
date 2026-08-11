@@ -53,7 +53,7 @@ These are properties other scripts can access but not replace.
 - **Description**: This object handles all of the complex data validation, network communication and observer-style object updates. (Making this public grants access to advanced use cases outside of this wrapper)
 - **Type**: A `NewgroundsIO.Core` instance.
 - **Notes**: 
-  - `core.executeComponent(component, callback)` executes a component model. If the component's `redirect` property is true, the component will be loaded in a new browser window (using the component's `browserTarget` property, which defaults to `'_blank'`) and the callback will not be triggered. Otherwise, the component executes normally and calls the callback when complete.
+  - `core.executeComponent(component, callback)` executes a component model. If the component's `redirect` property is true, the component will be loaded in a new browser window (using the component's `browserTarget` value as provided by the wrapper method; wrapper defaults are typically `'_blank'`) and the callback will not be triggered. Otherwise, the component executes normally and calls the callback when complete.
 
 ---
 
@@ -327,7 +327,7 @@ Nothing.
 > user is obviously still logging in. **That deadlocks the login flow.**
 >
 > `passportIsOpen` is only ever cleared by a *server response* (see
-> [AppState](NewgroundsIO.AppState) `finalizeSessionPersistenceState`). If `checkSession()`
+> [AppState](NewgroundsIO.AppState) `setValueFromResult()`). If `checkSession()`
 > returns before contacting the server whenever the flag is set, the flag can never be cleared,
 > so the login can never be observed as complete and the app polls forever.
 >

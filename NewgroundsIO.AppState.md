@@ -193,6 +193,12 @@ Loads requested state data from the server in a single request.
 - **Type**: Function
 - **Optional**
 
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
+
 #### Returns:
 Nothing. Results are delivered through the callback.
 
@@ -368,14 +374,13 @@ Nothing.
     - Compare the `id` property of the `slots` in `resultObject` with the ones in `saveSlots`.
     - For each matching pair, use `importFromObject()` to update the existing SaveSlot object with new data.
 
-- If the name is "CloudSave.setData" **or** "CloudSave.clearSlot":
+- If the name is "CloudSave.loadSlot", "CloudSave.setData" **or** "CloudSave.clearSlot":
 
   - Do the following only if the `saveSlots` property has been set (we expect people to load the slot list before saving to it):
     - Find the **SaveSlot** that has the same `id` as the `slot` in `resultObject` and use `importFromObject()` to update it with the new values.
 
-  > Both components return the same `slot` payload and are handled identically. Leaving
-  > `clearSlot` out means a cleared slot keeps reporting its old size and timestamp, so
-  > `hasData()` still returns true for a slot the server has already emptied.
+  > All three components return the same `slot` payload and are handled identically.
+  > Leaving one out causes stale slot metadata (size/timestamp/url) in cached state.
 
 - If the name is "Medal.getList":
   - If the `medals` property hasn't been set yet:

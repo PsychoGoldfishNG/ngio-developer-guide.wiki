@@ -190,6 +190,11 @@ Each property definition includes metadata to help you generate proper code, com
 - **Optional**
 - **Description**: Contains the name of another property. When that other property has a value, this property should be excluded from JSON encoding. Currently used by the Execute model for mutually exclusive properties.
 
+`extract_from`
+- **Type**: String
+- **Optional**
+- **Description**: For wrapper ergonomics, indicates this parameter can be extracted from a parent model object. Example: several components accept an `id` that can be pulled from a `Medal` or `ScoreBoard` model.
+
 `type`
 - **Type**: String
 - **Optional**
@@ -300,35 +305,60 @@ The `components` section defines all API components (actions you can execute on 
 
 For example, the "Medal" scope includes component methods like "getList", "unlock", etc.
 
-Each component object has the same structure as objects described above:
+Each component scope has this structure:
+
+`class`
+- **Type**: String
+- **Description**: The scope/class name used for generated namespaces.
 
 `description`
 - **Type**: String
-- **Description**: A text description of what the component does.
+- **Description**: A text description of the component scope.
 
-`parameters`
+`methods`
 - **Type**: Object/Dictionary
-- **Description**: Contains the parameters this component accepts, with each parameter name as a key. Uses the same Property Object structure described above.
+- **Description**: Map of component methods in this scope.
 
-`result`
-- **Type**: Object/Dictionary
-- **Description**: Defines the properties returned in a successful result. Has a `properties` key that uses the same Property Object structure.
+Each method object inside `methods` contains:
 
-`notes`
+`description`
 - **Type**: String
+- **Description**: A text description of what the component method does.
+
+`params`
+- **Type**: Object/Dictionary
+- **Description**: Parameters this component accepts, keyed by parameter name. Uses the same Property Object structure described above.
+
+`return`
+- **Type**: Object/Dictionary
 - **Optional**
-- **Description**: Additional notes on how this component may be used.
+- **Description**: Properties returned in a successful result, keyed directly by property name.
+
+`secure`
+- **Type**: Boolean
+- **Optional**
+- **Description**: Indicates the component should be encrypted before transport.
+
+`require_session`
+- **Type**: Boolean
+- **Optional**
+- **Description**: Indicates the component requires a valid authenticated session.
+
+`redirect`
+- **Type**: Boolean
+- **Optional**
+- **Description**: Indicates the component performs browser redirect behavior.
 
 **Generating Component Models**:
 - Component models should be named using the full path (e.g., `NewgroundsIO.models.components.Medal.unlock` for the Medal.unlock component)
 - Set `objectName` to the component's full path (e.g., "Medal.unlock" for the Medal.unlock component)
-- Parameters become properties of the component model
+- Parameters from `params` become properties of the component model
 - Use the schema to determine which parameters are required
 
 **Generating Result Models**:
 - Result models mirror component structure (e.g., `NewgroundsIO.models.results.Medal.unlockResult` for the Medal.unlock component)
 - Set `objectName` to match the corresponding component (e.g., "Medal.unlock" for the Medal.unlock result)
-- Properties from the `result.properties` become properties of the result model
+- Properties from `return` become properties of the result model
 - All result models extend [BaseResult](NewgroundsIO.BaseResult.md) which provides `success` and `error` properties
 
 ---
