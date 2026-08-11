@@ -1483,6 +1483,10 @@ CLASS NGIO
         NOTE: Implementation varies by platform. See IMPLEMENTATION-GUIDE.txt for timer patterns.
         
         BEHAVIOR:
+            IF keepAliveTimer is not null THEN
+                RETURN
+            END IF
+
             COMMENT: Set up repeating timer that calls keepAlive() every KEEP_ALIVE_TIME seconds
             COMMENT: This prevents active user sessions from expiring due to inactivity
             IF platform_supports_timers THEN
@@ -1493,7 +1497,7 @@ CLASS NGIO
     FUNCTION executeGatewayDateTime(callback: function, thisArg: any, returnType: string)
 
         PURPOSE: Shared body for loadGatewayDateTime / loadGatewayTimestamp / loadGatewayDate.
-        WHY: All three send the same component and differ only in what they hand back.
+        WHY: Both send the same component and differ only in what they hand back.
 
         PARAMETERS:
             callback: Function to call with (value, error)

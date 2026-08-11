@@ -1233,6 +1233,54 @@ Nothing.
 
 ---
 
+### loadGatewayDate(`callback`, `thisArg`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Gets the current server time as your platform's **native date type**.
+
+#### Parameters:
+`callback`
+- **Signature**: `callback(date, error)`
+- **Type**: Function
+- **Optional**
+
+`thisArg`
+- **Description**: Context to use as `this`/`self` when invoking the callback.
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`date`:
+- **Description**: The current server time as a native date object, or null if the load failed.
+- **Type**: Date (or your platform's equivalent), or null
+- **Required**
+
+`error`:
+- **Description**: A model containing any errors that occurred during loading, or null if everything succeeded.
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Optional**
+- **Default Value**: null
+
+#### Notes:
+- **Skip this method only if your language has no native date type.** Most callers want a date object they can format, compare or do arithmetic on — not a string to parse. Omitting it pushes that work onto every developer using your library.
+- This is the third presentation of one underlying call. `loadGatewayDateTime`, `loadGatewayTimestamp` and `loadGatewayDate` all execute `Gateway.getDatetime` and differ only in what they hand back, so implement them as thin wrappers over one shared routine rather than three copies.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+
+- Create a new `NewgroundsIO.models.components.Gateway.getDatetime` component.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result will contain `datetime` and `timestamp` values, and possibly an `error` value:
+  - Extract the `timestamp` value from the result. **It is in seconds** — scale it to whatever unit your platform's date type expects, which is milliseconds in most.
+  - Build a native date from it.
+  - Run the callback, passing the date, and either the `error` value, or null as parameters.
+
+---
+
 ### sendPing(`callback`, `thisArg`)
 **Asynchronous**: Yes
 
