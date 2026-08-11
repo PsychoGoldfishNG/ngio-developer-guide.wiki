@@ -72,11 +72,29 @@ For example, calling `App.checkSession`, even with a pre-authenticated session I
 
 Class designs in this guide use callbacks: pass a function as a parameter, and it executes when the asynchronous operation completes.
 
-Most modern languages support binding callbacks to a specific scope. If your language doesn't support `.bind()` or arrow functions, add an extra `bindTo` or `thisArg` parameter to callback methods:
+**Every method that takes a callback also takes a trailing context parameter**, named `thisArg` throughout this guide:
 
 ```
 unlock(callback, thisArg)
 ```
+
+It means: invoke the callback so that its `this` / `self` is `thisArg`. In JavaScript and ActionScript that is `callback.call(thisArg, ...)`.
+
+**Keep the parameter even if your language doesn't need it.** Languages with closures, arrow functions, or bound method references can capture context without it — there, `thisArg` is optional for the caller, who simply passes nothing and uses a closure instead. That is fine. What matters is that the *signature* stays the same across ports, so that example code, documentation and developers all move between platforms without every call site changing shape. Accept it and ignore it; don't remove it.
+
+It goes on the **method**, never in the callback's own parameter list. Callback signatures are `(value, error)` — see below.
+
+**Callback shape**
+
+Callbacks receive `(value, error)`, with `error` null on success:
+
+```
+unlock(function(medal, error) { ... }, this)
+```
+
+Check `error` first. Most of these methods hand back a value on both paths — `Medal.unlock` returns the medal whether or not the server accepted it — so the value being non-null is **not** a success signal. `error` is the only reliable one.
+
+A few methods have no natural value and pass only `(error)`. Those are called out on their own pages.
 
 **Promises**
 

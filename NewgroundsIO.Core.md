@@ -196,7 +196,7 @@ This does **not** mean the parameters are frozen — `setComponent()` records th
 
 ---
 
-### executeQueue(callback)
+### executeQueue(callback, thisArg)
 
 #### Purpose:
 Passes one or more components to the server for execution and sends back the results.
@@ -206,6 +206,12 @@ Passes one or more components to the server for execution and sends back the res
 - **Signature**: `callback(responseModel)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to invoke `callback` in. Optional in languages with closures - see [Home](Home.md#asynchronous-design-callbacks-promises-and-binding).
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing. Response will be passed to `callback`.
@@ -239,7 +245,7 @@ Nothing. Response will be passed to `callback`.
 
 ---
 
-### executeComponent(componentModel, callback)
+### executeComponent(componentModel, callback, thisArg)
 
 #### Purpose:
 Executes a single component on the server and sends back the results.
@@ -254,6 +260,12 @@ Executes a single component on the server and sends back the results.
 - **Signature**: `callback(result)`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to invoke `callback` in. Optional in languages with closures - see [Home](Home.md#asynchronous-design-callbacks-promises-and-binding).
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing. Response will be passed to `callback`.
@@ -430,7 +442,7 @@ The encrypted string, or null if encryption fails.
 ## Private Methods 
 These are methods hidden from other scripts and used only internally.
 
-### sendRequest(toExecute, openInBrowser, callback)
+### sendRequest(toExecute, openInBrowser, callback, thisArg)
 
 #### Purpose:
 Handles the communication between the client and server. Sends requests, and processes the results into local model objects.
@@ -450,6 +462,12 @@ Handles the communication between the client and server. Sends requests, and pro
 `callback`
 - **Type**: Function
 - **Optional**
+
+`thisArg`
+- **Description**: Context to invoke `callback` in. Optional in languages with closures - see [Home](Home.md#asynchronous-design-callbacks-promises-and-binding).
+- **Type**: Any
+- **Optional**
+- **Default Value**: null
 
 #### Returns:
 Nothing. Response will be passed to `callback`.

@@ -659,8 +659,7 @@ the developer's callback, so the model could not update itself before notifying 
 
 ### Medal Model
 
-#### unlock(callback)
-
+#### unlock(callback, thisArg)
 **Purpose**: Convenience wrapper for executing the Medal.unlock component using this medal's ID.
 
 **Parameters**:
@@ -761,8 +760,7 @@ error otherwise, and a freshly created error if neither carries detail.
 
 ---
 
-#### clear(callback)
-
+#### clear(callback, thisArg)
 **Purpose**: Clears all data from this save slot.
 
 **Parameters**:
@@ -791,8 +789,7 @@ error otherwise, and a freshly created error if neither carries detail.
 
 ---
 
-#### loadRaw(callback)
-
+#### loadRaw(callback, thisArg)
 **Purpose**: Downloads raw data from this save slot's URL.
 
 **Parameters**:
@@ -824,8 +821,7 @@ error otherwise, and a freshly created error if neither carries detail.
 
 ---
 
-#### load(callback)
-
+#### load(callback, thisArg)
 **Purpose**: Downloads and decodes data from this save slot.
 
 **Parameters**:
@@ -857,8 +853,7 @@ error otherwise, and a freshly created error if neither carries detail.
 
 ---
 
-#### setDataRaw(data, callback)
-
+#### setDataRaw(data, callback, thisArg)
 **Purpose**: Saves raw string data to this save slot.
 
 **Parameters**:
@@ -892,8 +887,7 @@ error otherwise, and a freshly created error if neither carries detail.
 
 ---
 
-#### setData(dataObject, callback)
-
+#### setData(dataObject, callback, thisArg)
 **Purpose**: Encodes and saves structured data to this save slot.
 
 **Parameters**:
@@ -944,8 +938,7 @@ error otherwise, and a freshly created error if neither carries detail.
 
 ### ScoreBoard Model
 
-#### getScores(filters, callback)
-
+#### getScores(filters, callback, thisArg)
 **Purpose**: Retrieves scores from this scoreboard with optional filtering.
 
 **Parameters**:
@@ -1012,8 +1005,7 @@ Note that the component instance is built by `callComponent` from the name — y
 
 ---
 
-#### postScore(value, tag, callback)
-
+#### postScore(value, tag, callback, thisArg)
 **Purpose**: Posts a new score to this scoreboard.
 
 **Parameters**:
