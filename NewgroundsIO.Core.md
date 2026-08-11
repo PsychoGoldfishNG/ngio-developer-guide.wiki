@@ -369,6 +369,22 @@ Encrypts a text value (presumably a JSON string) into an encoded string to obfus
 
 This method is public so that Execute models can use it when handling secure components, and to facilitate testing encryption functionality.
 
+> **If your platform's crypto API is asynchronous, that is fine.** Some platforms only
+> offer async encryption — a browser's `crypto.subtle` is the common case. These methods
+> may return a promise/future on such a platform, and `sendRequest()` awaits it.
+>
+> This works because **encryption only ever happens inside a network call, which is
+> already asynchronous.** Secure components are not encrypted when they are built or
+> queued — `setComponent()` records the component and its parameters, and encryption
+> happens later, during request serialization, on the send path. Nothing synchronous is
+> waiting on the result.
+>
+> That timing rule exists for a different reason (see
+> [Model Generation](Model-Generation.md#encryption-happens-at-send-time-not-at-queue-time)
+> — encrypting at queue time freezes parameters and ships stale data). Keeping to it also
+> means an async cipher costs you nothing. Prefer your platform's native crypto over
+> bundling a synchronous implementation to avoid the await.
+
 #### Parameters:
 `text`
 - **Description**: The text to encrypt (presumably a JSON string).

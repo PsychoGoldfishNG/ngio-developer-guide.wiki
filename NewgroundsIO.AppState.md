@@ -420,7 +420,7 @@ Nothing.
       - `expired` value of `session` is true (session expired).
       - `session` has a valid `user` value (login process is complete).
       
-**Note**: In strictly typed languages, the above cases may need to cast the `resultObject` to a specific result model. For example, if `objectName` is *App.checkSession*, you may need to cast it to a `NewgroundsIO.models.results.App.checkSession` instance to access its specific properties.
+**Note**: In strictly typed languages, the above cases may need to cast the `resultObject` to a specific result model. For example, if `objectName` is *App.checkSession*, you may need to cast it to a `NewgroundsIO.models.results.App.checkSessionResult` instance to access its specific properties.
 
 ---
 

@@ -326,7 +326,7 @@ Each component object has the same structure as objects described above:
 - Use the schema to determine which parameters are required
 
 **Generating Result Models**:
-- Result models mirror component structure (e.g., `NewgroundsIO.models.results.Medal.unlock` for the Medal.unlock component)
+- Result models mirror component structure (e.g., `NewgroundsIO.models.results.Medal.unlockResult` for the Medal.unlock component)
 - Set `objectName` to match the corresponding component (e.g., "Medal.unlock" for the Medal.unlock result)
 - Properties from the `result.properties` become properties of the result model
 - All result models extend [BaseResult](NewgroundsIO.BaseResult.md) which provides `success` and `error` properties
@@ -438,11 +438,13 @@ Components can be **queued**. `queueComponent()` wraps a component in an Execute
 
 So: `setComponent()` records the component and its parameters. The request serializer encrypts, reading the component again at that point. This also keeps `Execute` from needing an encryption dependency at all.
 
+It has a second benefit worth knowing about if your platform's crypto is **asynchronous** — a browser's `crypto.subtle`, for instance. Because encryption is confined to the send path, and the send path is already async, an async cipher fits without restructuring anything. `setComponent()` stays synchronous and nothing waits on a promise. See [Core](NewgroundsIO.Core.md#encryptdatatext).
+
 ---
 
 ### Result Model
 
-While the JSON schema includes a generic Result model definition, it's not intended to be instantiated directly. Instead, use the specific result model that corresponds to each component (e.g., `Medal.unlock` returns `NewgroundsIO.models.results.Medal.unlock`).
+While the JSON schema includes a generic Result model definition, it's not intended to be instantiated directly. Instead, use the specific result model that corresponds to each component (e.g., `Medal.unlock` returns `NewgroundsIO.models.results.Medal.unlockResult`).
 
 All result models extend [BaseResult](NewgroundsIO.BaseResult.md) and inherit the `success` and `error` properties.
 
@@ -774,7 +776,7 @@ error otherwise, and a freshly created error if neither carries detail.
 **Callback Parameters**:
 `result`
 - **Description**: The CloudSave.clearSlot result object
-- **Type**: `NewgroundsIO.models.results.CloudSave.clearSlot` or null
+- **Type**: `NewgroundsIO.models.results.CloudSave.clearSlotResult` or null
 - **Required**
 
 `error`
@@ -875,7 +877,7 @@ error otherwise, and a freshly created error if neither carries detail.
 **Callback Parameters**:
 `result`
 - **Description**: The CloudSave.setData result object
-- **Type**: `NewgroundsIO.models.results.CloudSave.setData` or null
+- **Type**: `NewgroundsIO.models.results.CloudSave.setDataResult` or null
 - **Required**
 
 `error`
@@ -910,7 +912,7 @@ error otherwise, and a freshly created error if neither carries detail.
 **Callback Parameters**:
 `result`
 - **Description**: The CloudSave.setData result object
-- **Type**: `NewgroundsIO.models.results.CloudSave.setData` or null
+- **Type**: `NewgroundsIO.models.results.CloudSave.setDataResult` or null
 - **Required**
 
 `error`
@@ -1035,7 +1037,7 @@ Note that the component instance is built by `callComponent` from the name — y
 **Callback Parameters**:
 `result`
 - **Description**: The ScoreBoard.postScore result object
-- **Type**: `NewgroundsIO.models.results.ScoreBoard.postScore` or null
+- **Type**: `NewgroundsIO.models.results.ScoreBoard.postScoreResult` or null
 - **Required**
 
 `error`
