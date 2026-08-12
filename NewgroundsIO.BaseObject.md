@@ -110,6 +110,25 @@ Unlike the abstract properties above, these are declared once on BaseObject itse
 
 ---
 
+## toString()
+
+**Asynchronous**: No
+
+### Purpose:
+A human-readable string for logging, debugging and display.
+
+### Parameters:
+None.
+
+### Returns:
+A string. The base implementation returns `objectName`, so a `Medal` renders as `"Medal"`.
+
+### Notes:
+- **Models are expected to override this.** The base return is a fallback, not the intended output — a `Medal` is far more useful as `"Medal #5 - Hard Boiled"` than as `"Medal"`. The generator's per-model partials override it for exactly this reason, so leaving it off the base class breaks every one of those overrides.
+- Implement it as whatever your language uses for automatic string conversion (`toString`, `__str__`, `Display`/`ToString`, and so on) so interpolation and log statements pick it up without callers asking.
+
+---
+
 ## Do not add a class-resolution hook
 
 You may see a `getClassByName()` method in reference implementations — a protected placeholder that returns null. It is dead code: nothing calls it, and one of the two ActionScript libraries omits it entirely. Do not port it, and do not build per-subclass class resolution.
