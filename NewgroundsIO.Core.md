@@ -462,6 +462,20 @@ Two tests to write from it:
   byte**. Only possible if your cipher lets you inject an IV; if it doesn't, a round-trip test
   (encrypt with a random IV, decrypt your own output) is the fallback.
 
+**RC4.** Same provenance — sent to the gateway and accepted, unlocking medal `83010`.
+
+| | |
+|---|---|
+| Key (Base64) | `UtKQ/4YaJ9qxl/0k1qPjMQ==` |
+| Key (hex, 16 bytes) | `52d290ff861a27dab197fd24d6a3e331` |
+| Plaintext (54 bytes, UTF-8) | `{"component":"Medal.unlock","parameters":{"id":83010}}` |
+| **Output (Base64)** | `tMy4enlweAljLzb8Aiab3ErWHjz2gLpMSjEJIzf6oFigx+TkV3sXabO2p5g3Rtf9TseZRcXo` |
+
+RC4 is symmetric, so one test covers both directions: encrypting the plaintext must reproduce
+the output exactly, and decrypting the output must reproduce the plaintext. Note the
+ciphertext is **54 bytes — identical to the plaintext length**, which is the quickest way to
+confirm you have added neither an IV nor padding.
+
 > **The plaintext is the execute object**, not the whole request: `component` and `parameters`
 > only. No `echo`, no `session_id`, no `app_id` — those stay outside, on the request. The
 > encrypted string is then wrapped as `{"secure": "<output>"}` in place of the execute object.
@@ -575,6 +589,23 @@ model's properties. Emit exactly:
 Sending `debug: false` or `session_id: null` is not equivalent to omitting them. In particular
 a debug-flagged request is validated differently by the server, so emitting the key
 unconditionally changes behavior for every release build.
+
+**What a real request looks like on the wire.** Two captures the gateway accepted, useful for
+comparing against your own serializer's output. A debug build:
+
+```json
+{"debug":true,"execute":{"secure":"kItsdTH/pUWSGRdb…"},"session_id":"41589509.7dafbc65…","app_id":"61512:1uYiEl7d"}
+```
+
+and a non-debug build of the same call — note that `debug` is **absent entirely**, not `false`:
+
+```json
+{"execute":{"secure":"tMy4enlweAlj…"},"session_id":"08455866.2945faa3…","app_id":"59735:NNSlBwZV"}
+```
+
+Both omit `echo`, which was never set. Key order does not matter. The secure component's
+execute object has been replaced wholesale by `{"secure": "…"}` — see
+[encryptData](#encryptdatatext) for what is inside it.
 
 **Send the request:**
 - Choose your HTTP method:
