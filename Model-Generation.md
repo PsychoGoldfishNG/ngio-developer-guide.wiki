@@ -393,7 +393,11 @@ All three follow the same three steps, in this order:
 
 Do not accept the data in the constructor. `importFromObject` casts nested values by calling back into the factory, and that nested call needs `core` already set — otherwise the level below can't build *its* nested objects, and secure components can't reach the encryption they need. Constructing with data runs the import before step 2 and breaks both.
 
-The `core` parameter is what makes this work, so every factory method takes it and every caller passes it.
+The `core` parameter is what makes this work, so every factory method takes it and every caller that has one passes it.
+
+> **`data` and `core` are optional, and default to null.** In a language with required parameters, declare them that way rather than forcing callers to invent values.
+>
+> The case that needs this is [Errors](NewgroundsIO.Errors.md)`.getError()`, which builds an `Error` model as `CreateObject("Error", null, null)`. `Errors` is a **static** class — it has no instance and no way to obtain a `core`. That is fine, because an `Error` model has no nested objects, so it never needs one to build children. It is the one deliberate exception to "every caller passes it"; do not thread a `core` into a static class to satisfy the rule.
 
 ### Match on the schema name, case-insensitively
 

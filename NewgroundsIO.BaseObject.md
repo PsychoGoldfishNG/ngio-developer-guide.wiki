@@ -260,15 +260,18 @@ The value cast to the appropriate type (native type, model instance, or array).
 
 #### The `castTypes` value format
 
-`castTypes` maps a property name to a **string**, and the strings are matched exactly. There are three forms:
+`castTypes` maps a property name to a **string**, and the strings are matched exactly. There are four forms:
 
 | Form | Example | Meaning |
 |---|---|---|
 | A model name | `"Medal"` | Build one instance of that model |
 | `array-of-` + a model name | `"array-of-Score"` | Build an array of that model |
 | A primitive name | `"number"`, `"string"`, `"boolean"` | Coerce to that native type |
+| `"Array"` | `"Array"` | Pass the array through **uncast** |
 
 The array prefix is exactly `array-of-` — nine characters, stripped by position to get the item type. Do not substitute `Array<Medal>`, `Medal[]`, or any other spelling; nothing parses those.
+
+**`"Array"` is not a model name**, despite looking like one. The generator emits it for a property declared as an array with no element type, and there are two in the current schema: `Execute.parameters` and `Result.data`. Both hold arbitrary component-shaped data that has no model to cast to. The final branch below has to exclude it explicitly, or the factory gets asked for a model class called `"Array"` and the property comes back null.
 
 In practice you will mostly emit the first two. JSON already delivers primitives correctly typed, so the reference implementations declare object and array casts only, and leave primitives out of the map entirely. Declare them if your language needs the explicit coercion.
 
@@ -283,7 +286,9 @@ In practice you will mostly emit the first two. JSON already delivers primitives
   - Convert to string and return
 
 - If cast type is `"number"`:
-  - Convert to your language's **widest** numeric type and return. Do not truncate to an integer — `number` covers both integer and float properties, and truncating corrupts every float the API returns: score values, medal point values, unix timestamps.
+  - Convert to your language's **widest** numeric type and return. Do not truncate to an integer here.
+  - To be precise about why: every numeric property in the current schema is declared `int` — there is no `float` anywhere in it, `Score.value`, `Medal.value` and `SaveSlot.timestamp` included — so truncating would not corrupt anything *today*. The cast path stays wide because `"number"` is a single cast type standing in for whatever the schema declares, and widening costs nothing while narrowing silently loses data the day a float appears.
+  - **This is about the cast, not about your model property types.** Generate those from the schema's own `int`/`float` distinction, so `Medal.id` stays an integer in your public API rather than becoming a float on the strength of this rule.
 
 - If cast type is `"boolean"`:
   - If the value is a string, return whether it equals `"true"` (case-insensitive)
@@ -295,6 +300,9 @@ In practice you will mostly emit the first two. JSON already delivers primitives
   - If `value` is an array: for each element, build an instance of the item type from it via the object factory and append. Non-object elements are appended unchanged.
   - Else if `value` is a single object: build one instance and return a one-element array. The gateway sends a bare object rather than a list when a collection has exactly one member, so this is a normal case, not a defensive one.
   - Else: return an empty array
+
+- If cast type is `"Array"`:
+  - Return `value` unchanged. This is the uncast pass-through described above — it must be tested **before** the model-name branch below, or the factory is asked for a class named `"Array"`.
 
 - Otherwise the cast type names a model:
   - If `value` is an object (and not an array), build an instance of that model from it via the object factory and return it

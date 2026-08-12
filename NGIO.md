@@ -661,16 +661,17 @@ Nothing.
 **Asynchronous**: No
 
 #### Purpose:
-Gets the cached deprecation status, or null if not yet loaded.
+Gets the cached deprecation status.
 
 #### Parameters:
 None.
 
 #### Returns:
 `clientDeprecated`:
-- **Description**: True if the local build version differs from the server's current version, or null if not yet loaded.
-- **Type**: Boolean or null
+- **Description**: True if the local build version differs from the server's current version.
+- **Type**: Boolean
 - **Required**
+- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState.md) defaults `clientDeprecated` to `false`, and this getter only returns that property — it has nowhere to introduce a null. Use `hasLoaded('currentVersion')` to distinguish "not loaded yet" from "loaded and false". See the note under [getMedalScore](#getmedalscore) on which of these getters are genuinely nullable.
 
 #### Behavior:
 - If `core` is not set, throw an error.
@@ -723,16 +724,17 @@ Nothing.
 **Asynchronous**: No
 
 #### Purpose:
-Gets the cached host approval status, or null if not yet loaded.
+Gets the cached host approval status.
 
 #### Parameters:
 None.
 
 #### Returns:
 `hostApproved`:
-- **Description**: True if the current hostname is approved to run this app, or null if not yet loaded.
-- **Type**: Boolean or null
+- **Description**: True if the current hostname is approved to run this app.
+- **Type**: Boolean
 - **Required**
+- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState.md) defaults `hostApproved` to `true` — "assume approved until the server says otherwise" — and this getter only returns that property. Use `hasLoaded('hostApproved')` to distinguish "not loaded yet" from "loaded and approved". See the note under [getMedalScore](#getmedalscore).
 
 #### Behavior:
 - If `core` is not set, throw an error.
@@ -854,20 +856,47 @@ Nothing.
 **Asynchronous**: No
 
 #### Purpose:
-Gets the cached total medal score, or null if not yet loaded.
+Gets the cached total medal score.
 
 #### Parameters:
 None.
 
 #### Returns:
 `medalScore`:
-- **Description**: The user's total medal score, or null if not yet loaded.
-- **Type**: Integer, or null
+- **Description**: The user's total medal score.
+- **Type**: Integer
 - **Required**
+- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState.md) defaults `medalScore` to `0`, and this getter only returns that property. Use `hasLoaded('medalScore')` to distinguish "not loaded yet" from "loaded and zero".
 
 #### Behavior:
 - If `core` is not set, throw an error.
 - Return `core.appState.medalScore`.
+
+> ### Which cached getters are nullable, and why it is not uniform
+>
+> The split is deliberate, and it follows the AppState defaults rather than any rule about
+> getters. Each of these getters is specified as a bare "return `core.appState.<property>`",
+> so none of them can introduce a null the state does not already hold.
+>
+> | Getter | AppState default | Nullable |
+> |---|---|---|
+> | `getMedalScore()` | `0` | no |
+> | `getHostApproved()` | `true` | no |
+> | `getClientDeprecated()` | `false` | no |
+> | `getGatewayVersion()` | `null` | **yes** |
+> | `getCurrentVersion()` | `null` | **yes** |
+> | `getMedals()` | `null` | **yes** |
+> | `getScoreBoards()` | `null` | **yes** |
+> | `getSaveSlots()` | `null` | **yes** |
+>
+> The first three have a meaningful value before any load — a zero score, an app assumed
+> approved, a build assumed current — so they are typed non-null. The rest have no sensible
+> pre-load value, so they stay null until the server supplies one.
+>
+> **`hasLoaded()` is the "has this been loaded" test in both halves.** Do not add a null
+> return to the first three to signal not-loaded: that is a second way to express something
+> `hasLoaded()` already answers, and in a typed language it forces every caller to unwrap a
+> value that is never actually absent.
 
 ---
 
