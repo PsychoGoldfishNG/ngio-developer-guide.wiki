@@ -412,6 +412,66 @@ String - The encrypted/encoded data.
   - Encode it to a string using Base64 or Hexadecimal encoding
 - Return the encrypted/encoded string
 
+#### The exact byte layout
+
+Every one of these choices produces a payload the server rejects with error `201`
+(`INVALID_ENCRYPTION`) if you get it wrong — and `201` is also what a wrong key produces, so
+the failures are indistinguishable. Get them from here rather than guessing.
+
+**The key is Base64.** Decode `encryptionKey` to bytes before use. For AES-128 that yields
+exactly **16 bytes** — `qsqKxz5dJouIkUNe3NBppQ==` decodes to 16, which is the giveaway.
+Using the ASCII bytes of the key *string* is the obvious wrong turn and fails with `201`.
+
+**AES-128-CBC:**
+
+1. Generate a **random 16-byte IV** for every call. Do not reuse one, and do not use a fixed IV.
+2. Encrypt the UTF-8 bytes of `text` with AES-128 in **CBC** mode, **PKCS#7** padding.
+3. Concatenate **IV bytes first, then ciphertext bytes**.
+4. Base64-encode that concatenation **as one unit**. Do not encode the two halves separately.
+
+Decryption is the mirror: Base64-decode, take the first 16 bytes as the IV, the rest as
+ciphertext.
+
+**RC4:** Base64-decode the key the same way, encrypt the plaintext bytes, Base64-encode the
+result. There is no IV and no padding.
+
+#### Test vectors
+
+These let you verify your cipher **offline**, which is otherwise impossible — the only other
+oracle is the live gateway answering yes or no.
+
+**AES-128-CBC.** This exact payload was sent to the gateway and accepted (it unlocked medal
+`88364` and returned `success: true`), so it is the format the server accepts rather than
+merely the format one library produces.
+
+| | |
+|---|---|
+| Key (Base64) | `1FjdwbrBGZ4oBZuMPhXqBQ==` |
+| Key (hex, 16 bytes) | `d458ddc1bac1199e28059b8c3e15ea05` |
+| Plaintext (54 bytes, UTF-8) | `{"component":"Medal.unlock","parameters":{"id":88364}}` |
+| IV (hex, 16 bytes) | `908b6c7531ffa5459219175b27ed32fe` |
+| Padding | PKCS#7, 10 bytes of `0x0a` |
+| **Output (Base64)** | `kItsdTH/pUWSGRdbJ+0y/v9hKfd3JYAUoiye4QP/oOdMuCUyRwJ/NLpPCyP21nVhMSV74ZbV8aNT47BkzAxgJ+Mw3dGhy3TFYi8MnDYE6xo=` |
+
+Two tests to write from it:
+
+- **Decrypt** (the important one): key + output → must produce exactly that plaintext. This
+  single assertion exercises key decoding, IV extraction, CBC mode, PKCS#7 padding and Base64
+  in one go. It needs no IV control, so it works against any implementation.
+- **Encrypt with a pinned IV**: feeding the IV above must reproduce the output **byte for
+  byte**. Only possible if your cipher lets you inject an IV; if it doesn't, a round-trip test
+  (encrypt with a random IV, decrypt your own output) is the fallback.
+
+> **The plaintext is the execute object**, not the whole request: `component` and `parameters`
+> only. No `echo`, no `session_id`, no `app_id` — those stay outside, on the request. The
+> encrypted string is then wrapped as `{"secure": "<output>"}` in place of the execute object.
+
+> **Non-ASCII: encrypt UTF-8 bytes, not UTF-16 code units.** Medal unlocks are pure ASCII so
+> this never comes up there, but `CloudSave.setData` payloads and scoreboard tags carry user
+> text. A language whose "characters" are UTF-16 code units will silently produce one byte
+> where UTF-8 needs two — `é` (U+00E9) is the cheapest case to test. Encode the string to
+> UTF-8 bytes explicitly before the cipher sees it.
+
 ---
 
 ### encryptObject(obj)
