@@ -485,6 +485,17 @@ confirm you have added neither an IV nor padding.
 > text. A language whose "characters" are UTF-16 code units will silently produce one byte
 > where UTF-8 needs two — `é` (U+00E9) is the cheapest case to test. Encode the string to
 > UTF-8 bytes explicitly before the cipher sees it.
+>
+> **Telling the two non-ASCII failures apart.** They look similar from the outside and have
+> nothing to do with each other:
+>
+> | Symptom | Cause | Whose |
+> |---|---|---|
+> | Error `201`, or a tag stored as mojibake | encrypting UTF-16 code units instead of UTF-8 bytes | **yours** — fix the encoding |
+> | Error `1267` on a character above U+FFFF | the tag column is `utf8mb3`, which is BMP-only | **the server's** — see [Model Generation](Model-Generation.md#postscorevalue-tag-callback-thisarg) |
+>
+> Reaching `1267` is actually confirmation that your cipher is correct: the payload had to
+> decrypt and parse before any query could run.
 
 ---
 

@@ -1050,6 +1050,7 @@ Note that the component instance is built by `callComponent` from the name — y
 - **Description**: Optional tag for categorizing the score
 - **Type**: String
 - **Optional**
+- **Notes**: See the character-range limit below — this value is stored and compared server-side.
 
 `callback`
 - **Signature**: `callback(result, error)`
@@ -1057,6 +1058,35 @@ Note that the component instance is built by `callComponent` from the name — y
 - **Optional**
 
 **Returns**: Nothing (or Promise if using Promise pattern)
+
+> ### ⚠️ Score tags are limited to the Basic Multilingual Plane
+>
+> The tag column is `utf8mb3` server-side, which holds **U+0000 through U+FFFF** — the entire
+> BMP. That covers accented Latin, CJK, Cyrillic, Greek, Arabic, Hebrew and essentially every
+> writing system in ordinary use.
+>
+> Characters **above U+FFFF** — which in practice means emoji and other astral-plane symbols —
+> cannot be stored, and the gateway returns error **`1267` ("Cannot perform query")** rather than
+> a clean validation error. This is a genuine server-side constraint, not a client bug, and it
+> affects **every** implementation equally.
+>
+> It applies to both directions:
+>
+> | | |
+> |---|---|
+> | `ScoreBoard.postScore` `tag` | writing a tag |
+> | `ScoreBoard.getScores` `tag` | filtering on one |
+>
+> **What your port should do:** encode the full BMP correctly, and do not attempt to work around
+> the ceiling by silently stripping or substituting characters — that turns a visible server
+> error into invisible data loss. If you want to fail earlier and more clearly than `1267`, a
+> pre-flight check for surrogate pairs is a reasonable addition, but keep it a *reported* error.
+>
+> **Do not confuse this with an encoding bug.** Getting `1267` means your payload decrypted and
+> parsed correctly and reached the database — everything on the client worked. An encoding fault
+> looks different: error `201` (`INVALID_ENCRYPTION`), or a tag that stores as mojibake. See
+> [Core](NewgroundsIO.Core.md#encryptdatatext) on encrypting UTF-8 bytes rather than UTF-16 code
+> units, which is a real client-side trap in languages whose "characters" are UTF-16 units.
 
 **Callback Parameters**:
 `result`
