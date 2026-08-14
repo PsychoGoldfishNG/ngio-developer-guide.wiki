@@ -721,8 +721,11 @@ names the method the caller actually used, and so a large object is not encoded 
 **`ScoreBoard.getScores` forwards rather than refuses.** A board loaded from another app keeps
 reading from that app, so when `isForeign()` is true, set `componentParams.app_id` to
 `foreignAppId`. Without it the gateway looks the board id up against *this* app and rejects it.
-Also skip the `social` filter for a foreign board: it selects the current user's friends who
-have played *this* app, which says nothing about who has played the other one.
+
+Every other filter still applies unchanged, **including `social`** — do not gate that on
+`isForeign()`. The friends list is a site-wide relation rather than a per-app one, so "me and my
+friends" means the same thing on another app's board, and a social leaderboard shared across a
+series of games is one of the main things cross-app reads are for.
 
 ---
 

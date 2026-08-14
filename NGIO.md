@@ -1234,7 +1234,9 @@ Load scores from a scoreboard belonging to another app.
 - **Required**
 
 `filters`
-- **Description**: Optional `period` / `limit` / `skip` / `tag` / `user_id` / `user_name` filters, validated exactly as `ScoreBoard.getScores` validates them. `social` is **not** supported here — it filters to the current user's friends who have played *this* app, which is meaningless for another app's scores.
+- **Description**: Optional `period` / `limit` / `skip` / `tag` / `social` / `user_id` / `user_name` filters, validated exactly as `ScoreBoard.getScores` validates them.
+
+  `social` works here, and is one of the better reasons to use this method. The friends list is a **site-wide** relation rather than a per-app one, so "me and my friends" means the same thing on another app's board — which is exactly what a shared leaderboard across a series of games needs. It still requires a session, since the gateway ignores `social` when it cannot tell who you are.
 - **Type**: Object
 - **Optional**
 
