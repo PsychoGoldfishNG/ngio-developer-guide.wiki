@@ -1063,15 +1063,13 @@ error otherwise, and a freshly created error if neither carries detail.
 
 **Why `limit` throws instead of clamping:** a board can hold far more than 100 scores, so an unchecked request for 500 comes back short with no indication that the rest were never considered — which looks exactly like a board that only has 100 entries. Throwing at the call site turns a wrong result into an immediate, obvious error.
 
-> **Measured, not assumed.** Against a gateway with the clamp enabled, `limit: 500` returns exactly 100 rows and reports `limit: 100`; `limit: 0` reports `limit: 1`. Note the clamp is a **server-side change that has not shipped everywhere** — a gateway without it passes `limit` through unchanged and returns an empty list for `limit: 0`. The library rule is the same either way, and is in fact more valuable before the clamp exists: without it, `limit: 0` silently returns nothing at all.
+> **Measured, not assumed.** `limit: 500` returns exactly 100 rows and reports `limit: 100`; `limit: 0` reports `limit: 1`. Verified against a board holding more than 100 scores — on a smaller board the row count proves nothing, since "at most 100" is satisfied trivially.
 
 > **Match the server's bounds, not its behavior.** Use the same 1–100 range the gateway clamps to, but fail instead of clamping. The values agree; the reaction deliberately does not.
 >
 > **The JavaScript reference library does not do this** — its `getScores` forwards the caller's options with no bounds check and no default. That is a known gap in that library, not a correction to this rule. Follow the rule; do not copy `NewgroundsIO-JS` here.
 
 **`skip` is not bounded and pagination is not capped.** Boards can hold an unbounded number of rows, so `skip: 500` is a legitimate request that returns real scores. Pass `skip` through untouched — the 1–100 rule applies to page *size* only, never to how far into the list you can page.
-
-> **Do not treat the echoed `skip` as a round-trip of what you sent.** Some gateways report it one higher than requested — send `skip: 0` and the result carries `skip: 1`, send `500` and it carries `501` — which reads as a 1-based internal offset rather than the parameter coming back. Track your own pagination offset in the caller; do not read it back from the result and add to it, or every page will drift.
 
 **Behavior**:
 - Start `componentParams` empty
