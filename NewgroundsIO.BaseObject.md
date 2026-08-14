@@ -90,6 +90,16 @@ Unlike the abstract properties above, these are declared once on BaseObject itse
 - **Default Value**: null
 - **Notes**: Populated by a dedicated branch in `importFromObject()`, **not** through `castTypes` — it exists on every model rather than being declared per-model.
 
+### foreignAppId
+- **Type**: String, or null
+- **Description**: The App ID this object's data was loaded from, when it came from a **different** app than the one this client is running as. Null for ordinary local data, which is the overwhelmingly common case.
+- **Default Value**: null
+- **Notes**: Set by NGIO's `loadExternal*` methods, on the returned model and everything nested inside it.
+
+  It exists because a model returned by a cross-app read is otherwise indistinguishable from a local one, while behaving very differently. Cross-app access is **read-only**: no component that writes accepts an `app_id`, so calling one on a foreign object sends that object's id against *your* app.
+
+  Read it through `isForeign()` rather than testing it directly, and see `assertNotForeign()` for how the write methods enforce it.
+
 ### parent
 - **Type**: `BaseObject`, or null
 - **Description**: The model this one is nested inside, if any
@@ -139,6 +149,60 @@ The object factory owns name-to-class resolution completely. A second mechanism 
 
 ## Public API
 These are methods other scripts can access.
+
+### isForeign()
+
+#### Purpose:
+Returns true if this object's data was loaded from another app.
+
+#### Parameters:
+None.
+
+#### Returns:
+Boolean — true when `foreignAppId` is set to a non-empty string.
+
+#### Notes:
+Prefer this to testing `foreignAppId` directly. It treats an empty string the same as null, so a stamp that never took cannot read as a foreign object — which would block ordinary **local** writes and break the game.
+
+---
+
+### assertNotForeign(`action`, `consequence`)
+
+#### Purpose:
+Refuses a write on an object that was loaded from another app. Called at the top of every write method, before any work is done and before anything is sent, so a mistake surfaces at the call site rather than as a puzzling gateway error later.
+
+#### Parameters:
+`action`
+- **Description**: Name of the refused method, e.g. `"unlock()"`
+- **Type**: String
+- **Required**
+
+`consequence`
+- **Description**: One sentence describing what would have happened
+- **Type**: String
+- **Required**
+
+#### Returns:
+Nothing. Throws if `isForeign()` is true.
+
+#### Notes:
+**Call it from**: `Medal.unlock`, `ScoreBoard.postScore`, `SaveSlot.saveData`, `SaveSlot.saveDataRaw`, `SaveSlot.clearData`.
+
+**Do not call it from reads.** `SaveSlot.loadDataRaw` fetches the absolute URL the server returned with the slot, so it needs no app context and works cross-app unchanged. `ScoreBoard.getScores` forwards the `app_id` instead — see [Model-Generation](Model-Generation).
+
+> **Throw — do not report through the callback.** Calling a write on a foreign object is a programming error, not a runtime condition the caller can recover from. Every write method takes an **optional** callback, so an error delivered that way is silently discarded by exactly the callers most likely to make the mistake.
+
+> **Why this matters most for CloudSave.** Medal and scoreboard ids are globally unique, so a misdirected write is rejected by the gateway — confusing, but harmless. `SaveSlot.id` is a per-app **slot number**, and every app has a slot 1. Writing through a foreign slot therefore **succeeds**, silently overwriting the player's own save data. This check is the only thing standing between a cross-app read and real data loss. Do not skip it as a nicety.
+
+The thrown message should name the object, the app it came from, the method refused and the consequence — a porter's users read that message, not the source:
+
+```
+SaveSlot #1 was loaded from app 39685:NJ1KkPGb, not this one, and saveData() writes
+through this app's session. Slot numbers are per-app, so this would overwrite THIS
+app's slot 1 instead. Cross-app access is read-only - see the NGIO.loadExternal* methods.
+```
+
+---
 
 ### importFromObject(`importObject`)
 

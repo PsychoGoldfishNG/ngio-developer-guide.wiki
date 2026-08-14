@@ -691,6 +691,41 @@ the developer's callback, so the model could not update itself before notifying 
 
 ---
 
+### Every write method refuses foreign objects
+
+Models returned by a cross-app read carry `foreignAppId` (see
+**[BaseObject](NewgroundsIO.BaseObject)**). Cross-app access is **read-only** — no component
+that writes accepts an `app_id` — so every write method starts by calling
+`assertNotForeign(action, consequence)`, which throws when the object came from another app.
+
+| Method | Guarded | Why |
+|---|---|---|
+| `Medal.unlock` | **Yes** | Would send a foreign medal id against this app → error 202 |
+| `ScoreBoard.postScore` | **Yes** | Would send a foreign board id against this app → error 203 |
+| `SaveSlot.saveData` | **Yes** | See below — this one succeeds |
+| `SaveSlot.saveDataRaw` | **Yes** | Same, at the level below `saveData` |
+| `SaveSlot.clearData` | **Yes** | Same, destructively |
+| `SaveSlot.loadDataRaw` | No | Reads an absolute URL; needs no app context |
+| `ScoreBoard.getScores` | No | Forwards `app_id` instead — see below |
+
+Guard at the **top** of each method, before any work and before anything is sent, so the
+mistake surfaces at the call site. `saveData` is guarded as well as `saveDataRaw` so the error
+names the method the caller actually used, and so a large object is not encoded before failing.
+
+> **The `SaveSlot` guards are not optional.** Medal and scoreboard ids are globally unique, so
+> an unguarded write there is merely *rejected* — confusing, but harmless. `SaveSlot.id` is a
+> per-app **slot number**, and every app has a slot 1. An unguarded write through a foreign slot
+> therefore **succeeds**, silently overwriting the player's own save. A port that skips this
+> check has a data-loss bug, not a missing nicety.
+
+**`ScoreBoard.getScores` forwards rather than refuses.** A board loaded from another app keeps
+reading from that app, so when `isForeign()` is true, set `componentParams.app_id` to
+`foreignAppId`. Without it the gateway looks the board id up against *this* app and rejects it.
+Also skip the `social` filter for a foreign board: it selects the current user's friends who
+have played *this* app, which says nothing about who has played the other one.
+
+---
+
 ### Medal Model
 
 #### unlock(callback, thisArg)

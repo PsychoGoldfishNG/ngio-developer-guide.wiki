@@ -365,7 +365,39 @@ Nothing.
   - Set the `hostApproved` property to `resultObject`'s `host_approved` value.
   - Call `markLoaded('hostApproved')`.
 
+> **Results describing another app's data must be rejected outright.** Four components
+> accept an `app_id` parameter, letting an approved app read a *different* app's data:
+> `Medal.getList`, `ScoreBoard.getScores`, `CloudSave.loadSlot` and `CloudSave.loadSlots`.
+> Their results echo that id back in an `app_id` property, and leave it empty for ordinary
+> local calls — so the server identifies foreign data for you, and no request-to-response
+> correlation is needed.
+>
+> Before applying any branch below, check for that. This object models **one** app: the one
+> the client is running as. Caching a foreign medal list would replace the local list
+> wholesale and mark it loaded, so `getMedals()` would hand the game somebody else's medals
+> as its own. The same applies to save slots, where the corruption is silent and persists
+> for the rest of the session.
+>
+> The caller still receives the foreign result normally — it is only barred from these
+> caches. The session bookkeeping at the end still runs either way, since it concerns who
+> is signed in rather than which app the payload described.
+
+> **A failed component still arrives here.** When a call fails, the server returns a
+> result model carrying an error and *no payload* — a rejected `Medal.unlock` has no
+> `medal`, a rejected `Medal.getList` has no `medals`. Every branch below therefore has
+> to check its payload before caching or merging it.
+>
+> This is not defensive padding. Skipping the check crashed the ActionScript 3 library
+> with a null dereference on any rejected medal unlock, and because the throw escaped
+> `setValueFromResult()`, everything after it was skipped — including the session
+> bookkeeping at the end, and in a batched request, every remaining result. The error
+> was then reported to the developer as a generic "invalid response from server",
+> hiding the real message the gateway had sent.
+
 - If the name is "CloudSave.loadSlots":
+  - **If `resultObject` has no `slots` value, stop here.** The call failed; caching
+    nothing and marking the property loaded would make `hasLoaded('saveSlots')` answer
+    true for data that never arrived.
   - If the `saveSlots` property hasn't been set yet:
     - Set the `saveSlots` property to `resultObject`'s `slots` value.
     - Call `markLoaded('saveSlots')`.
@@ -376,13 +408,14 @@ Nothing.
 
 - If the name is "CloudSave.loadSlot", "CloudSave.setData" **or** "CloudSave.clearSlot":
 
-  - Do the following only if the `saveSlots` property has been set (we expect people to load the slot list before saving to it):
+  - Do the following only if the `saveSlots` property has been set (we expect people to load the slot list before saving to it) **and `resultObject` has a `slot` value**:
     - Find the **SaveSlot** that has the same `id` as the `slot` in `resultObject` and use `importFromObject()` to update it with the new values.
 
   > All three components return the same `slot` payload and are handled identically.
   > Leaving one out causes stale slot metadata (size/timestamp/url) in cached state.
 
 - If the name is "Medal.getList":
+  - **If `resultObject` has no `medals` value, stop here** (see the note above).
   - If the `medals` property hasn't been set yet:
     - Set the `medals` property to `resultObject`'s `medals` value.
     - Call `markLoaded('medals')`.
@@ -396,6 +429,12 @@ Nothing.
   - Call `markLoaded('medalScore')`.
 
 - If the name is "Medal.unlock", we'll need to update the affected medal in our `medals` list, and store the updated medal score:
+
+  - **If `resultObject` has no `medal` value, stop here.** The unlock was rejected — an
+    unknown medal id, or no session. Reading `medal.id` at that point is the null
+    dereference described above, and `medal_score` will be sitting at its `0` default,
+    so applying it would wipe the cached total.
+
   - Set the `medalScore` property to `resultObject`'s `medal_score` value.
   - Call `markLoaded('medalScore')`.
 
@@ -404,6 +443,7 @@ Nothing.
     - Find the **Medal** that has the same `id` as the `medal` in `resultObject` and use `importFromObject()` to update it with the new values.
 
 - If the name is "ScoreBoard.getBoards":
+  - **If `resultObject` has no `scoreboards` value, stop here** (see the note above).
   - If the `scoreBoards` property hasn't been set yet:
     - Set the `scoreBoards` property to `resultObject`'s `scoreboards` value.
     - Call `markLoaded('scoreBoards')`.
@@ -420,10 +460,15 @@ Nothing.
     - Check if `session`'s `remember` property is true. If so:
       - Save the `id` value of `session` locally. If you are required to provide an expiration time, set it to 30 days from now.
   - If `passportIsOpen` is true, try to determine if it's still open:
-    - Check the `session` object and set `passportIsOpen` to false if any of these conditions are met:
-      - `session` has no `id` value (session has likely been reset).
+    - Check the `session` object and set `passportIsOpen` to false if any of these conditions are met, testing them **as a single if/else-if chain rather than three separate checks**:
+      - `session` is null, or has no `id` value (session has likely been reset).
       - `expired` value of `session` is true (session expired).
       - `session` has a valid `user` value (login process is complete).
+
+    > The chain matters. The first condition is true precisely when there is no
+    > `session` object to interrogate, so testing the other two independently reads
+    > properties off null — which is exactly what happens when a login is cancelled
+    > while Passport is open.
       
 **Note**: In strictly typed languages, the above cases may need to cast the `resultObject` to a specific result model. For example, if `objectName` is *App.checkSession*, you may need to cast it to a `NewgroundsIO.models.results.App.checkSessionResult` instance to access its specific properties.
 

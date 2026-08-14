@@ -1169,6 +1169,146 @@ Returns the **SaveSlot** model associated with the provided ID.
 
 ---
 
+## 🌍 External (Cross-App) Data
+**Purpose**: Read-only access to **another app's** medals, scores and cloud saves.
+
+**When to use**: When you deliberately want somebody else's data — a shared medal wall across your own games, a combined leaderboard, a sequel reading its prequel's save. Use the ordinary `loadMedals()` / `loadSaveSlots()` for your own app.
+
+Four gateway components accept an `app_id` parameter: `Medal.getList`, `ScoreBoard.getScores`, `CloudSave.loadSlot` and `CloudSave.loadSlots`. The other app's owner must grant access in their Newgrounds project settings first, and the grant is one-way.
+
+> **These results are never cached in `AppState`.** `AppState` describes the app this client is running as — its session, medal score, host approval and version have no foreign equivalent. Caching another app's medals there would replace the local list wholesale and mark it loaded, so `getMedals()` would start returning the wrong app's medals. `AppState.setValueFromResult()` rejects foreign results outright, and these methods are the supported way to reach them.
+>
+> This is also why there is no `app_id` parameter on `loadMedals()` and friends. Those exist to populate the caches, so a foreign variant would need a second cache keyed by app id, and every reader (`getMedals`, `getMedal`, `getSaveSlot`, `hasLoaded`) would grow an app id argument that is empty for almost every caller.
+
+> **Everything returned carries `foreignAppId`, and writes on it are refused.** See `NewgroundsIO.BaseObject`. `Medal.unlock()`, `ScoreBoard.postScore()`, `SaveSlot.saveData()`, `SaveSlot.saveDataRaw()` and `SaveSlot.clearData()` all throw when called on a foreign object, because the components behind them accept no `app_id` and would send the foreign id against *your* app. Reads are unaffected: `SaveSlot.loadData()` works cross-app unchanged, and `ScoreBoard.getScores()` forwards the `app_id` the board was loaded with.
+>
+> The `SaveSlot` guards are the ones that matter. Medal and scoreboard ids are globally unique, so an unguarded write would merely be rejected — but slot ids are per-app **slot numbers**, and every app has a slot 1. Writing through a foreign slot would succeed against your own save data.
+
+Each method throws if `appId` is empty, or if it is this app's own ID — passing your own ID is a programming error rather than a cross-app read, and would otherwise behave like the ordinary load except uncached.
+
+---
+
+### loadExternalMedals(`appId`, `callback`, `thisArg`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Load the medal list belonging to another app.
+
+#### Parameters:
+`appId`
+- **Description**: The other app's ID, which must have granted access.
+- **Type**: String
+- **Required**
+
+`callback`
+- **Description**: Called with `(medals, error)`. `medals` is an array of Medal models, each stamped with `foreignAppId`.
+- **Type**: Function
+- **Optional**
+
+`thisArg`
+- **Description**: Scope to call the callback in.
+- **Optional**
+
+#### Returns:
+Nothing. Results arrive via the callback and are **not** cached.
+
+---
+
+### loadExternalScores(`appId`, `boardId`, `filters`, `callback`, `thisArg`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Load scores from a scoreboard belonging to another app.
+
+> You must already know the board ID. `ScoreBoard.getBoards` does **not** accept an `app_id`, so another app's boards cannot be discovered at runtime — the ID has to come from the other app's owner.
+
+#### Parameters:
+`appId`
+- **Description**: The other app's ID, which must have granted access.
+- **Type**: String
+- **Required**
+
+`boardId`
+- **Description**: The scoreboard ID, which must belong to that app.
+- **Type**: Number
+- **Required**
+
+`filters`
+- **Description**: Optional `period` / `limit` / `skip` / `tag` / `user_id` / `user_name` filters, validated exactly as `ScoreBoard.getScores` validates them. `social` is **not** supported here — it filters to the current user's friends who have played *this* app, which is meaningless for another app's scores.
+- **Type**: Object
+- **Optional**
+
+`callback`
+- **Description**: Called with `(scores, error)`.
+- **Type**: Function
+- **Optional**
+
+`thisArg`
+- **Description**: Scope to call the callback in.
+- **Optional**
+
+#### Returns:
+Nothing. Results arrive via the callback and are **not** cached.
+
+---
+
+### loadExternalSaveSlots(`appId`, `callback`, `thisArg`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Load the cloud save slot list belonging to another app.
+
+#### Parameters:
+`appId`
+- **Description**: The other app's ID, which must have granted access.
+- **Type**: String
+- **Required**
+
+`callback`
+- **Description**: Called with `(saveSlots, error)`.
+- **Type**: Function
+- **Optional**
+
+`thisArg`
+- **Description**: Scope to call the callback in.
+- **Optional**
+
+#### Returns:
+Nothing. Results arrive via the callback and are **not** cached.
+
+---
+
+### loadExternalSaveSlot(`appId`, `slotId`, `callback`, `thisArg`)
+**Asynchronous**: Yes
+
+#### Purpose:
+Load a single cloud save slot belonging to another app.
+
+#### Parameters:
+`appId`
+- **Description**: The other app's ID, which must have granted access.
+- **Type**: String
+- **Required**
+
+`slotId`
+- **Description**: The slot number.
+- **Type**: Number
+- **Required**
+
+`callback`
+- **Description**: Called with `(saveSlot, error)`.
+- **Type**: Function
+- **Optional**
+
+`thisArg`
+- **Description**: Scope to call the callback in.
+- **Optional**
+
+#### Returns:
+Nothing. Results arrive via the callback and are **not** cached.
+
+---
+
 ## 🔧 Server Utilities & Events
 **Purpose**: Methods for server time synchronization, connectivity testing, and custom event tracking. These are utility functions for advanced features.
 

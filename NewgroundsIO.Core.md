@@ -95,6 +95,16 @@ These properties can be read and modified by other scripts.
 - **Default Value**: false
 - **Notes**: Separate from `useDebugMode`, and the two are easy to confuse. This one only affects *logging* and changes nothing about what the server does; `useDebugMode` changes server behaviour, so calls execute but do not save. You can want either without the other, which is why they are two flags.
 
+### networkObserver
+- **Description**: An optional callback that receives raw gateway traffic, called as `networkObserver(direction, detail)`.
+- **Type**: Function, or null
+- **Default Value**: null
+- **Notes**: `debugNetworkCalls` can only write to a console, which is fine while you are watching one and useless otherwise. An observer hands you the same packets as data, so you can attach them to a bug report, show them in a debug overlay, or hold them against a failing test. The two settings are independent — set either, both or neither.
+
+  `direction` is one of `"request"`, `"response"` or `"error"`. `detail` is the raw payload, or a description of the error.
+
+  Exceptions thrown by an observer are swallowed. It runs inside the transport callbacks, so letting it throw would abort a request or response mid-flight — a logging mistake must not break the call it was logging.
+
 ---
 
 ## Session Access
