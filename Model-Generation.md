@@ -1011,10 +1011,10 @@ error otherwise, and a freshly created error if neither carries detail.
 | Filter key | Type | Default | Rule |
 |---|---|---|---|
 | `period` | String | `'D'` | Passed through. `'D'` is daily — apply the default rather than omitting the parameter |
-| `limit` | Number | `10` | **Throws** if below 1 or above 100 |
-| `skip` | Number | `0` | Passed through, for pagination |
+| `limit` | Number | `10` | **Throws** if below 1 or above 100. The server clamps to that range; the library fails loudly instead — see below |
+| `skip` | Number | `0` | Passed through, for pagination. Not bounded — see below |
 | `social` | Boolean | *(omitted)* | Only applied when true **and** `core.hasSession()` is true. Silently dropped otherwise |
-| `tag` | String | *(omitted)* | Passed through when non-null |
+| `tag` | String | *(omitted)* | Passed through when non-null, **byte-for-byte** — see [Tags are lookup keys](#tags-are-lookup-keys) |
 | `user_id` | Number | *(omitted)* | Sent as `user`. Throws if not a number |
 | `user_name` | String | *(omitted)* | Sent as `user`. Throws if not a string |
 | `user` | User model or object with `id` | *(omitted)* | Sends its `id` as `user`. Throws otherwise |
@@ -1023,7 +1023,15 @@ error otherwise, and a freshly created error if neither carries detail.
 
 **Why `social` is conditional:** a friends-only board is meaningless without knowing who "you" are, and sending it unauthenticated is a request the server can't answer. Dropping it quietly is deliberate — it degrades to the global board rather than failing.
 
-**Why `limit` throws instead of clamping:** a request for 500 scores that silently returns 100 looks like a scoreboard with only 100 entries. Failing loudly at the call site is the difference between a bug you find immediately and one you find in production.
+**Why `limit` throws instead of clamping:** the server clamps `limit` into 1–100, and clamping is silent. A board can hold far more than 100 scores, so a request for 500 comes back with 100 and no indication that the other 400 were never considered — which looks exactly like a board that only has 100 entries. Throwing at the call site turns a wrong result into an immediate, obvious error.
+
+The floor works the same way: `limit: 0` is clamped to 1 server-side, so a caller who meant "none" silently gets one score.
+
+> **Match the server's bounds, not its behavior.** Use the same 1–100 range the gateway clamps to, but fail instead of clamping. The values agree; the reaction deliberately does not.
+>
+> **The JavaScript reference library does not do this** — its `getScores` forwards the caller's options with no bounds check and no default. That is a known gap in that library, not a correction to this rule. Follow the rule; do not copy `NewgroundsIO-JS` here.
+
+**`skip` is not bounded and pagination is not capped.** Boards can hold an unbounded number of rows, so `skip: 500` is a legitimate request that returns real scores. Pass `skip` through untouched — the 1–100 rule applies to page *size* only, never to how far into the list you can page.
 
 **Behavior**:
 - Start `componentParams` empty
@@ -1050,6 +1058,7 @@ Note that the component instance is built by `callComponent` from the name — y
 - **Description**: Optional tag for categorizing the score
 - **Type**: String
 - **Optional**
+- **Pass it through byte-for-byte** — see [Tags are lookup keys](#tags-are-lookup-keys) below
 
 `callback`
 - **Signature**: `callback(result, error)`
@@ -1057,6 +1066,49 @@ Note that the component instance is built by `callComponent` from the name — y
 - **Optional**
 
 **Returns**: Nothing (or Promise if using Promise pattern)
+
+---
+
+#### Tags are lookup keys
+
+A tag is not a display string. Its entire purpose is to be **matched** — you attach one with
+`postScore` and later hand the same string to `getScores` to filter on it. The API description
+says as much: *"An optional tag that can be used to filter scores via ScoreBoard.getScores."*
+
+That makes it a key, and keys have requirements that display text does not.
+
+**For port authors — pass it through untouched.**
+
+> Do **not** validate, reject, normalize, case-fold, trim or transform the tag. Send exactly the
+> string the developer gave you. Games published over many years already use whatever they use,
+> and a library that "helpfully" cleans up a tag would stop those games from matching their own
+> existing scores. There is no enforcement anywhere in the stack, and adding some in one port
+> would make that port silently incompatible with every other one.
+>
+> The only tag handling in the reference implementations is *"omit the parameter if the string is
+> empty."* That is the complete rule.
+
+**For game developers — keep tags in ASCII.**
+
+The recommended shape is a slug: `[A-Za-z0-9_.:-]`, e.g. `level-3`, `hard`, `speedrun_any`.
+Nothing stops you using more than that, but matching stops being dependable outside it, and both
+of the ways it breaks are silent — you get an empty result set rather than an error.
+
+**Two things go wrong outside ASCII.**
+
+*Normalization.* `é` can be the single code point U+00E9, or `e` followed by the combining accent
+U+0301. The two look identical in every editor and are different strings. Tag a score from one
+toolchain, filter for it from another, and it will simply never match. Nothing in the stack
+normalizes on your behalf, so both forms coexist as distinct keys.
+
+*Collation.* Matching is case-insensitive, and which characters count as "equal" beyond that is
+decided by the collation of the column being compared — and different collations genuinely
+disagree about non-ASCII. Within `[A-Za-z0-9]` every collation in common use agrees exactly, so
+an ASCII tag means the same thing everywhere. Outside it, equality becomes a property of the
+storage rather than of your string.
+
+Note the case-insensitivity regardless of charset: **`Hard` and `hard` are the same tag.** Do not
+rely on case to distinguish two tags.
 
 **Callback Parameters**:
 `result`
