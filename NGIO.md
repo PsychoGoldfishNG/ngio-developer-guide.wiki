@@ -335,6 +335,21 @@ Nothing.
 > answered locally with `WAITING_FOR_PASSPORT`, while calls that clear the throttle still reach
 > the server and can see the login finish.
 
+> ### ⚠️ Inside the throttle window, `checkSession()` will not start a session
+>
+> Every branch above answers from local state and returns. **None of them start a new session**,
+> because starting one requires reaching the server. That is correct for its purpose — throttling
+> repeat polls — but it has a consequence worth stating plainly:
+>
+> **A caller that runs `endSession()` and then immediately `checkSession()` gets no session and a
+> misleading `UNVERIFIED`.** The local session was just cleared, the throttle is still warm from
+> whatever call preceded it, so the throttle branch reports on a session that no longer exists
+> instead of requesting a fresh one.
+>
+> Anything that must genuinely re-establish a session has to wait out
+> `CHECKSESSION_THROTTLE_TIME` first. Document this for game developers rather than working around
+> it in the library: suppressing the throttle here would reintroduce the race it exists to prevent.
+
 - Set **lastCheckSessionTime** to the current date/timestamp to prevent multiple rapid calls from creating race conditions.
 
 - Determine if we have a valid session object using `hasSession()`.  

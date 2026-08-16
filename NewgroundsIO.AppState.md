@@ -180,7 +180,7 @@ These are methods other scripts can access.
 #### Purpose:
 Loads requested state data from the server in a single request.
 
-**Note**: The `saveSlots` property will be empty and `medals` will not show unlock status if this is called before obtaining a session with an attached user.
+**Note**: `saveSlots` and `medalScore` are session-gated. Called before obtaining a session with an attached user, the gateway *refuses those components individually* while the request around them succeeds — so the callback receives an `error` (code 102 with no session at all, code 110 with a guest session), not an empty result. `medals` still loads, but without unlock status. See the Behavior section: reporting this as "no saves" rather than "not signed in" is the failure mode the three-level check exists to prevent.
 
 #### Parameters:
 `propertyNames`
@@ -230,9 +230,21 @@ Nothing. Results are delivered through the callback.
 
 - Run `core.executeQueue()`. When it completes:
   - Set an `error` value to null.
-  - Check the response for a `success` property. If it is false:
-    - Set the `error` value to the `error` property in the response object.
+  - **A request can fail at three independent levels, and all three have to be checked.** Checking only one of them reports a failed load as a successful empty one:
+
+    - **Transport** — no response object at all. Nothing reached the gateway, or nothing came back.
+      - Set the `error` value to an `INVALID_RESPONSE` error.
+
+    - **Envelope** — the response has an `error` property, or its `success` is not true. The request as a whole was rejected and no component ran.
+      - Set the `error` value to the `error` property in the response object.
+
+    - **Component** — the response succeeded, but an individual result inside it did not. This is the ordinary shape of "you are not logged in": a request for `saveSlots` or `medalScore` without a session returns `{"success":true,"result":[{"data":{"success":false,"error":{"code":110,...}}}]}`.
+      - Walk the results (`result` for a single component, `resultList` for a batch) and find the first whose `success` is not true.
+      - Set the `error` value to that result's `error` property — or to an `INVALID_RESPONSE` error if the result reports failure without supplying one, since otherwise the failure is silent again.
+
   - Fire the `callback` using this **AppState** instance, and the `error` value (or null if no value) as parameters.
+
+**Implementation note**: the components that *did* succeed are still cached, so a partial failure is not a total one — `hasLoaded()` reports which properties actually arrived. Libraries may expose the full list of component failures (each naming the component it belongs to) alongside the single `error` the callback receives.
 
 ---
 

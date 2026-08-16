@@ -148,10 +148,11 @@ The following codes are associated with bad HTTP requests, or server outages.
 - **Value**: 504
 
 ### INVALID_RESPONSE
-- **Description**: This code is used when the server replied, but the reply could not be turned into a usable response — malformed JSON, a payload missing its result, or an import that failed partway.
+- **Description**: This code is used when no usable response was obtained — either the reply could not be turned into one (malformed JSON, a payload missing its result, an import that failed partway), or **no reply arrived at all and the platform reported no HTTP status to explain why**.
 - **Type**: Number
 - **Value**: 505
 - **Notes**: This is the one code in this list your **client** raises rather than the server. Use it wherever response parsing gives up, so callers get a real error object instead of a null or a half-built model. Without it, a mangled response is indistinguishable from a component that legitimately returned nothing.
+- **Notes**: Prefer this over inventing a `SERVER_ERROR` (500) when a request fails with no status reported. A missing status usually means the request never reached a server — offline, DNS, a blocked domain — so reporting it as a server fault tells the player to contact support about their own network. Report a real status when the platform gives you one, and this when it does not.
 
 ---
 
