@@ -45,7 +45,8 @@ Component models should extend **[BaseComponent](NewgroundsIO.BaseComponent.md)*
 - Set `objectType` to "component"
 - Set `objectName` to the full component path (e.g., "Medal.unlock")
 - Set `isSecure` appropriately (typically true for components that modify user data)
-- Set `requiresSession` appropriately (typically true for components that need user authentication)
+- Set `requiresSession` appropriately (true when a session ID must be sent — **not** the same as needing a signed-in user)
+- Set `requiresLogin` appropriately (true when a validated login is required; absent from the schema means false)
 - Set `redirect` appropriately (typically true for components that launch in a new browser, such as all "Loader" components)
 - Define all component-specific parameters as properties
 
@@ -342,7 +343,12 @@ Each method object inside `methods` contains:
 `require_session`
 - **Type**: Boolean
 - **Optional**
-- **Description**: Indicates the component requires a valid authenticated session.
+- **Description**: Indicates a session ID must be included in the request envelope. Literally that, and nothing more.
+
+`require_login`
+- **Type**: Boolean
+- **Optional**
+- **Description**: Indicates a **validated login** is required, not merely a session ID. A guest session satisfies `require_session` and is still refused with 110 by these. It is *not* a parameter — nothing asks the caller to pass a user object, which is why the flag is not called `require_user`. Treat an absent flag as false, and never infer it from `require_session` — see [BaseComponent](NewgroundsIO.BaseComponent.md#getpreflighterror).
 
 `redirect`
 - **Type**: Boolean
@@ -1091,6 +1097,7 @@ Note that the component instance is built by `callComponent` from the name — y
 - **Description**: The numeric score value to post
 - **Type**: Number
 - **Required**
+- **The server stores a 32-bit integer** — see [Score values are reshaped, not rejected](#score-values-are-reshaped-not-rejected) below
 
 `tag`
 - **Description**: Optional tag for categorizing the score
@@ -1104,6 +1111,46 @@ Note that the component instance is built by `callComponent` from the name — y
 - **Optional**
 
 **Returns**: Nothing (or Promise if using Promise pattern)
+
+---
+
+#### Score values are reshaped, not rejected
+
+The gateway stores a **32-bit integer**. Anything else is adjusted **silently**, and the post still
+succeeds:
+
+| You post | The server stores |
+|---|---|
+| `1.9` | `1` — truncated **toward zero**, not rounded and not floored |
+| `-1.9` | `-1` — same rule, so it rounds *up* for negatives |
+| `5000000000` | `2147483647` — clamped to the ceiling |
+| `-5000000000` | `-2147483648` — clamped to the floor |
+
+Nothing surfaces as an error, and the result carries the adjusted value. A game scoring in
+milliseconds, or accumulating a running total across sessions, can cross that ceiling and then find
+**every subsequent score identical** — the scoreboard stops moving and nothing explains why.
+
+**For port authors — do not round or range-check on the caller's behalf.**
+
+> Document it; do not enforce it. This is the same reasoning as the tag rule above: the server is
+> the authority on what it stores, and a port that invents its own limits disagrees with every
+> other port *and* with scores those games have already posted. Pass the developer's value through.
+>
+> If your language has an integer type, taking this parameter as a float anyway is the honest
+> signature. The truncation belongs to the server, and a local cast moves the surprise earlier
+> without removing it.
+>
+> Read `value` back off the result when the exact stored number matters — that is the only
+> authoritative answer.
+
+**For game developers — round and range-check before posting.**
+
+> `Math.round()` (or your platform's equivalent) if fractional scores are possible, and a ceiling
+> check if the score can grow without bound. Scaling a large score down — centiseconds instead of
+> milliseconds, or thousands instead of units — is usually better than clamping at the top.
+>
+> `Score.value` has the same range on the way back, and `formatted_value` carries the display form
+> configured in your scoreboard settings.
 
 ---
 

@@ -104,13 +104,13 @@ Unlike the abstract properties above, these are declared once on BaseObject itse
 - **Type**: `BaseObject`, or null
 - **Description**: The model this one is nested inside, if any
 - **Default Value**: null
-- **Notes**: Used by `getFullObjectName()` to build a positional name. Set when a model is built as another model's property.
+- **Notes**: Used by `getObjectPath()` — and **only** by it. Assigned by `importFromObject()` when this object is built as another model's property. Nothing in the request or response path reads it, so it is safe for debugging and unsafe to build behavior on.
 
 ### parentPropertyName
 - **Type**: String, or null
-- **Description**: The property name this model occupies on its `parent`
+- **Description**: The property name this model occupies on its `parent`, with an index for array members (`"scores[3]"`)
 - **Default Value**: null
-- **Notes**: Both this and `parent` must be set for hierarchical naming to apply.
+- **Notes**: Both this and `parent` must be set for `getObjectPath()` to walk upward. Include the index for array members — *"a Score failed to import"* is not an answer when a scoreboard returned a hundred of them.
 
 ### objectId
 - **Type**: Number
@@ -224,7 +224,7 @@ Nothing.
 - This method should throw an error if `importObject` is a non-null value that is neither a simple object/dictionary nor an instance of the same model class.
 - In strict typed languages, you may need to check the type of `importObject` using reflection, type checking, or instanceof operators.
 - All values are cast through `castToExpectedType()` to ensure type safety, even when copying from another model instance.
-- When importing from a BaseObject instance, the method should verify it's the same subclass by comparing `getFullObjectName()` results (e.g., can't import a component.Medal.unlock into an object.Medal).
+- When importing from a BaseObject instance, the method should verify it's the same subclass by comparing `getFullObjectName()` results (e.g., can't import a component.Medal.unlock into an object.Medal). This is a **type** comparison — a nested model and a standalone one of the same class must compare equal, or importing a result's `session` into `appState.session` fails.
 - Properties in `importObject` that are not in this model's `propertyNames` list are ignored.
 
 #### Behavior:
@@ -253,8 +253,11 @@ Nothing.
   - Get the value from `importObject` for that property name
   - Call `castToExpectedType(propertyName, value)` to get the properly typed value
   - Assign the returned value to the corresponding property on this model
+  - **Record the child's position**: if the assigned value is a model, set its `parent` to this object and its `parentPropertyName` to this property name; if it is an array, do the same for each model in it, with the index appended (`"scores[3]"`). This is what makes [getObjectPath()](#getobjectpath) work.
 
-- After the property loop, handle `error` separately. If `importObject` contains a non-null `error`, build an Error model from it through the object factory and assign it. `error` is deliberately **not** in `castTypes` — it is present on every model rather than declared per-model, so it gets its own branch here.
+    Do this **here, not inside `castToExpectedType()`** — so a subclass overriding the cast still gets the links, and so arrays are handled in one place.
+
+- After the property loop, handle `error` separately. If `importObject` contains a non-null `error`, build an Error model from it through the object factory and assign it. `error` is deliberately **not** in `castTypes` — it is present on every model rather than declared per-model, so it gets its own branch here. Record its position too: `error` is not in `propertyNames`, so the loop above never saw it, and a failed nested model would otherwise report no path.
 
 #### Why absent properties reset
 
@@ -301,16 +304,63 @@ None.
 #### Notes:
 - This is the recommended method for checking if two models are the same type when importing.
 - The format should be consistent across all implementations (recommend "objectType.objectName").
-- For a **nested** model, the name is built from its position in the tree rather than its own type — see the behavior below.
+- **This is a type identity, not a location.** The same class reports the same name wherever it sits. For where a model sits in a tree, see [getObjectPath()](#getobjectpath).
 
 #### Behavior:
-- Start with `objectType`, a period ("."), and `objectName`
-- If this object has a `parent` **and** a `parentPropertyName`, replace that with the parent's `getFullObjectName()`, a period, and `parentPropertyName`
-- Return the resulting string
+- Return `objectType`, a period ("."), and `objectName`
 
-So a standalone Medal reports `"object.Medal"`, but the Medal held in an unlock result's `medal` property reports `"result.Medal.unlock.medal"` — its path, not its type.
+So a Medal reports `"object.Medal"` whether it is standalone or nested inside an unlock result — which is exactly what lets `importFromObject` use it as a type check.
 
-This is what makes the type check in `importFromObject` positional: two models match only if they occupy the same slot in the same structure, not merely if they happen to be the same class.
+> ### ⚠️ Do not fold `parent` into this
+>
+> Earlier revisions of this document specified that a nested model's `getFullObjectName()` should
+> return its **path** (`result.App.checkSession.session`) instead of its type, and that the type
+> check in `importFromObject` should therefore be positional.
+>
+> That is wrong, and the reference libraries hid it for years: nothing ever assigned `parent`, so
+> the branch never ran. The moment it did, session handling broke — libraries import a nested
+> `result.session` **into** the standalone `appState.session`, and a positional comparison rejects
+> that as a type mismatch.
+>
+> Keep the two ideas apart. Type identity answers *"may I import this?"*; the path answers
+> *"where did this come from?"*. One method each.
+
+---
+
+### getObjectPath()
+
+**Asynchronous**: No
+
+#### Purpose:
+Reports where this object sits in the model tree. **For debugging only.**
+
+#### Parameters:
+None.
+
+#### Returns:
+`objectPath`:
+- **Description**: The path from the root model down to this one
+- **Type**: String
+- **Required**
+
+#### Notes:
+- A standalone model returns its `getFullObjectName()`. A nested one returns its parent's path plus the property it occupies.
+- **Never use this for type comparison** — that is `getFullObjectName()`.
+- *"A Score failed to import"* is not an answer when a scoreboard returned a hundred of them. This says which one.
+
+| Where the model came from | `getObjectPath()` |
+|---|---|
+| `new Medal()` | `object.Medal` |
+| the `medal` on an unlock result | `result.Medal.unlock.medal` |
+| the fourth entry of a `getScores` result | `result.ScoreBoard.getScores.scores[3]` |
+
+#### Behavior:
+- **Walk upward; do not recurse.** Nothing should ever build a cycle, but a debugging aid that crashes while you are debugging is worse than useless — and on some runtimes a runaway recursion halts the entire application, not just this call. Cap the walk (64 levels is ample).
+- Start with an empty list of segments and a cursor at this object
+- While the cursor is not null:
+  - If it has both a `parent` and a `parentPropertyName`, prepend `parentPropertyName` and move the cursor to `parent`
+  - Otherwise prepend the cursor's `getFullObjectName()` — it is the root — and stop
+- Return the segments joined with periods
 
 ---
 
@@ -415,7 +465,36 @@ None.
 - **Required**
 
 #### Notes:
-- The `BaseComponent` class overrides this method to add session validation for components that require user sessions.
+- The `BaseComponent` class extends this validation with a session check.
+
+#### Behavior:
+- Return true if [getPreflightError()](#getpreflighterror) returns null, false otherwise
+
+**Derive one from the other rather than writing the rules twice.** Two implementations of the same
+check drift apart, and the one that drifts is always the one nothing calls.
+
+---
+
+### getPreflightError()
+
+**Asynchronous**: No
+
+#### Purpose:
+Returns *why* this object would be rejected, or null if it is valid.
+
+#### Parameters:
+None.
+
+#### Returns:
+`error`:
+- **Description**: An error describing the first problem found, or null if the object is valid
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+
+#### Notes:
+- **`Core` calls this before sending**, so a component that cannot possibly succeed is refused without spending a network round trip. See [Core](NewgroundsIO.Core.md) and [BaseComponent](NewgroundsIO.BaseComponent.md).
+- A boolean is not enough for that job. When the refusal arrives *instead of* a server response, the caller needs what the server would have given it: a real error object with a code it can branch on.
+- **Use the code the gateway would have used** — `MISSING_PARAMETER` (102) for an absent required property. A locally-refused call should be indistinguishable from a server-refused one apart from its speed.
+- Not the same as [getValidationErrors()](#getvalidationerrors), despite the names. That one lists *every* missing property as a plain string, for a developer reading a report; this returns the *first* problem as a real error model, for a caller reading a refusal. If those names are too close in your language, rename this one — but keep both behaviors.
 
 #### Behavior:
 - Iterate through each property name in `requiredProperties`
@@ -425,9 +504,9 @@ None.
   - For array properties, also check that the array is not empty (length > 0)
   - Note: The number 0 and boolean false are considered valid values
   - If any required property is missing or invalid:
-    - Return false
+    - Return a `MISSING_PARAMETER` error **naming this object and the property**. "Missing a required parameter" on its own sends a developer reading their whole call site rather than the one line that is wrong.
 - If all required properties are valid:
-  - Return true
+  - Return null
 
 ---
 

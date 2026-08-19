@@ -244,7 +244,12 @@ Nothing. Results are delivered through the callback.
 
   - Fire the `callback` using this **AppState** instance, and the `error` value (or null if no value) as parameters.
 
-**Implementation note**: the components that *did* succeed are still cached, so a partial failure is not a total one — `hasLoaded()` reports which properties actually arrived. Libraries may expose the full list of component failures (each naming the component it belongs to) alongside the single `error` the callback receives.
+**Implementation note**: the components that *did* succeed are still cached, so a partial failure is not a total one — `hasLoaded()` reports which properties actually arrived. Libraries may expose the full list of component failures (each naming the component it belongs to) alongside the single `error` the callback receives. The reference libraries do this with a `resultErrors()` returning `{component, error}` pairs, and a `firstResultError()` wrapper that `loadData` uses to keep its `(appState, error)` signature — see [the AppState skeleton](codegen/NewgroundsIO/AppState.pseudo).
+
+Two details in that walk are worth stating explicitly, because getting either wrong restores the silent failure by another route:
+
+- **Handle both response shapes.** A single-component request carries `result`; a batch carries `resultList`, and `loadData` produces batches. Reading only one of them silently skips half the cases.
+- **Test `result.success`, not `result.error`.** A refused component is not obliged to carry an error object. When one reports `success: false` with no error, substitute an `INVALID_RESPONSE` error rather than treating it as a success.
 
 ---
 

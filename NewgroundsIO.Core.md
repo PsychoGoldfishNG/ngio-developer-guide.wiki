@@ -231,8 +231,9 @@ Nothing. Response will be passed to `callback`.
   - Call `callback` with **null**
   - Return
 
-- **Partition first.** Walk `componentQueue` once and sort each entry into one of two lists, without modifying the queue:
+- **Partition first.** Walk `componentQueue` once and sort each entry into one of three lists, without modifying the queue:
   - Entries whose wrapped component has `redirect` set to true → the redirect list
+  - Entries whose component returns an error from [getPreflightError()](NewgroundsIO.BaseComponent.md#getpreflighterror) → the refused list, paired with its error
   - Everything else → `toExecute`
 
 - **Clear `componentQueue`** now that the walk is finished, so nothing can execute twice.
@@ -240,10 +241,27 @@ Nothing. Response will be passed to `callback`.
 - Send each entry in the redirect list on its own, via `executeComponent()`. Redirects navigate the browser rather than exchanging JSON, so they cannot be batched with anything.
 
 - If `toExecute` is empty:
-  - Call `callback` with **null**
-  - Return
+  - If anything was **refused**, call `callback` with a response carrying a failed result for each refusal, and return. Answering null here would mean "nothing to do", which is the one thing that did not happen
+  - Otherwise call `callback` with **null** and return
 
-- Call `sendRequest(toExecute, false, callback)` to send the remaining components in one request
+- If anything was refused but `toExecute` is not empty, call `sendRequest(toExecute, false, …)` with an internal callback that merges the refusals into the returned response, then hands that to `callback`
+
+- Otherwise call `sendRequest(toExecute, false, callback)` to send the components in one request
+
+> **A batch is partial by nature — refuse per component, never the whole batch.** The gateway
+> refuses individual components while running their siblings, which is why `loadData` can ask for
+> `medals` and `saveSlots` together and get one of them. Local validation has to behave the same
+> way: dropping the whole request because one component lacks a session loses the medals a
+> signed-out title screen legitimately wanted.
+>
+> When merging, note that **order is not preserved** against the original queue — the server's
+> results come first, then the refusals. Nothing reads results positionally (they are matched by
+> component name), and promising an interleaving the two halves cannot guarantee would be worse
+> than being plain about it.
+>
+> If the request itself failed and no response came back, **return the transport failure as-is**.
+> The refusals are still true, but reporting them on a response that does not exist would dress up
+> a dead network as a partial success.
 
 > **Do not clear the queue from inside the loop.** Modifying a list while iterating it is
 > undefined-to-unpleasant in most languages, and it is reachable here — a redirect anywhere but
@@ -282,10 +300,47 @@ Nothing. Response will be passed to `callback`.
 
 #### Behavior:
 - If `componentModel` has no `core` set, set it to this Core instance
+- **Preflight the component** — see below. If it is refused, call back with a synthesized failure response and return without sending
 - Create new `NewgroundsIO.models.objects.Execute` called `executeModel`
 - Set `executeModel.core` to this Core instance
 - Call `executeModel.setComponent(componentModel)` to wrap the component for the server
 - Call `sendRequest(executeModel, componentModel.redirect, callback)`
+
+#### Refusing a component before it is sent
+
+Call [getPreflightError()](NewgroundsIO.BaseComponent.md#getpreflighterror) first. If it returns an
+error, the component cannot possibly succeed, so do not spend a request on it.
+
+**Redirects are exempt.** They navigate the browser rather than exchanging JSON, so there is no
+response to shape — and the one that matters (`App.startSession` → Passport) is how a session gets
+established in the first place.
+
+**Why this is worth more than one saved request.** The gateway limits requests per time window. A
+game calling `medal.unlock()` on every scoring event while the player has no session spends that
+budget on calls whose outcome was knowable before they left the machine — and then a call that
+*could* have succeeded gets a 429.
+
+> ### The contract: do not invent a new failure shape
+>
+> A locally-refused call must be **indistinguishable from a server-refused one except by how fast it
+> arrives**: same `Response` shape, same result shape, same error codes. Then nothing downstream
+> needs a special case, and the [three-level check](NewgroundsIO.AppState.md) in `loadData` and the
+> [NGIO wrappers](NGIO.md#reading-a-components-outcome-the-three-failure-layers) read a synthesized
+> refusal exactly as they read a real one.
+>
+> A local error that arrived in a different shape would mean every caller needs two code paths for
+> one condition — which costs more than the request ever did.
+
+Build the refusal response like this:
+
+- Create a `Response`, set its `core` and `app_id`
+- **Set `success` to `true`.** The *request* was fine; the component is what failed. That is exactly how the server reports "you are not logged in", and it puts the error at the layer callers already check. Reporting envelope failure instead would claim the whole batch was rejected — a different and worse claim
+- Build the matching result model: a component's `objectName` is `"Component.method"`, which is the same string the result factory keys on, split back into its two halves
+- Set that result's `success` to `false` and its `error` to the preflight error
+- Attach it with `setResult()`
+
+If the factory does not recognise the component name it returns null; there is then no result to
+carry the error, so leave the response's own `error` set instead of returning something silent.
 
 > **The callback receives a `Response`, not a result.** Reach the result through
 > `response.getResult()` (or `getResultList()` for a queue). This trips people up because the
@@ -638,7 +693,9 @@ execute object has been replaced wholesale by `{"secure": "…"}` — see
 
 - Check HTTP response code:
   - If NOT in 200-299 range:
-    - Set `responseModel.error` to `NewgroundsIO.Errors.getError(responseCode)`
+    - Set `responseModel.error` to the error your status mapping produces — see
+      **Turning an HTTP status into an error** below. Do not assume the status code *is* an error
+      code.
   - If in 200-299 range:
     - Try to decode response as JSON into `jsonObject`:
       - If decode fails:
@@ -647,6 +704,60 @@ execute object has been replaced wholesale by `{"secure": "…"}` — see
         - Import the response (see the ordered steps below)
 
 - Call `callback` with `responseModel`
+
+#### Turning an HTTP status into an error
+
+The `Errors` constants were chosen to mirror HTTP — 400, 403, 404, 429, 500, 503, 504 — so the
+common codes map straight across. The two things that need deciding are what to do with a status
+that has no constant, and what to do when there is **no status at all**.
+
+**Map unrecognized codes by class, not to a generic error.** A 502 is still a server problem and a
+418 is still a bad request:
+
+| Status | Error |
+|---|---|
+| 400, 403, 404, 429, 500, 503, 504 | the matching `Errors` constant |
+| any other 5xx | `SERVER_ERROR` |
+| any other 4xx | `BAD_REQUEST` |
+| **no status reported (0)**, or a 2xx that got here | `INVALID_RESPONSE` |
+
+**A missing status is not a server error.** Many platforms report no HTTP status for a failed
+request — the browser plugin hosting a Flash movie almost never exposes one — and the reference
+libraries originally substituted 500 in that case. That maps to `SERVER_ERROR`, whose message
+tells the player an unexpected error occurred on the server and to contact support. But no status
+usually means *no reply arrived at all*: offline, DNS failure, a blocked domain, a request that
+never left the machine. Telling a player to contact Newgrounds support because their wifi dropped
+is worse than admitting you do not know.
+
+Report `INVALID_RESPONSE` (505) instead, which claims only what is actually known. **This applies
+equally when your own send call throws** — the request demonstrably never reached a server, so
+there is no server to blame.
+
+> Games branching on `error.code` for a failed request with no status will see 505 rather than 500.
+> That is the intended reading: 500 means *the server said it failed*, 505 means *no usable reply
+> was obtained*.
+
+**A status is not enough on its own.** A 200 carrying an HTML error page, a proxy interstitial or
+a captive-portal login is a perfectly good HTTP response, and only inspecting the body catches
+those. That is why the JSON decode below has to be strict — see
+[Decoding requirements](#decoding-requirements).
+
+#### Decoding requirements
+
+Your JSON decoder sits on both ends of this library, and two of its properties are load-bearing:
+
+- **Reject trailing content.** `{"a":1}<html>…` must fail, not parse as `{"a":1}`. A lenient
+  scanner that stops at the end of the first value turns a captive-portal page or a PHP warning
+  prepended to a real response into a plausible-looking success. A decoder that returns the
+  number `0` for a page of HTML is the same bug in a more confusing form.
+- **Accept exponent notation, because your own encoder emits it.** Any language whose number-to-
+  string conversion switches to exponent form for very small or very large values will write
+  `1e-7` into a cloud save. If the decoder's number scanner does not handle `e`/`E` with an
+  optional sign, **the library cannot read back what it just wrote**. Round-trip the extremes of
+  your platform's number range through `encode` → `decode` and compare; do not assume.
+
+Both were real defects in a shipped library, and the second went unnoticed because nothing
+ever tested the pair together.
 
 #### Importing the response
 

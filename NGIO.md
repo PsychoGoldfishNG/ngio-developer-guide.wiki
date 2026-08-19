@@ -78,6 +78,45 @@ These methods are organized into logical groups that follow a typical developmen
 
 ---
 
+### Reading a component's outcome: the three failure layers
+
+Every asynchronous method below hands its callback an `error` that is null on success. **That
+error has to be assembled from three independent layers**, and checking one while assuming it
+covers the others is the most common defect found in the reference libraries. It always fails
+the same way: a failed call is reported as a successful empty one.
+
+| Layer | What it looks like | What it means |
+|---|---|---|
+| **Transport** | no response object at all | Nothing reached the gateway, or nothing came back |
+| **Envelope** | `response.success` is not true | The request as a whole was rejected. No component ran |
+| **Component** | `result.success` is not true | *This* component failed; siblings in the same request may have succeeded |
+
+The component layer exists because one request can carry several components, so "did it work?"
+is a question **per component**. It is also the ordinary shape of *"you are not logged in"*: a
+session-gated component is refused individually, inside a perfectly successful envelope.
+
+Unless a method says otherwise, this is how it resolves its `error`:
+
+- If there is no response, **or** `response.success` is not true — use `response.error` if it has
+  one, otherwise a newly created error. **Never leave `error` null on this branch.**
+- Otherwise take `response.getResult()`:
+  - If it is null, use an `INVALID_RESPONSE` error.
+  - If `result.success` is not true, use `result.error` if it has one, otherwise a newly created
+    error.
+
+Two details are easy to get wrong, and both produce a silent failure rather than a visible one:
+
+- **Test `result.success`, not `result.error`.** A refused component is not obliged to carry an
+  error object. Testing only `error` lets that case through as a success.
+- **A null response is not a success.** Returning `(null, null)` — no value and no reason — tells
+  the caller the gateway answered with nothing, when in fact nothing answered. It is
+  indistinguishable from a component that legitimately returned nothing.
+
+**Whenever `error` is not null, the value handed back alongside it must be null.** Returning both
+invites callers to use a value the server never confirmed.
+
+---
+
 ## 🚀 Core Initialization & Session Management
 **Purpose**: Essential methods for starting your app and managing user authentication. These are typically called first and used throughout your app's lifecycle.
 
@@ -472,6 +511,27 @@ None.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is an internal handler:
   - If `callback` is provided, call it with no parameters (the result is ignored to maintain the no-parameter signature).
 - Call `core.appState.clearSession()` immediately to clear the local session (this happens instantly while the server request is still pending).
+
+#### ⚠️ What this method does and does not tell you
+
+Three properties of the design above are easy to misread. All three are intentional, and all
+three should be documented for game developers rather than worked around:
+
+1. **The callback carries no outcome.** No result, no error — it fires whether the server accepted
+   the request or the request never left the machine. The only way to tell whether anything
+   happened is to inspect the state afterwards.
+2. **The local session is cleared synchronously**, not from inside the callback, so it is already
+   gone by the time the callback runs. That is what makes the log-out feel instant, and it means
+   a failed request still logs the user out locally.
+3. **The request does reach the server**, and the server does invalidate the session id — this is
+   confirmed behavior, not an assumption. Re-offering an ended id returns `not-logged-in`. Do not
+   treat `endSession` as a client-side-only operation.
+
+> **Do not call `checkSession()` immediately afterwards.** The throttle window is still warm from
+> whatever call preceded this one, so `checkSession()` answers locally on the session that was
+> just cleared — yielding no session and a misleading `UNVERIFIED` — instead of starting a fresh
+> one. See the warning under [checkSession](#checksessioncallback-thisarg). Anything that must
+> genuinely re-establish a session has to wait out `CHECKSESSION_THROTTLE_TIME` first.
 
 ---
 
@@ -1370,9 +1430,10 @@ Nothing.
 - If `core` is not set, throw an error.
 
 - Create a new `NewgroundsIO.models.components.Gateway.getDatetime` component.
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result will contain `datetime` and `timestamp` values, and possibly an `error` value:
-  - Extract the `datetime` value from the result.
-  - Run the callback, passing the `datetime` value, and either the `error` value, or null as parameters.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - If `error` is null, extract the `datetime` value from the result; otherwise use null.
+  - Run the callback, passing that value, and either the `error` value, or null as parameters.
 
 ---
 
@@ -1413,9 +1474,10 @@ Nothing.
 - If `core` is not set, throw an error.
 
 - Create a new `NewgroundsIO.models.components.Gateway.getDatetime` component.
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result will contain `datetime` and `timestamp` values, and possibly an `error` value:
-  - Extract the `timestamp` value from the result.
-  - Run the callback, passing the `timestamp` value, and either the `error` value, or null as parameters.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - If `error` is null, extract the `timestamp` value from the result; otherwise use null.
+  - Run the callback, passing that value, and either the `error` value, or null as parameters.
 
 ---
 
@@ -1460,7 +1522,9 @@ Nothing.
 - If `core` is not set, throw an error.
 
 - Create a new `NewgroundsIO.models.components.Gateway.getDatetime` component.
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result will contain `datetime` and `timestamp` values, and possibly an `error` value:
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - If `error` is not null, run the callback with null for the date and return — do not build a date from a timestamp the server never sent.
   - Extract the `timestamp` value from the result. **It is in seconds** — scale it to whatever unit your platform's date type expects, which is milliseconds in most.
   - Build a native date from it.
   - Run the callback, passing the date, and either the `error` value, or null as parameters.
@@ -1504,8 +1568,13 @@ Nothing.
 - If `core` is not set, throw an error.
 
 - Create a new `NewgroundsIO.models.components.Gateway.ping` component.
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result may contain an `error` value:
-  - Run the callback, passing the word 'pong', and either the `error` value, or null as parameters.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Run the callback, passing the word 'pong' **only when `error` is null**, and null for the pong otherwise, along with the `error` value or null.
+
+> **`pong` is not a success signal.** Returning 'pong' alongside an error tells the caller the
+> server answered when it did not, which defeats the only purpose this method has. `error` is the
+> signal; `pong` is a pleasantry.
 
 ---
 
@@ -1548,8 +1617,13 @@ Nothing.
 - Create a new `NewgroundsIO.models.components.Event.logEvent` component.
 - Set the component's `host` property to `core.appState.host`.
 - Set the component's `event_name` property to `eventName`.
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result may contain an `error` value:
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - Run the callback, passing either the `error` value, or null as parameters.
+
+> **This callback's only parameter is the error, so getting it wrong is total.** A method that
+> reports nothing but an outcome has no value to fall back on: leave `error` null when no response
+> arrived, and the caller is told the event was logged when nothing left the machine.
 
 ---
 
@@ -1644,8 +1718,9 @@ Nothing.
 - Set the component's `host` property to `core.appState.host`.
 - Set the component's `log_stat` property to `logEvent`.
 - Set the component's `redirect` property to false.
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result object may contain a `url` value and an `error` value:
-  - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Run the callback, passing the result's `url` when `error` is null, and **null for the url otherwise**, along with the `error` value or null.
 
 ---
 
@@ -1731,8 +1806,9 @@ Nothing.
 - Set the component's `host` property to `core.appState.host`.
 - Set the component's `log_stat` property to `logEvent`.
 - Set the component's `redirect` property to false.
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result object may contain a `url` value and an `error` value:
-  - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Run the callback, passing the result's `url` when `error` is null, and **null for the url otherwise**, along with the `error` value or null.
 
 ---
 
@@ -1818,8 +1894,9 @@ Nothing.
 - Set the component's `host` property to `core.appState.host`.
 - Set the component's `log_stat` property to `logEvent`.
 - Set the component's `redirect` property to false.
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result object may contain a `url` value and an `error` value:
-  - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Run the callback, passing the result's `url` when `error` is null, and **null for the url otherwise**, along with the `error` value or null.
 
 ---
 
@@ -1905,8 +1982,9 @@ Nothing.
 - Set the component's `host` property to `core.appState.host`.
 - Set the component's `log_stat` property to `logEvent`.
 - Set the component's `redirect` property to false.
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result object may contain a `url` value and an `error` value:
-  - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Run the callback, passing the result's `url` when `error` is null, and **null for the url otherwise**, along with the `error` value or null.
 
 ---
 
@@ -2002,8 +2080,9 @@ Nothing.
 - Set the component's `host` property to `core.appState.host`.
 - Set the component's `log_stat` property to `logReferral`.
 - Set the component's `redirect` property to false.
-- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the result when execution completes. The result object may contain a `url` value and an `error` value:
-  - Run the callback, passing the `url` value (or null), and either the `error` value, or null as parameters.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Run the callback, passing the result's `url` when `error` is null, and **null for the url otherwise**, along with the `error` value or null.
 
 ---
 

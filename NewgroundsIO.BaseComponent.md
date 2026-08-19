@@ -90,8 +90,21 @@ These properties are common to all component models.
 
 ### requiresSession
 - **Type**: Boolean
-- **Description**: If true, this component requires an active user session to execute properly. The session ID must be included in the Request object.
+- **Description**: If true, a **session ID must be included in the Request object** for this component.
+- **Schema**: `require_session`
 - **Default Value**: false
+- **Notes**: It means literally that, and nothing more. Whether anyone is signed in is `requiresLogin`'s question.
+
+### requiresLogin
+- **Type**: Boolean
+- **Description**: If true, a **validated login** is required — not merely a session ID.
+- **Schema**: `require_login`
+- **Default Value**: false
+- **Notes**: A guest session has a real session ID belonging to nobody. It satisfies `requiresSession`, and the gateway still refuses these with `110`.
+
+  **This is not a parameter.** It does not mean "pass a user object" — which is precisely why the flag is `require_login` rather than `require_user`: the latter reads like an argument the caller has to supply.
+
+  **Absent means false.** Schemas published before this flag existed do not carry it, so a component is only gated once the gateway says it should be. **Never derive this from `requiresSession`** — see [getPreflightError()](#getpreflighterror).
 
 ### redirect
 - **Type**: Boolean
@@ -110,47 +123,78 @@ These properties are common to all component models.
 
 ## Overridden Methods
 
-### hasValidProperties()
+### getPreflightError()
 
 #### Purpose:
-Overrides the BaseObject `hasValidProperties()` method to add component-specific validation for session requirements.
+Overrides the BaseObject `getPreflightError()` method to add component-specific validation for session requirements. `hasValidProperties()` is inherited unchanged and derives its boolean from this.
 
 #### Parameters:
 None.
 
 #### Returns:
-`isValid`:
-- **Description**: True if all required properties are set with valid values AND session requirements are met, false otherwise
-- **Type**: Boolean
-- **Required**
+`error`:
+- **Description**: An error describing the first problem found, or null if the component is valid
+- **Type**: `NewgroundsIO.models.objects.Error` or null
 
 #### Notes:
-- First validates all inherited required properties via parent method
-- Then adds component-specific session validation if `requiresSession` is true
-- This prevents components from being executed without required session data
+- First validates all inherited required properties via the parent method
+- Then adds the two component-specific checks, `requiresSession` and `requiresLogin`
+- **`Core` calls this before sending**, so a component that cannot possibly succeed is refused without spending a network round trip
+- Return the code the **gateway** would have returned for the same condition, so callers cannot tell a local refusal from a server one except by how fast it arrives
+
+| Condition | Code |
+|---|---|
+| `requiresSession` and there is no session id to send | `MISSING_PARAMETER` (102) |
+| `requiresLogin` and the session carries no validated login | `LOGIN_REQUIRED` (110) |
 
 #### Behavior:
-- Call the parent `hasValidProperties()` method
-- If the parent method returns false:
-  - Return false (base validation failed)
+- Call the parent `getPreflightError()` method
+- If it returns an error:
+  - Return that error (base validation failed)
 
 - If `requiresSession` is true:
-  - Check if `core` is set and not null
-  - If `core` is not set, return false
-  - Check if `core.appState` exists and is not null
-  - If app state is not set, return false
-  - Check if `core.appState.session` exists and is not null
-  - If session is not set, return false
-  - Check if `core.appState.session.id` exists and is not empty/null
-  - If the session ID is not set, return false
-  - Check if `core.appState.session.user` exists and is not null
-  - If user is not set, return false
-  - Check if `core.appState.session.user.id` exists and is not empty/null
-  - If user ID is not set, return false
+  - Check if `core` is set and not null — if not, return a `MISSING_PARAMETER` error
+  - Check if `core.appState` exists and is not null — if not, return a `MISSING_PARAMETER` error
+  - Check if `core.appState.session` exists and is not null — if not, return a `MISSING_PARAMETER` error
+  - Check if `core.appState.session.id` exists and is not empty/null — if not, return a `MISSING_PARAMETER` error
+  - **Stop there.** A session id with no user attached is a guest session, which satisfies this flag. Whether it is *enough* is `requiresLogin`'s question
 
-- Return true (all validations passed)
+- If `requiresLogin` is true:
+  - Check if `core` and `core.appState` exist — if not, return a `LOGIN_REQUIRED` error
+  - Check if `core.appState.session` exists and its `user` is not null — if not, return a `LOGIN_REQUIRED` error
+  - Check if `core.appState.session.user.id` exists and is not empty/null — if not, return a `LOGIN_REQUIRED` error
+
+- Return null (all validations passed)
+
+Keep the two blocks **independent** rather than nesting the second inside the first. A component
+needing a login needs a session id by definition, but reading that dependency out of the schema is
+the gateway's job — and if a component ever carries `require_login` without `require_session`, "you
+are not logged in" is still the honest answer.
+
+Name the component in every message. "Missing a required parameter" on its own sends a developer
+reading their whole call site rather than the one line that is wrong.
 
 Note the two checks that are easy to leave out: **`core.appState`** and **`session.id`**. Both are reachable in normal use — app state may not exist yet on a component built before init completes, and a session object always exists but starts with a null id, so "session is not null" does not imply "we have a session."
+
+> ### ⚠️ Two flags, because one could not answer both questions
+>
+> Earlier schema revisions had only `require_session`, and it was used where `require_login` is
+> used now — so the single flag carried both meanings at once. **The gateway always checked the two
+> things separately and correctly; the schema was what conflated them.**
+>
+> A library reading that flag as "needs a logged-in user" was matching what it then meant. But
+> `App.checkSession` was marked with it despite needing no login at all, and its entire purpose is
+> to discover whether anyone has signed in. Enforce that before sending and `checkSession` is
+> refused for the absence of exactly the thing it was sent to establish — **your library can never
+> sign anyone in.**
+>
+> The lesson is not that the old libraries were careless. It is that **a flag with two meanings
+> cannot be enforced**, and that the ambiguity stayed harmless for exactly as long as nothing acted
+> on it. Wiring the check into the send path is what turned it into a real problem — and therefore
+> what got it fixed.
+>
+> So: `require_session` means a session id is sent. `require_login` means the session is a
+> validated login. **It is the schema's job to say which is which, never the client's to infer.**
 
 ---
 
@@ -163,7 +207,7 @@ When implementing component models that extend BaseComponent, consider these val
 1. **Session Requirements**: If `requiresSession` is true, ensure a valid session exists before execution (this is typically handled by the Core execution logic)
 2. **Redirect vs. Standard**: If `redirect` is true, ensure `browserTarget` is set and component parameters are compatible with URL encoding
 3. **Secure Components**: If `isSecure` is true, ensure `core` is set before calling `toObject()` for server transmission
-4. **Required Parameters**: Use the inherited `hasValidProperties()` and `getValidationErrors()` methods to validate component-specific required parameters
+4. **Required Parameters**: Use the inherited `getPreflightError()`, `hasValidProperties()` and `getValidationErrors()` methods to validate component-specific required parameters
 
 ---
 
