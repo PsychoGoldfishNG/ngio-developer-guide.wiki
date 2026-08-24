@@ -109,6 +109,7 @@ These properties are common to all result models.
   - If false, the `error` property should contain error details
   - Some components may return `success=true` with limited data if partial success occurred
   - This value is always set by the server response; the default is only used during initialization
+  - **`importFromObject()` resets this to `false` when the payload has no `success` key**, rather than leaving whatever the instance previously held. This follows [BaseObject](NewgroundsIO.BaseObject.md)'s "full replace, not a patch" contract — a second import on a reused instance must not keep a stale `success` from the first one.
 
 ### error
 - **Type**: `NewgroundsIO.models.objects.Error` or null

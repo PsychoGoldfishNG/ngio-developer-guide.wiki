@@ -241,14 +241,15 @@ Nothing.
   - Verify it is a simple object/dictionary (basic key-value structure)
   - If it's neither, throw an error
 
-- Build one throwaway default instance of this same model type, via the object factory. Read defaults off it rather than hardcoding them, so this stays correct as the model changes.
+- Build one throwaway default instance of this same model type. Read defaults off it rather than hardcoding them, so this stays correct as the model changes. **Dispatch on `objectType`** rather than asking the factory for `objectName` directly — see "The default instance and dotted names" below for why.
 
 - Iterate through each property name in `propertyNames`
 - For each property:
   - Check if the property exists in `importObject`. Test for **missing** specifically — an explicit null in the payload is a real value the server sent, and must be imported as null rather than treated as absent.
   - If the property does not exist in `importObject`:
-    - If the default instance was built successfully, assign that instance's value for this property
-    - If it wasn't, leave the property at whatever the constructor set. **Do not index into the failed lookup** — on strict platforms that is a null-reference crash on every import that takes this path.
+    - If `objectType` is `"component"`, set the property to **null**, unconditionally — see "Components: absent means null, not the field default" below. Do not consult the default instance at all for this branch.
+    - Otherwise, if the default instance was built successfully, assign that instance's value for this property
+    - Otherwise, leave the property at whatever the constructor set. **Do not index into the failed lookup** — on strict platforms that is a null-reference crash on every import that takes this path.
     - Continue to next property
   - Get the value from `importObject` for that property name
   - Call `castToExpectedType(propertyName, value)` to get the properly typed value
@@ -265,11 +266,30 @@ Server results are complete snapshots, not deltas. If an omitted property kept i
 
 The consequence for callers is worth stating plainly: **never use `importFromObject` to apply a partial update.** Anything you leave out is erased.
 
-#### A known wrinkle with the default instance
+#### The default instance and dotted names
 
-The natural way to build the default instance is to ask the factory for this model's own `objectName`. That works for object models (`"Medal"`, `"Session"`), but a result's `objectName` is a dotted component path (`"Medal.unlock"`) that a plain object lookup won't resolve — so results and components silently get no defaults, and fall to the "leave it at the constructor value" branch above.
+The naive way to build the default instance is to ask the factory for this model's own `objectName` (`ObjectFactory.CreateObject(objectName, ...)`). That resolves for object models (`"Medal"`, `"Session"`), but a result's or component's `objectName` is a dotted component path (`"Medal.unlock"`) that `CreateObject` never has a case for — so results and components silently get no defaults, falling to the "leave it at the constructor value" branch above.
 
-That fallback is safe, which is why this is a wrinkle and not a bug. But if you want declared defaults to actually apply to results, dispatch on `objectType` instead: `"object"` → create-object, `"result"` → create-result, `"component"` → create-component.
+**For results, dispatch on `objectType` instead**, so the lookup goes through the method that actually understands the dotted name:
+
+- `objectType == "object"` → `ObjectFactory.CreateObject(objectName, null, core)`
+- `objectType == "result"` → split `objectName` on its first `.` into `scope` and `method`, then call `ObjectFactory.CreateResult(scope, method, null, core)`
+
+If `objectName` has no `.` for a result (shouldn't happen, but the factory can't split what isn't there), return null and let the "leave it at the constructor value" fallback handle it — same as any other failed lookup.
+
+This is what makes declared defaults actually apply to a result's properties on a partial import, rather than only to plain object models. Results are complete server snapshots (see "Why absent properties reset" above), so applying the declared default to an absent property is exactly the right move.
+
+**Deliberately do NOT extend `buildDefaultInstance()`'s dispatch to `objectType == "component"`.** A component is not a snapshot — it's built from a developer-supplied *partial* parameter set, most often via `ObjectFactory.CreateComponent(scope, method, props, core)` where `props` only contains what the caller actually set. Dispatching to `CreateComponent` there would resolve the lookup successfully and then do exactly the wrong thing: copy the fresh instance's own field default onto every absent property. `buildDefaultInstance()` returns null for components; it plays no part in how their absent properties are handled.
+
+#### Components: absent means null, not the field default
+
+An omitted optional parameter needs to stay absent, so it drops off the wire in `toObject()`'s `excludeNulls` pass — not reappear as its declared type default (`false` for an unset `Boolean`, `0` for an unset `Number`). Neither "copy the default instance" nor "leave the constructor value" achieves that: a component's own field initializer for an optional `Boolean` **is** `false` (there is no other sensible compile-time default for a non-nullable primitive), so "leave it alone" produces the exact same wrong value dispatching to `CreateComponent` would have.
+
+So the `importFromObject()` loop needs a **third, unconditional branch specifically for components**: when `objectType == "component"` and a property is absent from the import source, set it to **null** outright — regardless of what the default instance would say (it's never consulted) and regardless of what the constructor set. This is what makes `ScoreBoard.getScores({ id: 6510 })` — `social` never mentioned — actually drop `social` from the wire instead of sending `social: false`.
+
+**A platform-specific limit worth knowing:** this only works fully in a language where a strictly-typed primitive can genuinely hold `null` at runtime (AS2, TypeScript/JavaScript). In ActionScript 3, assigning `null` to a variable typed `:Boolean`, `:int`, `:uint`, or `:Number` is silently coerced back to that type's own zero value (`false`, `0`, `0`, `NaN`) — so this branch is a correctness no-op for a strictly-typed AS3 component property, though harmless. In the current schema this affects exactly two properties: `ScoreBoard.getScores.social` and `App.startSession.force`, both booleans with no other optional primitive params in the schema. Achieving a genuine wire-drop for those in AS3 would need a nullable/boxed property type, which is a larger change than this fix covers — implement the branch anyway for structural consistency with AS2/TypeScript and because it is fully effective for `String`/object-typed component properties, just document the primitive limitation where it lands.
+
+**Also note:** this branch is unconditional and runs *before* consulting the default instance — do not fold it into the "if defaultObject is not null" check above. It replaces that whole check for components; the default-instance lookup is not part of a component's absent-property handling at all.
 
 ---
 
