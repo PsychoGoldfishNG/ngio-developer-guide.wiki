@@ -431,6 +431,16 @@ In practice you will mostly emit the first two. JSON already delivers primitives
 #### Behavior:
 - If `value` is null or undefined, return null
 
+  This rule is unconditional — it runs before any castType lookup, for every property,
+  primitives included, regardless of whether the property is required or has a non-null
+  default. **For a statically-typed port, this means a generated property's type must
+  include null unless the schema marks it required** — a bare `number`/`boolean` type is a
+  claim the code can't back up, since `importFromObject()` can still assign a real `null`
+  through this path no matter what the constructor's own default literal is. Keep the two
+  questions separate: what a freshly-constructed instance holds (its default literal) is
+  independent of what its declared type must allow (null, whenever the schema doesn't
+  require the property).
+
 - Look up `propertyName` in the `castTypes` object
 - If no cast type is defined:
   - Return `value` as-is

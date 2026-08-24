@@ -88,6 +88,7 @@ These properties can be read and modified by other scripts.
 - **Description**: Informs the core whether or not to operate in debug mode. In debug mode, component calls will return expected results, but will not actually record anything on the server. Useful for testing features like medal unlocks, without actually unlocking them on your account.
 - **Type**: Boolean
 - **Default Value**: false
+- **Notes**: Does not apply to `CloudSave` components — verified directly against the live gateway, a `CloudSave.setData` call made under debug mode genuinely persists (a subsequent real read shows the slot's new data), unlike e.g. `Medal.unlock`, which reports success without actually unlocking anything. If you're testing cloud saves, debug mode will not protect a slot's data from being overwritten.
 
 ### debugNetworkCalls
 - **Description**: When true, log every request sent and every response received.
@@ -772,10 +773,20 @@ use an `HttpResponseHelper.importResponseObject()`.
 2. **Run the base import** for the response's own properties (`success`, `error`, and so on).
 
 3. **Build the typed result models.** For each entry: read its component name, ask the object
-   factory for the matching result model, import the entry into it, and pass it to
-   `appState.setValueFromResult()`. Collect into a list or single value and call the matching
-   setter. An unrecognized component name yields null from the factory — skip it rather than
-   failing the whole response.
+   factory for the matching result model, and import the entry's **`data` object** into it —
+   not the entry itself. Then pass it to `appState.setValueFromResult()`. Collect into a list
+   or single value and call the matching setter. An unrecognized component name yields null
+   from the factory — skip it rather than failing the whole response.
+
+   A wire `Result` entry carries two different success/error signals at once:
+   `{"component": "...", "success": ..., "error": ..., "data": {...}}`. The entry's own
+   top-level `success`/`error` describe whether the **request envelope itself** was
+   well-formed — they are normally absent on real traffic, and are not what a typed result's
+   `success`/`error` should hold. The actual per-component outcome lives nested one level
+   down, at `data.success`/`data.error`. Import `data` alone; never merge or overwrite it
+   with the entry's own top-level `success`/`error` — doing so clobbers a correct
+   `data.success`/`data.error` with an absent value, making every result report `success:
+   false` regardless of what actually happened.
 
 4. **Propagate a response-level error into results that have none.** If the response carries an
    error and a result does not, copy it down.

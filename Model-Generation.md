@@ -191,6 +191,17 @@ Each property definition includes metadata to help you generate proper code, com
 - **Optional**
 - **Description**: Contains the name of another property. When that other property has a value, this property should be excluded from JSON encoding. Currently used by the Execute model for mutually exclusive properties.
 
+**No current generator derives conditional requiredness from either attribute
+automatically.** A model built from a schema that uses `not_required_if`/`not_used_if` still
+needs its `requiredProperties` generated as if the attribute weren't there — which, for
+`Execute`'s `component`/`secure` pair, would be wrong either way (each one individually
+looks required, but neither actually is on its own). The correct fix is a hand-written
+`getPreflightError()` override on the model, added by the model's author, that enforces the
+real rule directly — e.g. for `Execute`: `MISSING_PARAMETER` if neither `component` nor
+`secure` is set, `INVALID_PARAMETER` if both are. Both reference implementations (AS2, AS3)
+carry this override on `Execute`; treat it as the canonical worked example when a schema
+property uses either attribute.
+
 `extract_from`
 - **Type**: String
 - **Optional**

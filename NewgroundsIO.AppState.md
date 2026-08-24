@@ -365,6 +365,11 @@ Nothing.
    - Call `markLoaded('gatewayVersion')`.
     
 - If the name is "App.checkSession" or "App.startSession"
+  - If `resultObject` has no `session` value, stop here. A rejected check/start call still
+    reaches this method with no `session` payload, and the existing cached session (if any)
+    must be left exactly as it was — falling through with no guard would either throw
+    (nothing to update, on a first check) or incorrectly mark a stale, untouched session
+    `verified` based on old state.
   - If the `session` property hasn't been set yet:
     - Set `session` to the `resultObject`'s `session` property.
     - **Do not call `markLoaded('session')`.** `'session'` is not in `dataProperties`, and `markLoaded` throws on any name outside that list. Session readiness is tracked by the session model's own `verified` flag, not by the loaded-data list.

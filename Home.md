@@ -43,6 +43,8 @@ Encryption obfuscates components that modify user accounts (unlocking medals, po
 
 Pick whichever pair your platform makes easiest. **RC4 with Base64 is fully supported and is what the reference implementations use** — if AES is awkward on your platform, or would mean shipping a crypto dependency for this one feature, RC4 is not a downgrade in support. The obfuscation is there to raise the cost of casual tampering, not to protect secrets; the server validates everything regardless.
 
+**Platform note for JS/TS/web-facing ports specifically:** RC4 is not part of the WebCrypto spec (`crypto.subtle`) — no browser exposes it — and Node's default OpenSSL 3 provider disables it as a legacy cipher, so `node:crypto` can't reach it either. AES-128-CBC, by contrast, is natively available everywhere via `crypto.subtle`/`node:crypto`'s WebCrypto surface. A web-facing port that wants RC4 has to bundle its own stream-cipher implementation rather than reaching a platform API for it — this asymmetry doesn't exist for the AS2/AS3 reference implementations, which implement RC4 directly with no platform crypto dependency either way.
+
 **[→ Learn about implementing encryption](https://www.newgrounds.io/help/encryption/)**
 
 ### Passport & Sessions
@@ -188,7 +190,7 @@ Some models will also require additional methods relating to actions that can be
 Ensure your environment supports or provide libraries for:
 - HTTPS network requests, either using Form Data via POST, or using the JavaScript Fetch API
 - JSON encoding/decoding
-- AES-128 or RC4 encryption — either is fully supported; the reference libraries use RC4
+- AES-128 or RC4 encryption — either is fully supported; the reference libraries use RC4. On a JS/TS/web-facing platform, only AES-128 is reachable via native crypto (`crypto.subtle`/`node:crypto`) — RC4 needs a bundled implementation, since it's absent from WebCrypto and disabled by default in modern OpenSSL.
 - Base64 or Hexadecimal encoding — either is fully supported; the reference libraries use Base64
 
 ---

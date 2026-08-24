@@ -1287,6 +1287,21 @@ Load the medal list belonging to another app.
 #### Returns:
 Nothing. Results arrive via the callback and are **not** cached.
 
+#### Behavior:
+- If `core` is not set, throw an error.
+- If `appId` is empty, or equals this app's own `appId`, throw an error — this is a
+  programming error (use `loadMedals()` for your own app's medals), not a cross-app read.
+
+- Create a new `NewgroundsIO.models.components.Medal.getList` component and set its `app_id`
+  to `appId`.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that
+  receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - If `error` is null, extract the `medals` array from the result and stamp each medal's
+    `foreignAppId` with `appId`; otherwise use null.
+  - Run the callback, passing that value, and either the `error` value, or null as
+    parameters.
+
 ---
 
 ### loadExternalScores(`appId`, `boardId`, `filters`, `callback`, `thisArg`)
@@ -1327,6 +1342,25 @@ Load scores from a scoreboard belonging to another app.
 #### Returns:
 Nothing. Results arrive via the callback and are **not** cached.
 
+#### Behavior:
+- If `core` is not set, throw an error.
+- If `appId` is empty, or equals this app's own `appId`, throw an error — this is a
+  programming error (use `loadScores()` for your own app's boards), not a cross-app read.
+
+- Create a new `NewgroundsIO.models.components.ScoreBoard.getScores` component, set its
+  `app_id` to `appId` and its `id` to `boardId`.
+- Apply `filters` exactly as `ScoreBoard.getScores` validates them (see
+  [Model Generation](Model-Generation.md)): `period` defaults to `'D'`; `limit` must be
+  between 1 and 100 or the call throws; `skip` passes through unchanged; `social` is only
+  honored with an active session; `tag` passes through; `user_id`/`user_name`/`user` collapse
+  onto a single `user` parameter by that priority order.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that
+  receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - If `error` is null, extract the `scores` array from the result; otherwise use null.
+  - Run the callback, passing that value, and either the `error` value, or null as
+    parameters.
+
 ---
 
 ### loadExternalSaveSlots(`appId`, `callback`, `thisArg`)
@@ -1352,6 +1386,21 @@ Load the cloud save slot list belonging to another app.
 
 #### Returns:
 Nothing. Results arrive via the callback and are **not** cached.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- If `appId` is empty, or equals this app's own `appId`, throw an error — this is a
+  programming error (use `loadSaveSlots()` for your own app's slots), not a cross-app read.
+
+- Create a new `NewgroundsIO.models.components.CloudSave.loadSlots` component and set its
+  `app_id` to `appId`.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that
+  receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - If `error` is null, extract the `slots` array from the result and stamp each slot's
+    `foreignAppId` with `appId`; otherwise use null.
+  - Run the callback, passing that value, and either the `error` value, or null as
+    parameters.
 
 ---
 
@@ -1383,6 +1432,21 @@ Load a single cloud save slot belonging to another app.
 
 #### Returns:
 Nothing. Results arrive via the callback and are **not** cached.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- If `appId` is empty, or equals this app's own `appId`, throw an error — this is a
+  programming error (use `getSaveSlot()` for your own app's slots), not a cross-app read.
+
+- Create a new `NewgroundsIO.models.components.CloudSave.loadSlot` component, set its
+  `app_id` to `appId` and its `id` to `slotId`.
+- Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that
+  receives the response when execution completes:
+  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - If `error` is null, extract the `slot` value from the result and stamp its
+    `foreignAppId` with `appId`; otherwise use null.
+  - Run the callback, passing that value, and either the `error` value, or null as
+    parameters.
 
 ---
 
