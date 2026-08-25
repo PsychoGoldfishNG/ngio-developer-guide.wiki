@@ -133,7 +133,9 @@ Three variants, same visual language:
 
 **Text:** "High Scores" title in the Newgrounds Font (see Fonts above); everything else (board name, tab labels, period labels, usernames, scores) in Liberation Sans.
 
-**Sizing (from the reference art, ~604px-wide panel):** header bar ~48px tall, filter/period control row ~40px tall, list rows ~34px tall each.
+**Header anchor (measured from the reference art):** the title sits at a ~19px cap-height, with a ~14px left inset from the panel edge, vertically centered in the ~40px header bar (roughly 10px of clearance above and below the capital-letter height, before the divider line at the bar's bottom edge). This is the canonical header treatment; every other panel with a title in this bar (including the save manager, below) should match these numbers exactly rather than re-deriving its own size.
+
+**Sizing (from the reference art, ~604px-wide panel):** header bar ~40px tall, filter/period control row ~40px tall, list rows ~34px tall each.
 
 **States:**
 - Active tab/period button: `#FDA238` fill with dark text
@@ -157,7 +159,7 @@ Games get 3 save slots by default. Newgrounds supporters can unlock more (up to 
 
 **Assets:** derived from [modern_elements.png](assets/backgrounds/modern_elements.png) (same sprite sheet as the scoreboard: slot rows, number-badge circles, scrollbar track/thumb/arrows all reuse these pieces).
 
-**Text:** the header ("Select Slot to Save/Load") should use the same font and position as the scoreboard's "High Scores" header: the Newgrounds Font (see Fonts above), left-aligned and vertically centered in the header bar. The sample images currently show it in a plain bold sans-serif sitting flush against the top edge; treat the scoreboard header as canonical and correct the save manager to match it, not the other way around. The date ("Feb 24, 2026") is in Montserrat Bold (AS3 original: Creato Display Bold); the file size ("932.6 kb") is in Liberation Sans.
+**Text:** the header ("Select Slot to Save/Load") uses the same font as the scoreboard's "High Scores" header: the Newgrounds Font (see Fonts above). Use the scoreboard's exact measured numbers, not just "roughly the same size": ~19px cap-height, ~14px left inset, vertically centered in the ~40px header bar. The sample images currently show this header noticeably smaller than the scoreboard's, and sitting flush against the top edge instead of centered in the bar; treat the scoreboard header as canonical and correct the save manager to match it, not the other way around. The date ("Feb 24, 2026") is in Montserrat Bold (AS3 original: Creato Display Bold); the file size ("932.6 kb") is in Liberation Sans.
 
 **Slot row states** (visible in the reference art):
 - **Default slot:** `#2C2527` row background, `#FDA238` filled circle for the slot number
