@@ -245,3 +245,7 @@ Always aim to use the best practices for your target platform, but do your best 
 - **[NGIO](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NGIO)**
 
 For information about generating individual **Object**, **Component** and **Result** models, see [Model Generation](Model-Generation.md)
+
+### Design Guides
+
+- **[Component Design Guide](Component-Design-Guide.md)** — visual guidance, colors, fonts, and assets for building medal popups, scoreboards, save managers, and other UI prefabs in the Classic and Modern styles.
