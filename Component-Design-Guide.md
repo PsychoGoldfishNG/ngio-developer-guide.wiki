@@ -68,11 +68,13 @@ These come directly from sampling the reference images: treat them as the defaul
 
 | Font | Used for | Link |
 |---|---|---|
-| **Pakenham** | Component titles ("MEDAL UNLOCKED!", "High Scores", "Select Slot to Save/Load") | [fonts.adobe.com/fonts/pakenham](https://fonts.adobe.com/fonts/pakenham) |
-| **Creato Display Bold** | Point values, medal names, save-slot dates | [dafont.com/creato-display.font](https://www.dafont.com/creato-display.font) |
+| **Newgrounds Font** | Component titles ("MEDAL UNLOCKED!" confirmed against the AS3 source; "High Scores" / "Select Slot to Save/Load" almost certainly the same, but not independently re-verified since this correction) | [newgrounds.com/dump/item/f858f852e56f5dda50ae2aa869455495](https://www.newgrounds.com/dump/item/f858f852e56f5dda50ae2aa869455495) — free, self-hostable (.otf inside the zip) |
+| **Montserrat Bold** (recommended) | Point values, medal names, save-slot dates | [fonts.google.com/specimen/Montserrat](https://fonts.google.com/specimen/Montserrat) — free, self-hostable, what the Phaser sample actually ships |
 | **Liberation Sans** | Body text: scoreboard rows, save-slot file sizes | [fonts.adobe.com/fonts/liberation-sans](https://fonts.adobe.com/fonts/liberation-sans) |
 
-Again, these are licensed fonts we're linking to, not shipping. Any similar display font / bold grotesque / neutral sans works as a substitute.
+> **Correction:** earlier drafts of this guide listed the title font as "Pakenham" -- that was a mis-ID from the visual style alone, not from checking the actual AS3 source. It's really the **Newgrounds Font** above, a custom font made for Newgrounds itself. Unlike Pakenham/Creato Display Bold, its license permits shipping the actual font file (not just linking to it), so implementations can self-host `NewgroundsFont-Regular.otf` directly rather than substituting.
+
+The original AS3 components used **Creato Display Bold** ([dafont.com/creato-display.font](https://www.dafont.com/creato-display.font)) for point values/medal names/save-slot dates, but it's commercially licensed and can't be shipped or self-hosted in a public sample repo. Montserrat Bold above is the recommended substitute going forward (that's what the Phaser sample actually uses) rather than a fallback of last resort — any similar free bold grotesque works too. Liberation Sans remains a linked, not shipped, font for body text.
 
 ---
 
@@ -87,7 +89,18 @@ A compact horizontal banner (native asset ~340×66). It's typically positioned c
 - Background: [modern_medal_bg.png](assets/backgrounds/modern_medal_bg.png)
 - Sounds: [medal_popop_in.mp3](assets/sounds/medal_popop_in.mp3), [medal_popop_out.mp3](assets/sounds/medal_popop_out.mp3)
 
-**Text:** "MEDAL UNLOCKED!" in Pakenham; the points value ("100pts") and medal name ("Medal Name Goes Here!!!!") in Creato Display Bold.
+**Text:** "MEDAL UNLOCKED!" in the Newgrounds Font (see Fonts above); the points value ("100pts") and medal name ("Medal Name Goes Here!!!!") in Montserrat Bold (AS3 original: Creato Display Bold).
+
+**Precise layout** (measured directly from the AS3 source, all coordinates relative to the banner's own top-left corner):
+
+| Element | Position | Size / font | Color |
+|---|---|---|---|
+| Difficulty icon | x=16, y=16 | 36×29 (crown, difficulty 5; other difficulties share the same box) | — |
+| "MEDAL UNLOCKED!" label | x=64, y=14 | 14pt, Newgrounds Font | `#FFFFFF` |
+| Points value ("100pts") | x=174, y=12 | 12pt bold, Montserrat Bold | `#FFFF00` |
+| Medal name | x=62, y=27 | 18pt bold, Montserrat Bold | `#FFFFFF` |
+
+> Treat these as the source-of-truth *design intent*, not literal pixel coordinates to copy into an HTML/canvas engine. Flash text fields carry their own internal leading/padding that DOM and canvas text APIs don't reproduce, so a straight port lands a few px off; the Phaser sample's `MedalPopupView` nudges from these exact numbers (also adding +1px letter-spacing to the title, which the AS3 field doesn't have) to match visually, then verified the result empirically against the AS3 component rather than trusting the math. Expect to do the same per-engine tuning pass elsewhere.
 
 **Animation timeline** (assuming 60fps; convert frame counts to duration for other frame rates):
 
@@ -118,7 +131,7 @@ Three variants, same visual language:
 
 **Assets:** UI chrome (panel frame, buttons, dropdown, scrollbar pieces) can be derived from [modern_elements.png](assets/backgrounds/modern_elements.png).
 
-**Text:** "High Scores" title in Pakenham; everything else (board name, tab labels, period labels, usernames, scores) in Liberation Sans.
+**Text:** "High Scores" title in the Newgrounds Font (see Fonts above); everything else (board name, tab labels, period labels, usernames, scores) in Liberation Sans.
 
 **Sizing (from the reference art, ~604px-wide panel):** header bar ~48px tall, filter/period control row ~40px tall, list rows ~34px tall each.
 
@@ -144,7 +157,7 @@ Games get 3 save slots by default. Newgrounds supporters can unlock more (up to 
 
 **Assets:** derived from [modern_elements.png](assets/backgrounds/modern_elements.png) (same sprite sheet as the scoreboard: slot rows, number-badge circles, scrollbar track/thumb/arrows all reuse these pieces).
 
-**Text:** "Select Slot to Save/Load" header in Pakenham; the date ("Feb 24, 2026") in Creato Display Bold; the file size ("932.6 kb") in Liberation Sans.
+**Text:** the header ("Select Slot to Save/Load") should use the same font and position as the scoreboard's "High Scores" header: the Newgrounds Font (see Fonts above), left-aligned and vertically centered in the header bar. The sample images currently show it in a plain bold sans-serif sitting flush against the top edge; treat the scoreboard header as canonical and correct the save manager to match it, not the other way around. The date ("Feb 24, 2026") is in Montserrat Bold (AS3 original: Creato Display Bold); the file size ("932.6 kb") is in Liberation Sans.
 
 **Slot row states** (visible in the reference art):
 - **Default slot:** `#2C2527` row background, `#FDA238` filled circle for the slot number
