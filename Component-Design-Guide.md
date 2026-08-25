@@ -27,16 +27,16 @@ If you do implement Classic-style components, keep in mind they were designed fo
 
 ## Classic Style
 
-Reference images: `img/classic_medal_popup.png`, `img/classic_scoreboard.png`
-Background assets: `assets/backgrounds/classic_background.png`, `assets/backgrounds/classic_medal_bg.png`
+Reference images: [classic_medal_popup.png](img/classic_medal_popup.png), [classic_scoreboard.png](img/classic_scoreboard.png)
+Background assets: [classic_background.png](assets/backgrounds/classic_background.png), [classic_medal_bg.png](assets/backgrounds/classic_medal_bg.png)
 
 ![Classic medal popup](img/classic_medal_popup.png) ![Classic scoreboard](img/classic_scoreboard.png)
 
 Observed characteristics:
-- Near-black background (`#141414` to `#262626` range), often with a subtle dark grunge/texture overlay (see `classic_background.png`).
+- Near-black background (`#141414` to `#262626` range), often with a subtle dark grunge/texture overlay (see [classic_background.png](assets/backgrounds/classic_background.png)).
 - Amber/gold accent color (`~#EEB211`) used for usernames and highlighted text.
 - The medal popup uses an amber corner-bracket frame around a dark portrait/icon area, rather than a full-bleed background.
-- The "MEDAL GET!" text is a gray gradient baked directly into `classic_medal_bg.png`: it isn't rendered as live text, so no font applies to it.
+- The "MEDAL GET!" text is a gray gradient baked directly into [classic_medal_bg.png](assets/backgrounds/classic_medal_bg.png): it isn't rendered as live text, so no font applies to it.
 - The scoreboard's "High Scores" header is live white text.
 - Layouts are compact: the sample scoreboard is only ~308px wide.
 
@@ -46,7 +46,7 @@ We haven't standardized a font pairing or unlock animation for Classic the way w
 
 ## Modern Style
 
-Reference images: `img/modern_medal_unlock.png`, `img/modern_scoreboard_full.png`, `img/modern_scoreboard_single.png`, `img/modern_scoreboard_minimal.png`, `img/modern_save_manager.png`, `img/modern_save_manager_supporter.png`
+Reference images: [modern_medal_unlock.png](img/modern_medal_unlock.png), [modern_scoreboard_full.png](img/modern_scoreboard_full.png), [modern_scoreboard_single.png](img/modern_scoreboard_single.png), [modern_scoreboard_minimal.png](img/modern_scoreboard_minimal.png), [modern_save_manager.png](img/modern_save_manager.png), [modern_save_manager_supporter.png](img/modern_save_manager_supporter.png)
 
 ### Core Palette
 
@@ -83,9 +83,9 @@ Again, these are licensed fonts we're linking to, not shipping. Any similar disp
 A compact horizontal banner (native asset ~340×66). It's typically positioned centered near the bottom of the screen, with the expand/collapse animation below anchored to that center point: the banner grows outward in both directions from its horizontal center, not sliding in from an edge.
 
 **Assets:**
-- Icon: any of `assets/icons/medal_difficulty_#_icon.*` (flat yellow silhouettes, star through crown, roughly easiest to hardest; recolor to taste)
-- Background: `assets/backgrounds/modern_medal_bg.*`
-- Sounds: `assets/sounds/medal_popop_in.mp3`, `assets/sounds/medal_popop_out.mp3`
+- Icon: any of the difficulty icons (flat yellow silhouettes, star through crown, roughly easiest to hardest; recolor to taste), each available as PNG or SVG: [1](assets/icons/medal_difficulty_1_icon.png) ([svg](assets/icons/medal_difficulty_1_icon.svg)), [2](assets/icons/medal_difficulty_2_icon.png) ([svg](assets/icons/medal_difficulty_2_icon.svg)), [3](assets/icons/medal_difficulty_3_icon.png) ([svg](assets/icons/medal_difficulty_3_icon.svg)), [4](assets/icons/medal_difficulty_4_icon.png) ([svg](assets/icons/medal_difficulty_4_icon.svg)), [5](assets/icons/medal_difficulty_5_icon.png) ([svg](assets/icons/medal_difficulty_5_icon.svg))
+- Background: [modern_medal_bg.png](assets/backgrounds/modern_medal_bg.png)
+- Sounds: [medal_popop_in.mp3](assets/sounds/medal_popop_in.mp3), [medal_popop_out.mp3](assets/sounds/medal_popop_out.mp3)
 
 **Text:** "MEDAL UNLOCKED!" in Pakenham; the points value ("100pts") and medal name ("Medal Name Goes Here!!!!") in Creato Display Bold.
 
@@ -94,11 +94,11 @@ A compact horizontal banner (native asset ~340×66). It's typically positioned c
 | Step | What happens | Duration | Easing |
 |---|---|---|---|
 | 1 | Start state: whole banner tinted 100% white, collapsed to ~22px wide at full height (a bar) | n/a | n/a |
-| 2 | Play `medal_popop_in.mp3` (respect global sound/volume settings) | n/a | n/a |
+| 2 | Play [medal_popop_in.mp3](assets/sounds/medal_popop_in.mp3) (respect global sound/volume settings) | n/a | n/a |
 | 3 | Tween width from collapsed to 100% | ~10 frames (~167ms) | Ease out |
 | 4 | Tween white tint from 100% to 0%, revealing the full art | ~10 frames (~167ms) | Ease out |
 | 5 | Hold | 1.5s (**timer-based**, not frame-based, so it's independent of framerate) | n/a |
-| 6 | Play `medal_popop_out.mp3` (respect global sound/volume settings) | n/a | n/a |
+| 6 | Play [medal_popop_out.mp3](assets/sounds/medal_popop_out.mp3) (respect global sound/volume settings) | n/a | n/a |
 | 7 | Tween white tint from 0% to 100% | ~10 frames | Ease in |
 | 8 | Tween width from 100% to collapsed (~22px) | ~10 frames | Ease in |
 
@@ -116,7 +116,7 @@ Three variants, same visual language:
 | **Single** | Social filter buttons + period buttons, but no board dropdown (fixed board name shown as a label) |
 | **Minimal** | Just the ranked list for one board/social view/period, no controls |
 
-**Assets:** UI chrome (panel frame, buttons, dropdown, scrollbar pieces) can be derived from `assets/backgrounds/modern_elements.png`.
+**Assets:** UI chrome (panel frame, buttons, dropdown, scrollbar pieces) can be derived from [modern_elements.png](assets/backgrounds/modern_elements.png).
 
 **Text:** "High Scores" title in Pakenham; everything else (board name, tab labels, period labels, usernames, scores) in Liberation Sans.
 
@@ -142,7 +142,7 @@ Used for **both** saving and loading: the header text should reflect which opera
 
 Games get 3 save slots by default. Newgrounds supporters can unlock more (up to 10); the **supporter variant** adds a scrollbar to the slot list to accommodate that, and the base variant doesn't need one.
 
-**Assets:** derived from `assets/backgrounds/modern_elements.png` (same sprite sheet as the scoreboard: slot rows, number-badge circles, scrollbar track/thumb/arrows all reuse these pieces).
+**Assets:** derived from [modern_elements.png](assets/backgrounds/modern_elements.png) (same sprite sheet as the scoreboard: slot rows, number-badge circles, scrollbar track/thumb/arrows all reuse these pieces).
 
 **Text:** "Select Slot to Save/Load" header in Pakenham; the date ("Feb 24, 2026") in Creato Display Bold; the file size ("932.6 kb") in Liberation Sans.
 
@@ -158,9 +158,13 @@ Games get 3 save slots by default. Newgrounds supporters can unlock more (up to 
 
 | Path | Contents |
 |---|---|
-| `assets/icons/medal_difficulty_#_icon.*` | Flat yellow difficulty icons (star → trophy → trophy → stack → crown), PNG + SVG |
-| `assets/backgrounds/modern_medal_bg.*` | Medal unlock banner background |
-| `assets/backgrounds/modern_elements.png` | Scoreboard/save-manager UI chrome sprite sheet (panels, buttons, dropdown, scrollbar) |
-| `assets/backgrounds/classic_medal_bg.png` | Classic medal popup corner-bracket frame |
-| `assets/backgrounds/classic_background.png` | Classic dark texture background |
-| `assets/sounds/medal_popop_in.mp3`, `assets/sounds/medal_popop_out.mp3` | Medal unlock sound effects |
+| [medal_difficulty_1_icon.png](assets/icons/medal_difficulty_1_icon.png) / [.svg](assets/icons/medal_difficulty_1_icon.svg) | Difficulty icon 1: star |
+| [medal_difficulty_2_icon.png](assets/icons/medal_difficulty_2_icon.png) / [.svg](assets/icons/medal_difficulty_2_icon.svg) | Difficulty icon 2: trophy |
+| [medal_difficulty_3_icon.png](assets/icons/medal_difficulty_3_icon.png) / [.svg](assets/icons/medal_difficulty_3_icon.svg) | Difficulty icon 3: trophy |
+| [medal_difficulty_4_icon.png](assets/icons/medal_difficulty_4_icon.png) / [.svg](assets/icons/medal_difficulty_4_icon.svg) | Difficulty icon 4: stack |
+| [medal_difficulty_5_icon.png](assets/icons/medal_difficulty_5_icon.png) / [.svg](assets/icons/medal_difficulty_5_icon.svg) | Difficulty icon 5: crown |
+| [modern_medal_bg.png](assets/backgrounds/modern_medal_bg.png) | Medal unlock banner background |
+| [modern_elements.png](assets/backgrounds/modern_elements.png) | Scoreboard/save-manager UI chrome sprite sheet (panels, buttons, dropdown, scrollbar) |
+| [classic_medal_bg.png](assets/backgrounds/classic_medal_bg.png) | Classic medal popup corner-bracket frame |
+| [classic_background.png](assets/backgrounds/classic_background.png) | Classic dark texture background |
+| [medal_popop_in.mp3](assets/sounds/medal_popop_in.mp3) / [medal_popop_out.mp3](assets/sounds/medal_popop_out.mp3) | Medal unlock sound effects |
