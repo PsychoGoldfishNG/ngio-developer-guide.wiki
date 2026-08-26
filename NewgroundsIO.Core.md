@@ -86,10 +86,9 @@ These are properties only used internally by this object.
 These properties can be read and modified by other scripts.
 
 ### useDebugMode
-- **Description**: Informs the core whether or not to operate in debug mode. In debug mode, component calls will return expected results, but will not actually record anything on the server. Useful for testing features like medal unlocks, without actually unlocking them on your account.
+- **Description**: Informs the core whether or not to operate in debug mode. In debug mode, component calls will return expected results, but will not actually record anything on the server. Useful for testing features like medal unlocks, save slots, or score posts, without actually recording them on your account.
 - **Type**: Boolean
 - **Default Value**: false
-- **Notes**: Does not apply to `CloudSave` components — verified directly against the live gateway, a `CloudSave.setData` call made under debug mode genuinely persists (a subsequent real read shows the slot's new data), unlike e.g. `Medal.unlock`, which reports success without actually unlocking anything. If you're testing cloud saves, debug mode will not protect a slot's data from being overwritten.
 
 ### debugNetworkCalls
 - **Description**: When true, log every request sent and every response received.
