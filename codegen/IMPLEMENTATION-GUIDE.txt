@@ -470,6 +470,14 @@ on the target platform):
    - Fallback for less sophisticated platforms with no usable AES
      implementation and no acceptable crypto-dependency footprint
 
+SUPPORTED ENCODINGS (prefer Base64; Hex is a configurable fallback):
+1. Base64 - the standard; every platform capable of running a cipher already
+   has a Base64 encoder
+2. Hex - only for platforms that genuinely can't produce/consume Base64
+   cleanly. Encoding is not purely a client-side choice: the server has to
+   know which one your app is using, so switching to Hex means updating that
+   app's encoding setting in your Newgrounds.io project, not just the client.
+
 THE EXACT BYTE LAYOUT AND A TEST VECTOR ARE IN THE DEVELOPER GUIDE, under
 Core.encryptData(). Go read it before you write any cipher code. Every wrong
 choice below returns server error 201 (INVALID_ENCRYPTION), and so does a wrong

@@ -45,6 +45,8 @@ Encryption obfuscates components that modify user accounts (unlocking medals, po
 
 **Platform note for JS/TS/web-facing ports specifically:** RC4 is not part of the WebCrypto spec (`crypto.subtle`) — no browser exposes it — and Node's default OpenSSL 3 provider disables it as a legacy cipher, so `node:crypto` can't reach it either. AES-128-CBC, by contrast, is natively available everywhere via `crypto.subtle`/`node:crypto`'s WebCrypto surface. A web-facing port that wants RC4 anyway has to bundle its own stream-cipher implementation rather than reaching a platform API for it — another reason AES should be the default here, not just the fallback-of-last-resort case.
 
+**Prefer Base64 encoding of the encrypted bytes; Hex is a configurable fallback.** Base64 is the standard — more compact, and every platform capable of running a cipher in the first place already has a Base64 encoder. Encoding isn't purely a client-side choice, though: the server has to know which one your app is using to decode what it receives, so switching to Hex means updating that app's encoding setting in your Newgrounds.io project, not just changing a line of client code. Reach for Hex only if your platform genuinely can't produce/consume Base64 cleanly; otherwise, stick with the default.
+
 **[→ Learn about implementing encryption](https://www.newgrounds.io/help/encryption/)**
 
 ### Passport & Sessions
@@ -191,7 +193,7 @@ Ensure your environment supports or provide libraries for:
 - HTTPS network requests, either using Form Data via POST, or using the JavaScript Fetch API
 - JSON encoding/decoding
 - AES-128 or RC4 encryption — prefer AES-128; fall back to RC4 only if AES is genuinely unreachable on your platform. On a JS/TS/web-facing platform, only AES-128 is reachable via native crypto (`crypto.subtle`/`node:crypto`) — RC4 needs a bundled implementation, since it's absent from WebCrypto and disabled by default in modern OpenSSL.
-- Base64 or Hexadecimal encoding — either is fully supported; Base64 is the more common choice
+- Base64 or Hexadecimal encoding — prefer Base64 (see Encryption above); Hex is a fallback that requires a matching project-level setting
 
 ---
 
