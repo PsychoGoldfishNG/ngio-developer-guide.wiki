@@ -41,9 +41,9 @@ The API uses structured objects for data exchange including **Request**, **Respo
 ### Encryption
 Encryption obfuscates components that modify user accounts (unlocking medals, posting scores, etc.) to prevent cheating. Newgrounds.io supports **AES-128** and **RC4** ciphers with **Base64** or **Hex** encoding.
 
-Pick whichever pair your platform makes easiest. **RC4 with Base64 is fully supported and is what the reference implementations use** — if AES is awkward on your platform, or would mean shipping a crypto dependency for this one feature, RC4 is not a downgrade in support. The obfuscation is there to raise the cost of casual tampering, not to protect secrets; the server validates everything regardless.
+**Prefer AES-128 with Base64.** It's the stronger cipher, it's natively available on virtually every modern platform (see the JS/TS note below), and it's what new libraries should default to. RC4 is supported as a fallback for less sophisticated platforms where AES is genuinely unreachable — no crypto library, no acceptable dependency footprint for this one feature — not as an equally-good alternative to reach for by default. The AS2/AS3 reference implementations use RC4 because it was the only practical option on those platforms at the time; that's a legacy constraint, not a recommendation. The obfuscation is there to raise the cost of casual tampering, not to protect secrets; the server validates everything regardless.
 
-**Platform note for JS/TS/web-facing ports specifically:** RC4 is not part of the WebCrypto spec (`crypto.subtle`) — no browser exposes it — and Node's default OpenSSL 3 provider disables it as a legacy cipher, so `node:crypto` can't reach it either. AES-128-CBC, by contrast, is natively available everywhere via `crypto.subtle`/`node:crypto`'s WebCrypto surface. A web-facing port that wants RC4 has to bundle its own stream-cipher implementation rather than reaching a platform API for it — this asymmetry doesn't exist for the AS2/AS3 reference implementations, which implement RC4 directly with no platform crypto dependency either way.
+**Platform note for JS/TS/web-facing ports specifically:** RC4 is not part of the WebCrypto spec (`crypto.subtle`) — no browser exposes it — and Node's default OpenSSL 3 provider disables it as a legacy cipher, so `node:crypto` can't reach it either. AES-128-CBC, by contrast, is natively available everywhere via `crypto.subtle`/`node:crypto`'s WebCrypto surface. A web-facing port that wants RC4 anyway has to bundle its own stream-cipher implementation rather than reaching a platform API for it — another reason AES should be the default here, not just the fallback-of-last-resort case.
 
 **[→ Learn about implementing encryption](https://www.newgrounds.io/help/encryption/)**
 
@@ -82,7 +82,7 @@ unlock(callback, thisArg)
 
 It means: invoke the callback so that its `this` / `self` is `thisArg`. In JavaScript and ActionScript that is `callback.call(thisArg, ...)`.
 
-**Keep the parameter even if your language doesn't need it.** Languages with closures, arrow functions, or bound method references can capture context without it — there, `thisArg` is optional for the caller, who simply passes nothing and uses a closure instead. That is fine. What matters is that the *signature* stays the same across ports, so that example code, documentation and developers all move between platforms without every call site changing shape. Accept it and ignore it; don't remove it.
+**This guide's examples use `thisArg` because that's the pattern that made sense for the reference implementations (AS2/AS3 lack closures and bound method references).** If your target language has proper scoping — closures, arrow functions, bound method references — and you don't need `thisArg`, there's no obligation to carry the parameter forward just to match the signature shown here. Drop it, or keep it as an optional trailing parameter for callers who still want it; either is fine. The point of documenting the convention is so you recognize it when you see it in the guide's examples, not so every port is bound to reproduce it.
 
 It goes on the **method**, never in the callback's own parameter list. Callback signatures are `(value, error)` — see below.
 
@@ -190,8 +190,8 @@ Some models will also require additional methods relating to actions that can be
 Ensure your environment supports or provide libraries for:
 - HTTPS network requests, either using Form Data via POST, or using the JavaScript Fetch API
 - JSON encoding/decoding
-- AES-128 or RC4 encryption — either is fully supported; the reference libraries use RC4. On a JS/TS/web-facing platform, only AES-128 is reachable via native crypto (`crypto.subtle`/`node:crypto`) — RC4 needs a bundled implementation, since it's absent from WebCrypto and disabled by default in modern OpenSSL.
-- Base64 or Hexadecimal encoding — either is fully supported; the reference libraries use Base64
+- AES-128 or RC4 encryption — prefer AES-128; fall back to RC4 only if AES is genuinely unreachable on your platform. On a JS/TS/web-facing platform, only AES-128 is reachable via native crypto (`crypto.subtle`/`node:crypto`) — RC4 needs a bundled implementation, since it's absent from WebCrypto and disabled by default in modern OpenSSL.
+- Base64 or Hexadecimal encoding — either is fully supported; Base64 is the more common choice
 
 ---
 

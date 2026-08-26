@@ -63,12 +63,14 @@ EVERY method that takes a callback also takes a trailing "thisArg" parameter:
 
 It means: invoke the callback so its 'this' / 'self' is thisArg.
 
-KEEP IT EVEN IF YOUR LANGUAGE DOESN'T NEED IT. Languages with closures, arrow
-functions or bound method references can capture context without it - there,
-thisArg is simply optional for the caller, who passes nothing and uses a closure
-instead. That is fine. What matters is that the SIGNATURE stays the same across
-ports, so example code and developers move between platforms without every call
-site changing shape. Accept it and ignore it; don't remove it.
+This guide's examples use thisArg because that's what made sense for the
+reference implementations (AS2/AS3 lack closures and bound method references).
+If your target language has proper scoping - closures, arrow functions, bound
+method references - and you don't need thisArg, you are not obligated to carry
+the parameter forward just to match the signature shown here. Drop it, or keep
+it as an optional trailing parameter for callers who still want it; either is
+fine. Documenting the convention is so you recognize it in the guide's
+examples, not so every port must reproduce it.
 
 It goes on the METHOD, never in the callback's own parameter list.
 
@@ -456,7 +458,8 @@ ENCRYPTION REQUIREMENTS
 Components that modify user data (medal unlocks, score posts) support encryption
 to prevent cheating. The pseudo-code indicates this with "isSecure" property.
 
-SUPPORTED CIPHERS:
+SUPPORTED CIPHERS (prefer #1; use #2 only when AES is genuinely unreachable
+on the target platform):
 1. AES-128-CBC
    - Block cipher, 128-bit key
    - Requires initialization vector (IV)
@@ -464,7 +467,8 @@ SUPPORTED CIPHERS:
 
 2. RC4
    - Stream cipher, 128-bit key
-   - Simpler to implement on some platforms
+   - Fallback for less sophisticated platforms with no usable AES
+     implementation and no acceptable crypto-dependency footprint
 
 THE EXACT BYTE LAYOUT AND A TEST VECTOR ARE IN THE DEVELOPER GUIDE, under
 Core.encryptData(). Go read it before you write any cipher code. Every wrong
