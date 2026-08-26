@@ -63,14 +63,17 @@ EVERY method that takes a callback also takes a trailing "thisArg" parameter:
 
 It means: invoke the callback so its 'this' / 'self' is thisArg.
 
-This guide's examples use thisArg because that's what made sense for the
-reference implementations (AS2/AS3 lack closures and bound method references).
-If your target language has proper scoping - closures, arrow functions, bound
-method references - and you don't need thisArg, you are not obligated to carry
-the parameter forward just to match the signature shown here. Drop it, or keep
-it as an optional trailing parameter for callers who still want it; either is
-fine. Documenting the convention is so you recognize it in the guide's
-examples, not so every port must reproduce it.
+This guide's examples use thisArg because that's what AS2 - the oldest
+reference implementation - needed (no Function.prototype.bind, no reliable
+way to carry scope into a callback otherwise). AS3 keeps the same signature
+for consistency across the reference libraries even though it has real
+closures and could do without it. If your target language has proper
+scoping - closures, arrow functions, bound method references - and you don't
+need thisArg, you are not obligated to carry the parameter forward just to
+match the signature shown here. Drop it, or keep it as an optional trailing
+parameter for callers who still want it; either is fine. Documenting the
+convention is so you recognize it in the guide's examples, not so every port
+must reproduce it.
 
 It goes on the METHOD, never in the callback's own parameter list.
 
