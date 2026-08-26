@@ -171,7 +171,7 @@ Used when restoring a session from persistent storage or from a launch parameter
 
 - Set `appState` to a new `NewgroundsIO.AppState` instance using this **Core** instance.
 
-**Note**: If your encryption implementation uses binary keys, convert the `encryptionKey` string to binary (using Base64 or Hex decoding) before saving it.
+**Note**: If your encryption implementation uses binary keys, convert the `encryptionKey` string to binary before saving it, decoding it with whichever encoding your project uses — Base64 by default, or Hex if you've configured the project for Hex (see [Home](Home.md#encryption)). The key's encoding always matches the project's encoding setting, so don't decode it as Base64 while treating ciphertext as Hex, or vice versa.
 
 ---
 
@@ -484,9 +484,12 @@ Every one of these choices produces a payload the server rejects with error `201
 (`INVALID_ENCRYPTION`) if you get it wrong — and `201` is also what a wrong key produces, so
 the failures are indistinguishable. Get them from here rather than guessing.
 
-**The key is Base64.** Decode `encryptionKey` to bytes before use. For AES-128 that yields
-exactly **16 bytes** — `qsqKxz5dJouIkUNe3NBppQ==` decodes to 16, which is the giveaway.
-Using the ASCII bytes of the key *string* is the obvious wrong turn and fails with `201`.
+**The key is encoded, not raw text.** Decode `encryptionKey` to bytes before use — as Base64
+under the default project setting (the test vectors below assume this), or as Hex if your
+project is configured for Hex encoding (see [Home](Home.md#encryption); the key and the
+ciphertext always use the same one). For AES-128 the decoded key is exactly **16 bytes** —
+`qsqKxz5dJouIkUNe3NBppQ==` decodes to 16, which is the giveaway. Using the ASCII bytes of the
+key *string* is the obvious wrong turn and fails with `201`.
 
 **AES-128-CBC:**
 

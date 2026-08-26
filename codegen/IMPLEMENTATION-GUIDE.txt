@@ -484,8 +484,11 @@ choice below returns server error 201 (INVALID_ENCRYPTION), and so does a wrong
 key - so the failures are indistinguishable and you cannot debug by guessing.
 
 The short version:
-- The key is BASE64. Decode it to bytes first; for AES-128 that is 16 bytes.
-  Using the ASCII bytes of the key string is the obvious wrong turn.
+- The key is encoded, not raw text - decode it to bytes first. It's Base64
+  under the default project setting (assumed below); if the project is set
+  to Hex, the key is Hex-encoded instead, matching the ciphertext encoding.
+  For AES-128 the decoded key is 16 bytes. Using the ASCII bytes of the key
+  string is the obvious wrong turn.
 - AES: random 16-byte IV per call, CBC mode, PKCS#7 padding, then IV bytes
   FOLLOWED BY ciphertext bytes, and Base64 the concatenation AS ONE UNIT.
 - RC4: no IV, no padding. Decode the key, encrypt, Base64 the result.

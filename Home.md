@@ -47,6 +47,8 @@ Encryption obfuscates components that modify user accounts (unlocking medals, po
 
 **Prefer Base64 encoding of the encrypted bytes; Hex is a configurable fallback.** Base64 is the standard — more compact, and every platform capable of running a cipher in the first place already has a Base64 encoder. Encoding isn't purely a client-side choice, though: the server has to know which one your app is using to decode what it receives, so switching to Hex means updating that app's encoding setting in your Newgrounds.io project, not just changing a line of client code. Reach for Hex only if your platform genuinely can't produce/consume Base64 cleanly; otherwise, stick with the default.
 
+The `encryptionKey` string from your project's API Tools page is itself encoded binary, in whatever encoding that project is set to. Under the Base64 default, decode the key as Base64 before use. If you've switched the project to Hex, the key you're given is Hex-encoded too — decode it as Hex, not Base64. The two settings move together: don't mix a Base64 key with Hex ciphertext encoding or vice versa.
+
 **[→ Learn about implementing encryption](https://www.newgrounds.io/help/encryption/)**
 
 ### Passport & Sessions
