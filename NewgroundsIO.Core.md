@@ -317,10 +317,11 @@ error, the component cannot possibly succeed, so do not spend a request on it.
 response to shape. This is the Loader family (`Loader.loadOfficialUrl`, `Loader.loadMoreGames`, and
 similar) — the only components with `redirect=true`.
 
-**Why this is worth more than one saved request.** The gateway limits requests per time window. A
-game calling `medal.unlock()` on every scoring event while the player has no session spends that
-budget on calls whose outcome was knowable before they left the machine — and then a call that
-*could* have succeeded gets a 429.
+**Why this is worth more than one saved request.** A refusal decided locally resolves instantly,
+with no network round trip — the caller isn't waiting on latency for an outcome that was already
+knowable. It also matters at volume: the gateway limits requests per time window, so a game calling
+`medal.unlock()` on every scoring event before a session exists burns through that budget on calls
+that could never succeed, leaving less room for the ones that could.
 
 > ### The contract: do not invent a new failure shape
 >
