@@ -314,8 +314,8 @@ Call [getPreflightError()](NewgroundsIO.BaseComponent.md#getpreflighterror) firs
 error, the component cannot possibly succeed, so do not spend a request on it.
 
 **Redirects are exempt.** They navigate the browser rather than exchanging JSON, so there is no
-response to shape — and the one that matters (`App.startSession` → Passport) is how a session gets
-established in the first place.
+response to shape. This is the Loader family (`Loader.loadOfficialUrl`, `Loader.loadMoreGames`, and
+similar) — the only components with `redirect=true`.
 
 **Why this is worth more than one saved request.** The gateway limits requests per time window. A
 game calling `medal.unlock()` on every scoring event while the player has no session spends that
