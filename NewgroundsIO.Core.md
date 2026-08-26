@@ -60,6 +60,7 @@ These are properties other scripts can access but not modify.
 - **Description**: The version number of the app at build time. Should use XX.XX.XXXX style version number formatting.
 - **Type**: String
 - **Default Value**: null
+- **Notes**: Only meaningful if you're using the `App.getCurrentVersion`/`clientDeprecated` update-check system (see [loadClientDeprecated](NGIO.md#loadclientdeprecatedcallback-thisarg)). If you aren't using that system, leave this null — it has no other effect on Core's behavior.
 
 ### appState
 - **Description**: An object containing the state of application data loaded from the server.
@@ -159,6 +160,7 @@ Used when restoring a session from persistent storage or from a launch parameter
 - **Type**: String
 - **Optional**  
 - **Default Value**: null
+- **Notes**: Only needed if you're using the `App.getCurrentVersion`/`clientDeprecated` update-check system. Leave it null if you aren't.
 
 `useDebugMode`
 - **Description**: Informs the core whether or not to operate in debug mode.
