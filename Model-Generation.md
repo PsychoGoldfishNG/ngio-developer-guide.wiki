@@ -260,7 +260,7 @@ When a property supports both single and array values, implement special setter 
 
 3. **Implement Helper Methods:**
    
-   `propertyNameIsArray()`
+   `propertyNameIsList()`
    - **Returns**: Boolean - true if using list format, false if using single value
    - **Behavior**: Check if `propertyNameList` is not null/empty
    
@@ -270,13 +270,11 @@ When a property supports both single and array values, implement special setter 
    `getPropertyNameList()`
    - **Returns**: The array/list or null
 
-   > `propertyNameIsArray` here is a placeholder standing in for the real property.
-   > The two concrete cases do **not** follow one naming rule — `Request.execute` uses
-   > `executeIsArray()` and `Response.result` uses `resultIsList()`. Match those exact
-   > names rather than regularizing them.
+   > `propertyNameIsList` here is a placeholder standing in for the real property:
+   > `Request.execute` uses `executeIsList()` and `Response.result` uses `resultIsList()`.
 
 4. **Override `toObject()`** — where the model owns its own output format:
-   - Check which version is set using the is-array helper
+   - Check which version is set using the is-list helper
    - Include only the appropriate property in the returned object/dictionary
    - Example:
      ```
@@ -303,7 +301,7 @@ For the **NewgroundsIO.models.objects.Request** model's `execute` property (whic
 
 - Properties: `execute` and `executeList`
 - Setters: `setExecute(value)` and `setExecuteList(values)`
-- Helpers: `executeIsArray()`, `getExecute()`, `getExecuteList()`
+- Helpers: `executeIsList()`, `getExecute()`, `getExecuteList()`
 
 `Request` is the exception to step 4: it needs **no** serialization override at all. Its payload is assembled by [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md), which reads these accessors directly — see [Where serialization lives](#where-serialization-lives). Implement the properties, setters and helpers; stop there.
 
@@ -538,7 +536,6 @@ The `result` property supports both single and array values. Follow the Mixed Ty
 `resultIsList()`
 - Returns: Boolean - true if using list format, false if using single value
 - Behavior: Check if `resultList` is not null/empty
-- **Note the name.** The equivalent on `Request` is `executeIsArray()`. The two differ, and the inconsistency is baked into the reference implementations — match them rather than regularizing, or shared code that probes for one will miss the other.
 
 `getResult()`
 - Returns: Single [BaseResult](NewgroundsIO.BaseResult.md) instance or null
@@ -594,7 +591,7 @@ Models are declarative: properties, identity members, validation. **They do not 
 | Parsing a raw response into typed results | [HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md) |
 | Selecting the output shape for a mixed-type property | the model (`Response.toObject()`) |
 
-So `Execute`, `Request` and `Response` have **no** `prepareForJson()` or `importFromObject()` overrides. They carry only genuine model methods — `setComponent`, `setExecute`/`getExecute`/`executeIsArray`, `setResult`/`getResult`/`resultIsList`. Each helper's page gives the full behavioral spec — its method signatures, the payload inclusion table, the load-bearing four-step response order, and the port-by-port variations.
+So `Execute`, `Request` and `Response` have **no** `prepareForJson()` or `importFromObject()` overrides. They carry only genuine model methods — `setComponent`, `setExecute`/`getExecute`/`executeIsList`, `setResult`/`getResult`/`resultIsList`. Each helper's page gives the full behavioral spec — its method signatures, the payload inclusion table, the load-bearing four-step response order, and the port-by-port variations.
 
 **Why:** request building needs the encryption key, the app id, the debug flag and the session id — all of which live on `Core`. Reaching them from inside a model means every model has to know about `Core`'s internals, and the encryption timing problem described under `setComponent()` becomes much easier to get wrong. Keeping the wire format in one place also means there is one file to look at when the gateway protocol changes, rather than three models to keep agreeing with each other.
 

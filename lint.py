@@ -43,6 +43,7 @@ BANNED = {
     r"\bpreserveObjects\b": "preserveObjects was removed",
     r"\bisRedirect\b": "isRedirect -> redirect",
     r"\bresultIsArray\s*\(": "resultIsArray() -> resultIsList()",
+    r"\bexecuteIsArray\s*\(": "executeIsArray() -> executeIsList()",
     r"\bWAITING_FOR_USER\b": "WAITING_FOR_USER -> WAITING_FOR_PASSPORT",
     r"NewgroundsIO\.models\.Base": "base classes live at NewgroundsIO.*, not .models.*",
     r"\bEvent\.log\b(?!Event)": "Event.log -> Event.logEvent",

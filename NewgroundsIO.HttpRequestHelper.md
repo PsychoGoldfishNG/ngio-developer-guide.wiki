@@ -80,17 +80,12 @@ A plain object/dictionary. Not a JSON string — the caller encodes it.
 - Start an empty object.
 - Apply the **payload inclusion rules** below to populate the top-level fields.
 - Attach the execute payload:
-  - If `requestModel.executeIsArray()` is true, walk `getExecuteList()` and serialize each entry
-    through `buildExecuteObject()`; set `execute` to the resulting array.
+  - If `requestModel.executeIsList()` is true, walk `getExecuteList()` and serialize each entry
+    through `buildExecuteObject()`; set `execute` to the resulting list.
   - Otherwise, if `getExecute()` is not null, set `execute` to `buildExecuteObject(getExecute())`.
   - `Request` holds **either** `execute` **or** `executeList`, never both — the setters clear
     each other. Serialize whichever one is set.
 - Return the object.
-
-> **The method name is `executeIsArray()`, not `resultIsList()`.** The matching test on
-> `Response` is `resultIsList()`. The two genuinely differ, and the inconsistency is baked into
-> the reference implementations — match the exact names rather than regularizing them, or shared
-> code that probes for one by name will miss the other.
 
 #### Request payload inclusion rules
 
