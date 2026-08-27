@@ -295,7 +295,7 @@ Generates an Error model instance with the specified code and message. A more ro
 
 #### Behavior:
 
-- Create the Error model **through the object factory**, requesting it by its schema name, `"Error"`. Do not name the class directly — most languages already have an `Error` type, so the generated class is usually renamed (`NgioError` in the ActionScript ports), and the factory is what owns that mapping.
+- Create the Error model **through the object factory**, requesting it by its schema name, `"Error"`. Do not name the class directly — most languages already have an `Error` type, so the generated class is usually renamed (for example, `NgioError`), and the factory is what owns that mapping.
 - Set the `code` property of `errorModel` to `errorCode`
 
 - If `errorMessage` is null, undefined, **or an empty string**:

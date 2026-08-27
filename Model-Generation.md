@@ -420,7 +420,7 @@ The `core` parameter is what makes this work, so every factory method takes it a
 
 Two rules that are easy to miss:
 
-- **Look up by the schema name, not the emitted class name.** These differ wherever a schema name collides with something built into your language. The schema type `Error` is emitted under a different class name in most ports (the ActionScript libraries call it `NgioError`), but it is still requested — and still reports its `objectName` — as `"Error"`.
+- **Look up by the schema name, not the emitted class name.** These differ wherever a schema name collides with something built into your language. The schema type `Error` is emitted under a different class name in most ports (for example, `NgioError`), but it is still requested — and still reports its `objectName` — as `"Error"`.
 - **Normalize case before matching.** Callers pass `"getDateTime"` for a component whose class is `getDatetime`, and both must resolve.
 
 ### Usage Examples
