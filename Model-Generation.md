@@ -872,7 +872,11 @@ error otherwise, and a freshly created error if neither carries detail.
 **Behavior**:
 - Box the caller's `callback` and `thisArg` into a `callbackParams` object
 - If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("CloudSave.clearSlot", {id: this.id}, handler, this, callbackParams)`
-- In the handler, update this slot from `response.getResult()` — in debug mode `CloudSave.clearSlot` never deletes, so this describes the slot **as it actually stands on the server** (still holding its existing file, size, datetime and url if it had one, not the empty shape a real clear would have produced) — then invoke the developer's callback
+- In the handler, update this slot from `response.getResult()`, then invoke the developer's callback
+
+**Debug mode**: `CloudSave.clearSlot` never deletes in debug mode. The returned slot describes the
+slot **as it actually stands on the server** — still holding its existing file, size, datetime
+and url if it had one, not the empty shape a real clear would have produced.
 
 ---
 
@@ -970,7 +974,14 @@ error otherwise, and a freshly created error if neither carries detail.
 **Behavior**:
 - Box the caller's `callback` and `thisArg` into a `callbackParams` object
 - If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("CloudSave.setData", {id: this.id, data: data}, handler, this, callbackParams)`
-- In the handler, update this slot from `response.getResult()` — in debug mode `CloudSave.setData` validates the payload but never writes it, so this describes the slot **as it actually stands on the server** (the real size/datetime/url of an earlier save if one exists there, or the empty shape if the slot has never been saved to — not the data you just sent, so don't expect the returned size to match `data`'s length) — then invoke the developer's callback. (See `clear()` above for the same rule applied to `CloudSave.clearSlot`, and `postScore()` under ScoreBoard for a component with the opposite debug contract.)
+- In the handler, update this slot from `response.getResult()`, then invoke the developer's callback
+
+**Debug mode**: `CloudSave.setData` validates the payload but never writes it. The returned slot
+describes the slot **as it actually stands on the server** — the real size/datetime/url of an
+earlier save if one exists there, or the empty shape if the slot has never been saved to. It does
+**not** describe the data you just sent, so don't expect the returned size to match `data`'s
+length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`, and
+`postScore()` under ScoreBoard for a component with the opposite debug contract.)
 
 ---
 
