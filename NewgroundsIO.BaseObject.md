@@ -295,9 +295,7 @@ So the `importFromObject()` loop needs a **third, unconditional branch specifica
 
 ### Object identity and reference stability
 
-An earlier version of this document specified a `preserveObjects` flag on `importFromObject`, which updated nested models in place instead of replacing them. **It has been removed.** If you are working from an older copy, do not implement it.
-
-It was not implementable as written — it gated preservation on the incoming value carrying an `objectName` field identifying its type, and server JSON carries no such field. The check could never pass, so it always fell through to replacement. It also excluded arrays by design, which meant it punted on exactly the cases that matter: medals, scoreboards and save slots are collections.
+`importFromObject()` does not preserve object identity: nested models are replaced, not updated in place. **Do not add a flag to change that.** A `preserveObjects` option is not implementable at this layer — it would need the incoming value to carry a type field identifying itself, and server JSON carries none — and identity preservation does not belong here anyway.
 
 The real contract, which the reference implementations do provide:
 
@@ -333,14 +331,13 @@ So a Medal reports `"object.Medal"` whether it is standalone or nested inside an
 
 > ### ⚠️ Do not fold `parent` into this
 >
-> Earlier revisions of this document specified that a nested model's `getFullObjectName()` should
-> return its **path** (`result.App.checkSession.session`) instead of its type, and that the type
-> check in `importFromObject` should therefore be positional.
+> `getFullObjectName()` returns a model's **type** (`object.Medal`), not its **path**
+> (`result.App.checkSession.session`). The type check in `importFromObject` must compare types,
+> never tree position.
 >
-> That is wrong, and the reference libraries hid it for years: nothing ever assigned `parent`, so
-> the branch never ran. The moment it did, session handling broke — libraries import a nested
-> `result.session` **into** the standalone `appState.session`, and a positional comparison rejects
-> that as a type mismatch.
+> A positional comparison breaks session handling: libraries import a nested `result.session`
+> **into** the standalone `appState.session`, and comparing by position rejects that as a type
+> mismatch.
 >
 > Keep the two ideas apart. Type identity answers *"may I import this?"*; the path answers
 > *"where did this come from?"*. One method each.
@@ -386,9 +383,9 @@ None.
 
 ### castToExpectedType(`propertyName`, `value`)
 
-> Older revisions of this document called this `castValue()`. The name
-> `castToExpectedType` is what the reference implementations and the code-generation
-> skeletons use; if you see `castValue` referenced anywhere, it means this method.
+> `castValue()` -> `castToExpectedType()`. If you see the old name referenced anywhere, it means
+> this method — `castToExpectedType` is the name the reference implementations and the
+> code-generation skeletons use.
 
 #### Purpose:
 Converts a property value to the correct type based on the model's `castTypes` definition.
@@ -586,12 +583,10 @@ Converts this model to a simple object/dictionary. Used for both JSON serializat
 - **Optional**
 - **Default Value**: **true**
 
-> Both default to **true**, so a bare `toObject()` is already wire-ready. Earlier
-> revisions of this document said `false` for both, which would make the default a
-> shallow object with nulls included — and that is what gets sent to the gateway.
-> The two callers that want the other behavior say so explicitly: `toObject(false, false)`
-> for model-to-model copying in `importFromObject`, where every declared property must
-> be present.
+> Both default to **true**, so a bare `toObject()` is already wire-ready — a recursively
+> flattened object with nulls excluded, which is what gets sent to the gateway. The callers
+> that want the other behavior say so explicitly: `toObject(false, false)` for model-to-model
+> copying in `importFromObject`, where every declared property must be present.
 
 #### Returns:
 `object`:

@@ -280,7 +280,7 @@ Generates an Error model instance with the specified code and message. A more ro
 - **Type**: Boolean
 - **Optional**
 - **Default Value**: false
-- **Order**: the **default message comes first**, then the custom one — `"Your session has expired. Attempt was made at 3:45 PM"`. Earlier revisions of this page described the opposite order in one place and specified it inconsistently in another; default-first is correct.
+- **Order**: the **default message comes first**, then the custom one — `"Your session has expired. Attempt was made at 3:45 PM"`.
 
 #### Returns:
 `errorModel`:

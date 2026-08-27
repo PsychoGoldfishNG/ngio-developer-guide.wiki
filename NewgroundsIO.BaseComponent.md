@@ -176,25 +176,17 @@ reading their whole call site rather than the one line that is wrong.
 
 Note the two checks that are easy to leave out: **`core.appState`** and **`session.id`**. Both are reachable in normal use — app state may not exist yet on a component built before init completes, and a session object always exists but starts with a null id, so "session is not null" does not imply "we have a session."
 
-> ### ⚠️ Two flags, because one could not answer both questions
+> ### ⚠️ Two flags, because one cannot answer both questions
 >
-> Earlier schema revisions had only `require_session`, and it was used where `require_login` is
-> used now — so the single flag carried both meanings at once. **The gateway always checked the two
-> things separately and correctly; the schema was what conflated them.**
+> `require_session` means a session id is sent. `require_login` means that session is a validated
+> login. A single flag cannot carry both meanings and still be enforceable, which is why there are
+> two — **it is the schema's job to say which one a component needs, never the client's to infer
+> one from the other.**
 >
-> A library reading that flag as "needs a logged-in user" was matching what it then meant. But
-> `App.checkSession` was marked with it despite needing no login at all, and its entire purpose is
-> to discover whether anyone has signed in. Enforce that before sending and `checkSession` is
-> refused for the absence of exactly the thing it was sent to establish — **your library can never
-> sign anyone in.**
->
-> The lesson is not that the old libraries were careless. It is that **a flag with two meanings
-> cannot be enforced**, and that the ambiguity stayed harmless for exactly as long as nothing acted
-> on it. Wiring the check into the send path is what turned it into a real problem — and therefore
-> what got it fixed.
->
-> So: `require_session` means a session id is sent. `require_login` means the session is a
-> validated login. **It is the schema's job to say which is which, never the client's to infer.**
+> `App.checkSession` needs no login at all — its entire purpose is to discover whether anyone has
+> signed in. Gate it on a validated login and it is refused for the absence of exactly the thing it
+> was sent to establish, so **your library can never sign anyone in.** Read each flag as exactly
+> what it says.
 
 ---
 
