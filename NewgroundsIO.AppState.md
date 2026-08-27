@@ -409,12 +409,11 @@ Nothing.
 > `medal`, a rejected `Medal.getList` has no `medals`. Every branch below therefore has
 > to check its payload before caching or merging it.
 >
-> This is not defensive padding. Skipping the check crashed the ActionScript 3 library
-> with a null dereference on any rejected medal unlock, and because the throw escaped
-> `setValueFromResult()`, everything after it was skipped — including the session
-> bookkeeping at the end, and in a batched request, every remaining result. The error
-> was then reported to the developer as a generic "invalid response from server",
-> hiding the real message the gateway had sent.
+> This is not defensive padding. Skipping the check produces a null dereference on any
+> rejected medal unlock, and if that exception escapes `setValueFromResult()`, everything
+> after it is skipped too — including the session bookkeeping at the end, and in a batched
+> request, every remaining result. The developer then sees a generic "invalid response
+> from server" instead of the real message the gateway sent.
 
 - If the name is "CloudSave.loadSlots":
   - **If `resultObject` has no `slots` value, stop here.** The call failed; caching

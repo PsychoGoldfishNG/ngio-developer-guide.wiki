@@ -1091,7 +1091,7 @@ length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`,
 
 **Why `limit` throws instead of clamping:** a board can hold far more than 100 scores, so an unchecked request for 500 comes back short with no indication that the rest were never considered — which looks exactly like a board that only has 100 entries. Throwing at the call site turns a wrong result into an immediate, obvious error.
 
-> **Measured, not assumed.** `limit: 500` returns exactly 100 rows and reports `limit: 100`; `limit: 0` reports `limit: 1`. Verified against a board holding more than 100 scores — on a smaller board the row count proves nothing, since "at most 100" is satisfied trivially.
+> **Measured, not assumed.** Against a board holding more than 100 scores — a smaller board can't show this, since "at most 100" is satisfied trivially either way — `limit: 500` returns exactly 100 rows and reports `limit: 100`; `limit: 0` reports `limit: 1`.
 
 > **Match the server's bounds, not its behavior.** Use the same 1–100 range the gateway clamps to, but fail instead of clamping. The values agree; the reaction deliberately does not.
 >

@@ -745,12 +745,11 @@ that has no constant, and what to do when there is **no status at all**.
 | **no status reported (0)**, or a 2xx that got here | `INVALID_RESPONSE` |
 
 **A missing status is not a server error.** Many platforms report no HTTP status for a failed
-request — the browser plugin hosting a Flash movie almost never exposes one — and the reference
-libraries originally substituted 500 in that case. That maps to `SERVER_ERROR`, whose message
-tells the player an unexpected error occurred on the server and to contact support. But no status
-usually means *no reply arrived at all*: offline, DNS failure, a blocked domain, a request that
-never left the machine. Telling a player to contact Newgrounds support because their wifi dropped
-is worse than admitting you do not know.
+request — the browser plugin hosting a Flash movie almost never exposes one. Do not map that to
+`SERVER_ERROR`: no status usually means *no reply arrived at all* — offline, DNS failure, a
+blocked domain, a request that never left the machine — not that the server failed. Telling a
+player to contact Newgrounds support because their wifi dropped is worse than admitting you do
+not know.
 
 Report `INVALID_RESPONSE` (505) instead, which claims only what is actually known. **This applies
 equally when your own send call throws** — the request demonstrably never reached a server, so
@@ -778,9 +777,6 @@ Your JSON decoder sits on both ends of this library, and two of its properties a
   `1e-7` into a cloud save. If the decoder's number scanner does not handle `e`/`E` with an
   optional sign, **the library cannot read back what it just wrote**. Round-trip the extremes of
   your platform's number range through `encode` → `decode` and compare; do not assume.
-
-Both were real defects in a shipped library, and the second went unnoticed because nothing
-ever tested the pair together.
 
 #### Importing the response
 
