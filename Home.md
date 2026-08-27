@@ -102,9 +102,72 @@ Check `error` first when it is present. Most methods hand back a value on both p
 
 A few methods intentionally use different callback shapes (for example `(error)`-only or a single status object). Those are called out on their own pages and should be followed as documented.
 
+**A worked example**
+
+`Medal.unlock()` takes `(callback, thisArg)` and calls back with `(medal, error)`. Here a small UI class unlocks a medal and updates its own display once the server answers:
+
+```js
+function MedalToast(hud) {
+    this.hud = hud;
+    this.shown = [];
+}
+
+MedalToast.prototype.award = function (medal) {
+    // Pass `this` as thisArg so onAwarded runs on this instance.
+    medal.unlock(this.onAwarded, this);
+};
+
+MedalToast.prototype.onAwarded = function (medal, error) {
+    if (error) {
+        this.hud.log("Couldn't unlock " + medal.name + ": " + error.message);
+        return;
+    }
+    // `this` is the MedalToast, because it was passed as thisArg.
+    this.shown.push(medal.id);
+    this.hud.popToast(medal.name + " unlocked!");
+};
+```
+
+Call `medal.unlock(this.onAwarded)` without the second argument and `onAwarded` runs with no `this` — `this.hud` throws. In a language with no closures and no `bind` (AS2, the oldest reference implementation), `thisArg` is the only way to get the instance back into the callback. That is the entire reason the parameter exists.
+
 **Promises**
 
-If your platform's standard async pattern prefers **Promises**, use them instead of callbacks. Promises are often cleaner for managing asynchronous logic.
+If your platform's standard async pattern is **Promises**, have the wrapper return one instead of taking `(callback, thisArg)`. The `thisArg` parameter disappears — `async` methods and arrow functions close over `this` for free:
+
+```js
+class MedalToast {
+    constructor(hud) {
+        this.hud = hud;
+        this.shown = [];
+    }
+
+    async award(medal) {
+        try {
+            await medal.unlock();          // resolves with the medal
+            this.shown.push(medal.id);     // `this` via closure — no thisArg
+            this.hud.popToast(`${medal.name} unlocked!`);
+        } catch (error) {
+            this.hud.log(`Couldn't unlock ${medal.name}: ${error.message}`);
+        }
+    }
+}
+```
+
+Translating the callback contract to a Promise:
+
+| Callback form | Promise form |
+|---|---|
+| `callback(value, null)` on success | `resolve(value)` |
+| `callback(value, error)` on failure | `reject(error)` |
+| trailing `thisArg` | drop it — closures carry scope |
+| method returns nothing | method returns `Promise<value>` |
+
+One wrinkle to decide deliberately: several methods (`Medal.unlock()`, `ScoreBoard.postScore()`) hand back a **value on the failure path too** — the same medal instance, with `unlocked` still `false`. A Promise port has to pick one rule and apply it everywhere:
+
+- **Reject on error (recommended).** Idiomatic, and `try/catch` stays readable. If a caller needs the partial value from a failed call, attach it to the rejection — `const e = new Error(error.message); e.medal = medal; reject(e);`
+- **Always resolve with `{ value, error }`.** Keeps both, but now every caller branches on `error` by hand — the exact ergonomic cost Promises exist to remove. Only do this if you have a specific reason.
+
+Whichever you choose, make every method in the library follow it, so callers learn the rule once.
 
 ---
 
