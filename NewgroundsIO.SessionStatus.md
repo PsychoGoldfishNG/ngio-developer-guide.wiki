@@ -7,6 +7,16 @@
 
 The **SessionStatus** object is a model used to represent the current state of a client session. This does NOT model an actual session, merely the results of an `NGIO.checkSession()` call.
 
+The [NGIO](NGIO) `checkSession()` method is itself a wrapper over the API's session machinery.
+There is no single gateway call that reports session state — it is driven by the
+`App.startSession` and `App.checkSession` components together with local flags the client
+tracks (whether the passport window is open, whether the server has verified the current
+session). `checkSession()` runs whichever of those applies, creates or discards sessions as the
+server's responses dictate, throttles repeat polls, and collapses every outcome into one of
+this model's `status` constants. An app that only calls `NGIO.checkSession()` never touches
+those components or reads a raw gateway response — producing that one stable snapshot is what
+both the method and this model exist to do.
+
 This document describes **what the class does and why**, not how it is written in any specific programming language.
 
 It is intended for:
