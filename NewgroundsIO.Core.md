@@ -780,45 +780,71 @@ Your JSON decoder sits on both ends of this library, and two of its properties a
 
 #### Importing the response
 
-This is more than one `importFromObject()` call, and the order is load-bearing. Like request
-building, it belongs in a helper rather than on the `Response` model — the reference libraries
-use an `HttpResponseHelper.importResponseObject()`.
+This step takes the two things already in hand at this point — `jsonObject`, the gateway's
+decoded JSON, and `responseModel`, the empty `Response` instance created just above — and turns
+the first into the second. By the time it's done, `responseModel` carries the response's own
+fields (`success`, `error`, `app_id`, ...) *and* one fully-typed result model per entry in
+`jsonObject.result` (a `Medal.unlockResult`, a `ScoreBoard.getScoresResult`, whatever the
+component was) — never a raw dictionary.
 
-1. **Take `result` out of the decoded object before the base import.** The base import walks
-   declared properties and casts them; handed a raw result payload it will try to cast data it
-   has no type for. Remove it, import the rest, then deal with it separately.
+That happens in four steps, all mutating `responseModel`, and the order **must be followed** —
+each step sets up something the next one needs. Like request building, this belongs in a helper
+rather than on the `Response` model itself — the reference libraries use
+`HttpResponseHelper.importResponseObject(responseModel, jsonObject)`.
 
-2. **Run the base import** for the response's own properties (`success`, `error`, and so on).
+**Step 1 — Pull `result` out of `jsonObject`, before anything else touches it.**
+The base import (step 2) walks `responseModel`'s declared properties and casts each one by its
+type. `result` isn't a declared property with a known type, so if it's still in `jsonObject` when
+the base import runs, the importer will try to cast data it has no type for. Remove it now, hold
+onto it, and handle it separately in step 3.
 
-3. **Build the typed result models.** For each entry: read its component name, ask the object
-   factory for the matching result model, and import the entry's **`data` object** into it —
-   not the entry itself. Then pass it to `appState.setValueFromResult()`. Collect into a list
-   or single value and call the matching setter. An unrecognized component name yields null
-   from the factory — skip it rather than failing the whole response.
+**Step 2 — Base-import what's left of `jsonObject` onto `responseModel`.** This sets
+`responseModel.success`, `.error`, `.app_id`, and so on directly from the matching JSON fields.
 
-   A wire `Result` entry carries two different success/error signals at once:
-   `{"component": "...", "success": ..., "error": ..., "data": {...}}`. The entry's own
-   top-level `success`/`error` describe whether the **request envelope itself** was
-   well-formed — they are normally absent on real traffic, and are not what a typed result's
-   `success`/`error` should hold. The actual per-component outcome lives nested one level
-   down, at `data.success`/`data.error`. Import `data` alone; never merge or overwrite it
-   with the entry's own top-level `success`/`error` — doing so clobbers a correct
-   `data.success`/`data.error` with an absent value, making every result report `success:
-   false` regardless of what actually happened.
+**Step 3 — Turn each entry you pulled out in step 1 into a typed model, and attach it to
+`responseModel`.** For every entry:
 
-4. **Propagate a response-level error into results that have none.** If the response carries an
-   error and a result does not, copy it down.
+1. Read the entry's component name (e.g. `"Medal.unlock"`).
+2. Ask the object factory for the matching result model (e.g. a `Medal.unlockResult` instance).
+3. Import the entry's **`data` object** into that instance — not the entry itself. (See below
+   for why.)
+4. Pass the built model to `appState.setValueFromResult()`. This is what keeps cached medals,
+   scoreboards, and save slots in sync with the server — skip this call and those caches
+   silently stop updating.
 
-Step 4 must run **after** step 2, so what gets copied is the typed Error model rather than the
-raw dictionary it was decoded from.
+An unrecognized component name gets `null` back from the factory — skip that one entry (don't
+collect it below) rather than failing the whole response.
 
-**Why step 4 exists:** a transport-level failure produces an error on the response and results
-with empty `error` slots. Callers that check the result — which is most of them, since that is
-where component outcomes live — would otherwise see no error at all and treat the call as having
-quietly returned nothing.
+**Then attach the result(s) to `responseModel` — once, not per entry:**
+- If `jsonObject.result` was an array, you built one model per entry above. Collect those into a
+  local list as you go, and once the loop is done, call `responseModel.setResultList(...)` a
+  single time with the whole list.
+- If `jsonObject.result` was a single object, there was only one model to build — call
+  `responseModel.setResult(...)` with it directly.
 
-If the import fails partway, set `responseModel.error` to
+> **Why `data`, and not the entry itself?** A wire `Result` entry carries two *different*
+> success/error signals, nested inside each other:
+> ```json
+> {"component": "Medal.unlock", "success": ..., "error": ...,
+>  "data": {"success": ..., "error": ..., "medal": {...}}}
+> ```
+> The **outer** `success`/`error` say whether the request envelope itself was well-formed — on
+> real traffic these are normally absent entirely. The **actual outcome of the component call**
+> — whether the medal actually unlocked — lives one level down, in `data.success`/`data.error`.
+> Import `data` alone. If you merge or overwrite it with the outer pair instead, a real
+> `data.success: false` gets stomped by the (usually absent) outer value, and every result ends
+> up reporting `success: false` no matter what actually happened.
+
+**Step 4 — Fill in missing result errors, using `responseModel.error`.**
+If `responseModel.error` is set and one of its attached results has no `error` of its own, copy
+`responseModel.error` onto that result. **This has to happen after step 2** — copying before the
+base import runs would copy the raw decoded dictionary instead of the typed `Error` model step 2
+builds onto `responseModel`.
+
+> **Why this step exists:** a transport-level failure sets an error on the *response* but leaves
+> each *result*'s `error` empty. Most callers check the result for the outcome, since that's
+> where component-level success/failure actually lives — without this step, a failed call would
+> look to them like it quietly succeeded with nothing to report.
+
+**If the import fails partway** through any of this, set `responseModel.error` to
 `Errors.getError(Errors.INVALID_RESPONSE)` rather than returning a half-populated model.
-
-**Note**: Step 3's `appState.setValueFromResult()` call is what keeps cached medals, scoreboards
-and save slots in sync with the server. Skip it and those caches silently never update.
