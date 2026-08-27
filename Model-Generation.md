@@ -198,9 +198,8 @@ needs its `requiredProperties` generated as if the attribute weren't there — w
 looks required, but neither actually is on its own). The correct fix is a hand-written
 `getPreflightError()` override on the model, added by the model's author, that enforces the
 real rule directly — e.g. for `Execute`: `MISSING_PARAMETER` if neither `component` nor
-`secure` is set, `INVALID_PARAMETER` if both are. Both reference implementations (AS2, AS3)
-carry this override on `Execute`; treat it as the canonical worked example when a schema
-property uses either attribute.
+`secure` is set, `INVALID_PARAMETER` if both are. Treat that as the canonical worked example
+when a schema property uses either attribute.
 
 `extract_from`
 - **Type**: String
@@ -1069,7 +1068,7 @@ length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`,
 
 **The filters**
 
-`filters` is a loose bag of options, not a model, and the mapping from it to component parameters is not one-to-one. Each entry below is a real rule, and skipping any of them produces subtly different scoreboard behavior from the reference implementations.
+`filters` is a loose bag of options, not a model, and the mapping from it to component parameters is not one-to-one. Each entry below is a real rule, and skipping any of them produces subtly wrong scoreboard behavior.
 
 | Filter key | Type | Default | Rule |
 |---|---|---|---|
@@ -1091,8 +1090,6 @@ length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`,
 > **Measured, not assumed.** Against a board holding more than 100 scores — a smaller board can't show this, since "at most 100" is satisfied trivially either way — `limit: 500` returns exactly 100 rows and reports `limit: 100`; `limit: 0` reports `limit: 1`.
 
 > **Match the server's bounds, not its behavior.** Use the same 1–100 range the gateway clamps to, but fail instead of clamping. The values agree; the reaction deliberately does not.
->
-> **The JavaScript reference library does not do this** — its `getScores` forwards the caller's options with no bounds check and no default. That is a known gap in that library, not a correction to this rule. Follow the rule; do not copy `NewgroundsIO-JS` here.
 
 **`skip` is not bounded and pagination is not capped.** Boards can hold an unbounded number of rows, so `skip: 500` is a legitimate request that returns real scores. Pass `skip` through untouched — the 1–100 rule applies to page *size* only, never to how far into the list you can page.
 
@@ -1196,7 +1193,7 @@ That makes it a key, and keys have requirements that display text does not.
 > existing scores. There is no enforcement anywhere in the stack, and adding some in one port
 > would make that port silently incompatible with every other one.
 >
-> The only tag handling in the reference implementations is *"omit the parameter if the string is
+> The only tag handling your library should do is *"omit the parameter if the string is
 > empty."* That is the complete rule.
 
 **For game developers — keep tags in ASCII.**

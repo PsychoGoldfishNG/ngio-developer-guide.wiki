@@ -59,7 +59,7 @@ These properties are inherited from BaseObject and must be defined by classes th
 - **Required**
 - **Notes**: Must be unique per component within the "component" objectType.
 - **The full path is load-bearing.** `Execute.setComponent()` copies this string straight into the request payload as the field the gateway routes on. Returning just the method name (`"unlock"`) produces a request the server cannot dispatch, and the failure comes back as a server-side error rather than anything your client can point at.
-- There is no separate accessor for this. A component identifies itself through the same abstract members every model overrides — do not add a component-only method such as `getObjectName()`.
+- A component reports its identity through the `objectName` property it overrides, the same as every other model. There is no separate accessor.
 
 ### objectType
 - **Type**: String

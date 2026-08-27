@@ -96,7 +96,7 @@ These methods are organized into logical groups that follow a typical developmen
 
 Every asynchronous method below hands its callback an `error` that is null on success. **That
 error has to be assembled from three independent layers**, and checking one while assuming it
-covers the others is the most common defect found in the reference libraries. It always fails
+covers the others is the easiest mistake to make here. It always fails
 the same way: a failed call is reported as a successful empty one.
 
 | Layer | What it looks like | What it means |

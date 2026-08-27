@@ -155,14 +155,6 @@ A string. The base implementation returns `objectName`, so a `Medal` renders as 
 
 ---
 
-## Do not add a class-resolution hook
-
-You may see a `getClassByName()` method in reference implementations — a protected placeholder that returns null. It is dead code: nothing calls it, and one of the two ActionScript libraries omits it entirely. Do not port it, and do not build per-subclass class resolution.
-
-The object factory owns name-to-class resolution completely. A second mechanism only gives you two places that can disagree about what `"Medal"` means.
-
----
-
 ## Public API
 These are methods other scripts can access.
 
@@ -311,9 +303,9 @@ So the `importFromObject()` loop needs a **third, unconditional branch specifica
 
 ### Object identity and reference stability
 
-`importFromObject()` does not preserve object identity: nested models are replaced, not updated in place. **Do not add a flag to change that.** A `preserveObjects` option is not implementable at this layer — it would need the incoming value to carry a type field identifying itself, and server JSON carries none — and identity preservation does not belong here anyway.
+`importFromObject()` does not preserve object identity: nested models are replaced, not updated in place. **There is no option to change that, and you should not add one.** Preserving identity is not implementable at this layer — it would need the incoming value to carry a type field identifying itself, and server JSON carries none — and identity preservation does not belong here anyway.
 
-The real contract, which the reference implementations do provide:
+The real contract your library should provide:
 
 > Object identity is preserved for AppState's cached collections and for the session. When a result arrives, matching entries are updated in place via `importFromObject()` rather than replaced, so references your UI is holding stay valid. Objects reached any other way may be replaced.
 
@@ -399,10 +391,6 @@ None.
 
 ### castToExpectedType(`propertyName`, `value`)
 
-> `castValue()` -> `castToExpectedType()`. If you see the old name referenced anywhere, it means
-> this method — `castToExpectedType` is the name the reference implementations and the
-> code-generation skeletons use.
-
 #### Purpose:
 Converts a property value to the correct type based on the model's `castTypes` definition.
 
@@ -439,7 +427,7 @@ The array prefix is exactly `array-of-` — nine characters, stripped by positio
 
 **`"Array"` is not a model name**, despite looking like one. The generator emits it for a property declared as an array with no element type, and there are two in the current schema: `Execute.parameters` and `Result.data`. Both hold arbitrary component-shaped data that has no model to cast to. The final branch below has to exclude it explicitly, or the factory gets asked for a model class called `"Array"` and the property comes back null.
 
-In practice you will mostly emit the first two. JSON already delivers primitives correctly typed, so the reference implementations declare object and array casts only, and leave primitives out of the map entirely. Declare them if your language needs the explicit coercion.
+In practice you will mostly emit the first two. JSON already delivers primitives correctly typed, so it is enough to declare object and array casts only and leave primitives out of the map entirely. Declare them if your language needs the explicit coercion.
 
 #### Behavior:
 - If `value` is null or undefined, return null

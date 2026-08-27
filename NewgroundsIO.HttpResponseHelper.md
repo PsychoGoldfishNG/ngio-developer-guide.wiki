@@ -182,14 +182,14 @@ need only one code path.
 
 ## Port variations
 
-The signature above is the canonical one. Deviations in the reference libraries are fine, as
-long as the resulting `Response` is identical:
+The signature above is the canonical one. Deviations are fine, as long as the resulting
+`Response` is identical:
 
-- **`importResponseObject(jsonObject, core) → Response`** — some ports construct the `Response`
-  internally and return it, rather than taking an empty one to fill. The TypeScript port does
-  this. The four-step order is unchanged.
+- **`importResponseObject(jsonObject, core) → Response`** — construct the `Response`
+  internally and return it, rather than taking an empty one to fill. The four-step order is
+  unchanged.
 - **A free function instead of a class** — languages without static classes expose
-  `importResponseObject` as a module-level function. The AS2 and AS3 ports keep it as a
+  `importResponseObject` as a module-level function; languages with static classes keep it as a
   `HttpResponseHelper` class with static methods.
 - **Where `setValueFromResult()` is called** — inside the per-entry loop (as above) or in a
   single pass over the attached results afterward. Either works; the per-entry form is simpler

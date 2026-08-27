@@ -41,7 +41,7 @@ The API uses structured objects for data exchange including **Request**, **Respo
 ### Encryption
 Encryption obfuscates components that modify user accounts (unlocking medals, posting scores, etc.) to prevent cheating. Newgrounds.io supports **AES-128** and **RC4** ciphers with **Base64** or **Hex** encoding.
 
-**Prefer AES-128 with Base64.** It's the stronger cipher, it's natively available on virtually every modern platform (see the JS/TS note below), and it's what new libraries should default to. RC4 is supported only as a fallback for platforms where AES is genuinely unreachable — no crypto library, no acceptable dependency footprint for this one feature — not as an equally-good alternative to reach for by default. (AS2, the oldest reference implementation, is the one library that actually needs it — it has no usable AES option.) The obfuscation is there to raise the cost of casual tampering, not to protect secrets; the server validates everything regardless.
+**Prefer AES-128 with Base64.** It's the stronger cipher, it's natively available on virtually every modern platform (see the JS/TS note below), and it's what new libraries should default to. RC4 is supported only as a fallback for platforms where AES is genuinely unreachable — no crypto library, no acceptable dependency footprint for this one feature — not as an equally-good alternative to reach for by default. (ActionScript 2 is the notable platform that actually needs it — it has no usable AES option.) The obfuscation is there to raise the cost of casual tampering, not to protect secrets; the server validates everything regardless.
 
 **Platform note for JS/TS/web-facing ports specifically:** RC4 is not part of the WebCrypto spec (`crypto.subtle`) — no browser exposes it — and Node's default OpenSSL 3 provider disables it as a legacy cipher, so `node:crypto` can't reach it either. AES-128-CBC, by contrast, is natively available everywhere via `crypto.subtle`/`node:crypto`'s WebCrypto surface. A web-facing port that wants RC4 anyway has to bundle its own stream-cipher implementation rather than reaching a platform API for it — another reason AES should be the default here, not just the fallback-of-last-resort case.
 
@@ -86,7 +86,7 @@ unlock(callback, thisArg)
 
 It means: invoke the callback so that its `this` / `self` is `thisArg` (e.g. `callback.call(thisArg, ...)` in JavaScript).
 
-**This guide's examples use `thisArg` because that's what the oldest reference implementation (AS2, which has no `Function.prototype.bind`) needed to carry scope into a callback.** If your target language has proper scoping — closures, arrow functions, bound method references — and you don't need `thisArg`, there's no obligation to carry the parameter forward just to match the signature shown here. Drop it, or keep it as an optional trailing parameter for callers who still want it; either is fine. The point of documenting the convention is so you recognize it when you see it in the guide's examples, not so every port is bound to reproduce it.
+**This guide's examples use `thisArg` because that's what a language like ActionScript 2 (which has no `Function.prototype.bind`) needs to carry scope into a callback.** If your target language has proper scoping — closures, arrow functions, bound method references — and you don't need `thisArg`, there's no obligation to carry the parameter forward just to match the signature shown here. Drop it, or keep it as an optional trailing parameter for callers who still want it; either is fine. The point of documenting the convention is so you recognize it when you see it in the guide's examples, not so every port is bound to reproduce it.
 
 It goes on the **method**, never in the callback's own parameter list. Callback signatures are `(value, error)` — see below.
 
@@ -128,7 +128,7 @@ MedalToast.prototype.onAwarded = function (medal, error) {
 };
 ```
 
-Call `medal.unlock(this.onAwarded)` without the second argument and `onAwarded` runs with no `this` — `this.hud` throws. In a language with no closures and no `bind` (AS2, the oldest reference implementation), `thisArg` is the only way to get the instance back into the callback. That is the entire reason the parameter exists.
+Call `medal.unlock(this.onAwarded)` without the second argument and `onAwarded` runs with no `this` — `this.hud` throws. In a language with no closures and no `bind` (such as ActionScript 2), `thisArg` is the only way to get the instance back into the callback. That is the entire reason the parameter exists.
 
 **Promises**
 

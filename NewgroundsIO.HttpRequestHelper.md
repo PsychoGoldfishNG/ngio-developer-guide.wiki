@@ -103,8 +103,7 @@ Emit exactly:
 This is a **payload-size convention, not a functional requirement.** A `null` value and an
 absent key reach the same gateway code path for every top-level field. `debug: false` and an
 omitted `debug` behave identically; `session_id: null`, omitted, and `""` all produce the same
-`code 102`. Follow the table anyway — it is the smaller payload and what every reference library
-emits.
+`code 102`. Follow the table anyway — it is the smaller payload.
 
 > **The real boundary on `session_id` is falsy vs. truthy, not present vs. absent.** The gateway
 > checks it with a plain truthy test, so `null`, `""`, `false` and the literal string `"0"` all
@@ -161,16 +160,16 @@ Either a plain execute object `{ component, parameters }`, or `{ secure: "<encry
 
 ## Port variations
 
-The signature above is the canonical one. Two deviations in the reference libraries are both
-fine, as long as the *output* object is identical:
+The signature above is the canonical one. Two deviations are both fine, as long as the
+*output* object is identical:
 
-- **`buildGatewayRequestObject(requestModel, core)`** — some ports pass `core` explicitly rather
+- **`buildGatewayRequestObject(requestModel, core)`** — pass `core` explicitly rather
   than reaching it through `executeModel.core`. This is the cleaner shape when your platform's
   encryption is asynchronous (a browser's `crypto.subtle`), because the helper then returns a
-  promise/future the send path awaits. The TypeScript port does this.
+  promise/future the send path awaits.
 - **A free function instead of a class** — languages without static classes expose
-  `buildGatewayRequestObject` as a module-level function. The AS2 and AS3 ports keep it as a
-  `HttpRequestHelper` class with static methods; either is idiomatic.
+  `buildGatewayRequestObject` as a module-level function; languages with static classes keep it
+  as a `HttpRequestHelper` class with static methods. Either is idiomatic.
 
 What must **not** vary: this logic never moves onto `Request` or `Execute` as a serialization
 override. See [Model Generation → Where serialization lives](Model-Generation.md#where-serialization-lives).

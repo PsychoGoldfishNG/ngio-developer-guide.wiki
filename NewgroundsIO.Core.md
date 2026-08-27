@@ -685,8 +685,7 @@ This is a payload-size convention, not a functional requirement. A `null` value 
 identically to an absent key for every top-level field. `debug: false` and an omitted `debug`
 reach the same code path; `session_id: null`, omitted, and `""` all produce the same
 `code 102` "Missing required session_id". Follow the table above anyway — it's the smaller
-payload, and what the reference libraries emit. The same null-equals-absent rule applies to
-every top-level field, including `app_id`.
+payload. The same null-equals-absent rule applies to every top-level field, including `app_id`.
 
 **The real boundary is falsy vs. truthy on `session_id`, not present vs. absent.** The
 gateway checks `session_id` with a plain truthy test, so `null`, `""`, `false`, and the
