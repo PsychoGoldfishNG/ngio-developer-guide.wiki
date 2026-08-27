@@ -229,28 +229,32 @@ Nothing. Results are delivered through the callback.
 
   - Use `core.queueComponent()` to add the new component to the execute list.
 
-- Run `core.executeQueue()`. When it completes:
+- Run `core.executeQueue()`. Its callback hands you a single **`NewgroundsIO.models.objects.Response`** model, or nothing at all.
+
   - Set an `error` value to null.
-  - **A request can fail at three independent levels, and all three have to be checked.** Checking only one of them reports a failed load as a successful empty one:
+
+  - **A request can fail at three independent levels, and all three have to be checked.** Checking only one of them reports a failed load as a successful empty one. Every `error` you set below is a **`NewgroundsIO.models.objects.Error`** model — the same type the gateway sends, and the same type [`NewgroundsIO.Errors.getError()`](NewgroundsIO.Errors.md) returns. It is never a bare string or an ad-hoc object. Two of its fields matter here: `code` (an integer, one of the `NewgroundsIO.Errors` constants) and `message` (a string); `getError(code)` fills both in from the code table for you.
 
     - **Transport** — no response object at all. Nothing reached the gateway, or nothing came back.
-      - Set the `error` value to an `INVALID_RESPONSE` error.
+      - Set the `error` value to a fresh `NewgroundsIO.Errors.getError(NewgroundsIO.Errors.INVALID_RESPONSE)`.
 
     - **Envelope** — the response has an `error` property, or its `success` is not true. The request as a whole was rejected and no component ran.
-      - Set the `error` value to the `error` property in the response object.
+      - Set the `error` value to the response's own `error` property, unchanged. The response parser has already cast it into an `Error` model — pass that model straight through; do not copy its `code`/`message` into a new one. If `success` is not true but `error` is somehow absent, fall back to `getError(NewgroundsIO.Errors.INVALID_RESPONSE)`.
 
-    - **Component** — the response succeeded, but an individual result inside it did not. This is the ordinary shape of "you are not logged in": a request for `saveSlots` or `medalScore` without a session returns `{"success":true,"result":[{"data":{"success":false,"error":{"code":110,...}}}]}`.
-      - Walk the results (`result` for a single component, `resultList` for a batch) and find the first whose `success` is not true.
-      - Set the `error` value to that result's `error` property — or to an `INVALID_RESPONSE` error if the result reports failure without supplying one, since otherwise the failure is silent again.
+    - **Component** — the response succeeded, but an individual result inside it did not. This is the ordinary shape of "you are not logged in": a request for `saveSlots` or `medalScore` without a session returns `{"success":true,"result":[{"component":"CloudSave.loadSlots","data":{"success":false,"error":{"code":110,...}}}]}`.
+      - Walk `resultList` and find the first entry whose `success` is not true. Each entry is a typed result model with its own `success`, `error`, and `component` path.
+      - Set the `error` value to that entry's `error`, unchanged — or to `getError(NewgroundsIO.Errors.INVALID_RESPONSE)` if the entry reports failure without supplying one, since otherwise the failure is silent again.
 
   - Fire the `callback` using this **AppState** instance, and the `error` value (or null if no value) as parameters.
+
+> **Why `resultList`, and never the scalar `result`, here.** `loadData` builds its request by queuing components and calling `core.executeQueue()`, which always sends the queue as an execute **list** — even when you asked for a single property. The gateway mirrors that shape, so the response in this callback always carries its results as `resultList` (an array; a single entry is normal and expected). The scalar `result` shape only comes back from `core.executeComponent()`, which `loadData` never calls.
 
 **Implementation note**: the components that *did* succeed are still cached, so a partial failure is not a total one — `hasLoaded()` reports which properties actually arrived. Libraries may expose the full list of component failures (each naming the component it belongs to) alongside the single `error` the callback receives. The reference libraries do this with a `resultErrors()` returning `{component, error}` pairs, and a `firstResultError()` wrapper that `loadData` uses to keep its `(appState, error)` signature — see [the AppState skeleton](codegen/NewgroundsIO/AppState.pseudo).
 
 Two details in that walk are worth stating explicitly, because getting either wrong restores the silent failure by another route:
 
-- **Handle both response shapes.** A single-component request carries `result`; a batch carries `resultList`, and `loadData` produces batches. Reading only one of them silently skips half the cases.
-- **Test `result.success`, not `result.error`.** A refused component is not obliged to carry an error object. When one reports `success: false` with no error, substitute an `INVALID_RESPONSE` error rather than treating it as a success.
+- **`resultErrors()` still handles both result shapes.** Inside `loadData` the response is always a `resultList` (see above), but `resultErrors()` is public — a developer can hand it a single-component response from `core.executeComponent()`, where the outcome arrives as the scalar `result`. Read whichever one is populated; reading only `resultList` skips that caller silently.
+- **Test the entry's `success`, not its `error`.** A refused component is not obliged to carry an error object. When one reports `success: false` with no error, substitute `NewgroundsIO.Errors.getError(NewgroundsIO.Errors.INVALID_RESPONSE)` rather than treating it as a success.
 
 ---
 
@@ -416,6 +420,25 @@ Nothing.
 > request, every remaining result. The developer then sees a generic "invalid response
 > from server" instead of the real message the gateway sent.
 
+> **The three list results are complete snapshots, merged by `id` in place.**
+> `CloudSave.loadSlots`, `Medal.getList` and `ScoreBoard.getBoards` each return the app's
+> *entire* set of that thing on every call — the same `id`s, the same count. An empty save
+> slot is still in the list (a `SaveSlot` with a null `url`), not an omission — so "the
+> lookup loaded two slots with data" means two entries in the full list gained a non-null
+> `url`, not that the response held only two entries.
+>
+> On a refresh (the **Otherwise** branches below) every incoming entry therefore matches a
+> cached one by `id`, and the match loop covers the whole list — there is nothing left
+> unmatched. Each match is applied with `importFromObject()`, which **overwrites every
+> field**: a slot filled or cleared on another device, a newly unlocked medal, changed board
+> metadata all land, and no stale value is carried over. Updating the cached objects in place
+> rather than swapping the array keeps any reference the game already holds — `getSaveSlot(2)`,
+> a medal bound to a HUD — pointing at live data.
+>
+> An `id` on one side but not the other is outside what this loop does. That only happens
+> when the set itself changes mid-session (e.g. the app's save-slot count is changed, or a
+> medal is added), which warrants re-initialising.
+
 - If the name is "CloudSave.loadSlots":
   - **If `resultObject` has no `slots` value, stop here.** The call failed; caching
     nothing and marking the property loaded would make `hasLoaded('saveSlots')` answer
@@ -424,9 +447,9 @@ Nothing.
     - Set the `saveSlots` property to `resultObject`'s `slots` value.
     - Call `markLoaded('saveSlots')`.
 
-  - Otherwise:
-    - Compare the `id` property of the `slots` in `resultObject` with the ones in `saveSlots`.
-    - For each matching pair, use `importFromObject()` to update the existing SaveSlot object with new data.
+  - Otherwise (see the snapshot note above):
+    - For every slot in `resultObject`'s `slots`, find the cached **SaveSlot** with the same
+      `id` and update it with `importFromObject()`. Do not replace the `saveSlots` array.
 
 - If the name is "CloudSave.loadSlot", "CloudSave.setData" **or** "CloudSave.clearSlot":
 
@@ -442,9 +465,9 @@ Nothing.
     - Set the `medals` property to `resultObject`'s `medals` value.
     - Call `markLoaded('medals')`.
 
-  - Otherwise:
-    - Compare the `id` property of the `medals` in `resultObject` with the ones in `medals`.
-    - For each matching pair, use `importFromObject()` to update the existing Medal object with new data.
+  - Otherwise (see the snapshot note above):
+    - For every medal in `resultObject`'s `medals`, find the cached **Medal** with the same
+      `id` and update it with `importFromObject()`. Do not replace the `medals` array.
 
 - If the name is "Medal.getMedalScore":
   - Set the `medalScore` property to `resultObject`'s `medal_score` value.
@@ -470,12 +493,10 @@ Nothing.
     - Set the `scoreBoards` property to `resultObject`'s `scoreboards` value.
     - Call `markLoaded('scoreBoards')`.
   
-  - Otherwise:
-  
-    - `resultObject` will have a `scoreboards` property that is an array/list of `NewgroundsIO.models.objects.ScoreBoard` objects.
-
-    - Compare the `id` property of each board in the result object with the boards in our `scoreBoards` list.
-      - For each matching pair, use `importFromObject()` to update the existing ScoreBoard object with new data.
+  - Otherwise (see the snapshot note above):
+    - `resultObject`'s `scoreboards` is an array/list of `NewgroundsIO.models.objects.ScoreBoard` objects.
+    - For every board in it, find the cached **ScoreBoard** with the same `id` and update it
+      with `importFromObject()`. Do not replace the `scoreBoards` array.
 
 - Always:
   - Determine if we should be saving the current session ID:
