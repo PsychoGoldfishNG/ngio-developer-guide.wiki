@@ -242,19 +242,60 @@ Nothing. Results are delivered through the callback.
       - Set the `error` value to the response's own `error` property, unchanged. The response parser has already cast it into an `Error` model — pass that model straight through; do not copy its `code`/`message` into a new one. If `success` is not true but `error` is somehow absent, fall back to `getError(NewgroundsIO.Errors.INVALID_RESPONSE)`.
 
     - **Component** — the response succeeded, but an individual result inside it did not. This is the ordinary shape of "you are not logged in": a request for `saveSlots` or `medalScore` without a session returns `{"success":true,"result":[{"component":"CloudSave.loadSlots","data":{"success":false,"error":{"code":110,...}}}]}`.
-      - Walk `resultList` and find the first entry whose `success` is not true. Each entry is a typed result model with its own `success`, `error`, and `component` path.
-      - Set the `error` value to that entry's `error`, unchanged — or to `getError(NewgroundsIO.Errors.INVALID_RESPONSE)` if the entry reports failure without supplying one, since otherwise the failure is silent again.
+      - Set the `error` value to `firstResultError(response)` (spec below). It returns the first failed component's `error` model, or null if every component succeeded.
 
   - Fire the `callback` using this **AppState** instance, and the `error` value (or null if no value) as parameters.
 
 > **Why `resultList`, and never the scalar `result`, here.** `loadData` builds its request by queuing components and calling `core.executeQueue()`, which always sends the queue as an execute **list** — even when you asked for a single property. The gateway mirrors that shape, so the response in this callback always carries its results as `resultList` (an array; a single entry is normal and expected). The scalar `result` shape only comes back from `core.executeComponent()`, which `loadData` never calls.
 
-**Implementation note**: the components that *did* succeed are still cached, so a partial failure is not a total one — `hasLoaded()` reports which properties actually arrived. The callback carries a single `error`, but the full set of component failures is worth exposing alongside it. Define a `resultErrors()` that returns one `{component, error}` pair per failed result, each naming the component it came from, and a `firstResultError()` wrapper on top of it. `loadData` calls `firstResultError()` so its own callback keeps the plain `(appState, error)` shape. Both are written out in [the AppState skeleton](codegen/NewgroundsIO/AppState.pseudo).
+> **Partial failure is not total failure.** The components that *did* succeed are still cached, so `hasLoaded()` reports which properties actually arrived. `loadData`'s callback carries just one `error` — narrowed down by `firstResultError()` — but `resultErrors()` returns the whole set, one `{component, error}` pair per failed component, for a caller that needs to act on each.
 
-Two details in that walk are worth stating explicitly, because getting either wrong restores the silent failure by another route:
+---
 
-- **`resultErrors()` still handles both result shapes.** Inside `loadData` the response is always a `resultList` (see above), but `resultErrors()` is public — a developer can hand it a single-component response from `core.executeComponent()`, where the outcome arrives as the scalar `result`. Read whichever one is populated; reading only `resultList` skips that caller silently.
-- **Test the entry's `success`, not its `error`.** A refused component is not obliged to carry an error object. When one reports `success: false` with no error, substitute `NewgroundsIO.Errors.getError(NewgroundsIO.Errors.INVALID_RESPONSE)` rather than treating it as a success.
+### resultErrors(response)
+
+#### Purpose:
+Lists every component inside an otherwise-successful `response` that reported a failure of its own. One request can carry several components, so "did it work?" is a question *per component* — a caller told only that "something failed" cannot tell whether to retry, prompt for a login, or carry on with the parts that loaded.
+
+Safe to call directly on any `NewgroundsIO.models.objects.Response`, including one returned by `core.executeComponent()`.
+
+#### Parameters:
+`response`
+- **Description**: A response model, or null.
+- **Type**: `NewgroundsIO.models.objects.Response` or null
+- **Required**
+
+#### Returns:
+An array of `{component, error}` pairs — `component` is the dotted component path (e.g. `"CloudSave.loadSlots"`), `error` is a `NewgroundsIO.models.objects.Error` model. Empty when every component succeeded, **and** when the response never got far enough to carry components (it is null, or its `success` is not true) — transport and envelope failures are the caller's to handle, not this method's.
+
+#### Behavior:
+- Start with an empty list.
+- If `response` is null or its `success` is not true, return the empty list.
+- Collect the results: use `resultList` if it is set, otherwise the scalar `result` as a one-item list, otherwise nothing. `loadData` always produces `resultList`; a single-component response from `executeComponent()` uses `result` — read whichever is populated.
+- For each result, skipping any that are null:
+  - If its `success` is not true, append a `{component, error}` pair — the result's own `error`, or `NewgroundsIO.Errors.getError(NewgroundsIO.Errors.INVALID_RESPONSE)` if it reports failure without one. Test `success`, not `error`: a refused component is not obliged to carry an error object, and testing only `error` lets that case through as a success.
+- Return the list.
+
+---
+
+### firstResultError(response)
+
+#### Purpose:
+Returns the first component-level failure in a `response`, or null if every component succeeded. A thin wrapper over `resultErrors()` that lets a `(value, error)` callback — `loadData`'s, and anything built on it — keep that shape instead of having to take a list.
+
+#### Parameters:
+`response`
+- **Description**: A response model, or null.
+- **Type**: `NewgroundsIO.models.objects.Response` or null
+- **Required**
+
+#### Returns:
+A `NewgroundsIO.models.objects.Error` model, or null.
+
+#### Behavior:
+- Call `resultErrors(response)`.
+- If the result is empty, return null.
+- Otherwise return the `error` of its first entry.
 
 ---
 
