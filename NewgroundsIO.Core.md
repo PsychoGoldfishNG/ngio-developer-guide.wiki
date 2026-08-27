@@ -651,8 +651,7 @@ Nothing. Response will be passed to `callback`.
 
 #### Request payload inclusion rules:
 
-The gateway distinguishes *absent* from *null*, so the payload is not a straight dump of the
-model's properties. Emit exactly:
+Emit exactly:
 
 | Field | When to include |
 |---|---|
@@ -662,9 +661,32 @@ model's properties. Emit exactly:
 | `echo` | Only when not null |
 | `execute` | Always; a single object or an array, matching what was attached |
 
-Sending `debug: false` or `session_id: null` is not equivalent to omitting them. In particular
-a debug-flagged request is validated differently by the server, so emitting the key
-unconditionally changes behavior for every release build.
+**This is a payload-size convention, not a functional requirement.** Verified against the
+gateway source and live against dev-www: the gateway's input reader is built on PHP's
+`isset()`, which treats a JSON `null` exactly like an absent key for every top-level field.
+`debug: false` and `debug` omitted reach the identical code path — the one place `debug`
+gates behavior (a timing stopwatch, gated on `debug` being true) is unreachable either way,
+so the two are byte-identical on the wire back. `session_id: null`, omitted, and `""` all hit
+the same `code 102` "Missing required session_id" as each other. Follow the table above
+because it's the smaller, cleaner payload the reference libraries emit — not because the
+alternatives are broken.
+
+**The boundary that *is* real: falsy vs. truthy on `session_id`, not present vs. absent.**
+Downstream, the gateway checks `session_id` with a plain truthy test, not `isset()` — so
+`null`, `""`, `false`, and the literal string `"0"` all collapse into "no session," same as
+omitting the field. A **non-empty but invalid** session_id, by contrast, fails completely
+differently: a top-level error that aborts the whole request, rather than the per-component
+`code 102` you get from a falsy one:
+
+```json
+{"success": false, "error": {"message": "Illegal session_id: not-a-real-session", "code": 0}}
+```
+
+This means a session id of exactly `"0"` would silently be treated as "no session" rather
+than a real (if bogus) one. Practically theoretical, since real session ids are long hex
+strings, but the one actual trap here if you're ever constructing a synthetic session_id for
+testing. This `isset()`-based rule generalizes past `session_id` and `debug`: an explicit
+`null` on any top-level field — even `app_id` — hits the same "missing" path as omitting it.
 
 **What a real request looks like on the wire.** Two captures the gateway accepted, useful for
 comparing against your own serializer's output. A debug build:
