@@ -60,9 +60,9 @@ These are properties other scripts can access but should not modify directly. Th
 
 > **`session` is the exception.** It is genuinely mutable, and the library writes to it from
 > several places: `Core`'s session-id setter assigns `session.id`, `clearSession()` and
-> `invalidateSession()` reset it, and the authentication helper sets `session.verified`. Treat
-> the rest of the list as read-only; treat `session` as shared state that several parts of the
-> library update.
+> `invalidateSession()` reset it, and a successful `App.checkSession` / `App.startSession` result
+> sets `session.verified` (through `setValueFromResult()`). Treat the rest of the list as
+> read-only; treat `session` as shared state that several parts of the library update.
 
 ### host
 - **Description**: The domain hosting this app if it is running in a web browser, or "N/A" if unknown.

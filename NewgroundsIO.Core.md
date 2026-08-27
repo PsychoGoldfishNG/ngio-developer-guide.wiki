@@ -645,8 +645,10 @@ Nothing. Response will be passed to `callback`.
   - Use your JSON encoder to convert the object to `requestString`
 
 > **Where this logic belongs.** Building the payload is serialization, not model behavior, so
-> it should live in a request helper rather than on the `Request` model itself. See
-> [Model-Generation](Model-Generation) for the split. The reference libraries call a
+> it lives in [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md) rather than on the `Request`
+> model itself — `Request` and `Execute` carry no serialization overrides. See
+> [Model-Generation → Where serialization lives](Model-Generation.md#where-serialization-lives)
+> for the rationale. The call is
 > `HttpRequestHelper.buildGatewayRequestObject(requestModel)`.
 
 #### Request payload inclusion rules:
@@ -788,9 +790,11 @@ fields (`success`, `error`, `app_id`, ...) *and* one fully-typed result model pe
 component was) — never a raw dictionary.
 
 That happens in four steps, all mutating `responseModel`, and the order **must be followed** —
-each step sets up something the next one needs. Like request building, this belongs in a helper
-rather than on the `Response` model itself — the reference libraries use
-`HttpResponseHelper.importResponseObject(responseModel, jsonObject)`.
+each step sets up something the next one needs. Like request building, this lives in
+[HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md) rather than on the `Response` model
+itself — the call is
+`HttpResponseHelper.importResponseObject(responseModel, jsonObject)`. The steps below are the
+summary; that page is the full specification.
 
 **Step 1 — Pull `result` out of `jsonObject`, before anything else touches it.**
 The base import (step 2) walks `responseModel`'s declared properties and casts each one by its

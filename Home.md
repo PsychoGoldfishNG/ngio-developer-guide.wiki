@@ -161,6 +161,16 @@ Use namespaces or prefixes to avoid naming conflicts. This guide uses dot syntax
 - Can automatically assign a message based on known error codes.
 - Lives at `NewgroundsIO.Errors`
 
+**HttpRequestHelper**
+- Serialization helper that builds the plain gateway request object from a **Request** model, encrypting any secure components at send time.
+- Keeps wire-format and encryption logic out of the `Request` and `Execute` models — neither carries a serialization override.
+- Lives at `NewgroundsIO.HttpRequestHelper`
+
+**HttpResponseHelper**
+- Serialization helper that turns a decoded gateway reply into a populated **Response** — its own fields, one typed result model per component, and an `AppState` sync.
+- A four-step job with a load-bearing order that can't be expressed as an `importFromObject()` override, which is why it lives outside the model.
+- Lives at `NewgroundsIO.HttpResponseHelper`
+
 
 ### Models
 Every component, result, and data object should have a model class:
@@ -214,6 +224,8 @@ Whenever possible, class files should be saved in paths matching their namespace
 ./newgrounds-io-js/NewgroundsIO/AppState.js
 ./newgrounds-io-js/NewgroundsIO/SessionStatus.js
 ./newgrounds-io-js/NewgroundsIO/Errors.js
+./newgrounds-io-js/NewgroundsIO/HttpRequestHelper.js
+./newgrounds-io-js/NewgroundsIO/HttpResponseHelper.js
 ./newgrounds-io-js/NewgroundsIO/BaseObject.js
 ./newgrounds-io-js/NewgroundsIO/BaseComponent.js
 ./newgrounds-io-js/NewgroundsIO/BaseResult.js
@@ -256,12 +268,17 @@ dispatching results), none of which exist yet if you start there. Build bottom-u
    through fifty model files.
 5. **SessionStatus** — a small, standalone helper, but its `user` and `error` properties are typed
    against the generated `User` and `Error` models, so it needs step 4 done first.
-6. **Core** — depends on ObjectFactory and the generated models for nearly everything. Its
-   constructor also creates an `AppState`, so the two are mutually referential; most languages
-   handle that fine via a forward declaration or interface, but don't expect a clean one-then-the-other
-   split between them.
-7. **AppState** — depends on Core, ObjectFactory, Errors, and SessionStatus.
-8. **NGIO** — the top-level wrapper, and the only class that touches all of the above. Write it last.
+6. **HttpRequestHelper** and **HttpResponseHelper** — the serialization helpers. They need the
+   generated `Request`/`Execute`/`Response` models, the object factory, and Errors. The response
+   helper also touches AppState, and both are mutually referential with Core (they need Core for
+   encryption; Core needs them to send and receive), so build them alongside Core rather than
+   strictly before it.
+7. **Core** — depends on ObjectFactory, the generated models, and the serialization helpers for
+   nearly everything. Its constructor also creates an `AppState`, so the two are mutually
+   referential; most languages handle that fine via a forward declaration or interface, but don't
+   expect a clean one-then-the-other split between them.
+8. **AppState** — depends on Core, ObjectFactory, Errors, and SessionStatus.
+9. **NGIO** — the top-level wrapper, and the only class that touches all of the above. Write it last.
 
 ### Class Guides:
 
@@ -269,6 +286,8 @@ dispatching results), none of which exist yet if you start there. Build bottom-u
 - **[NewgroundsIO.Errors](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.Errors)**
 - **[NewgroundsIO.AppState](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.AppState)**
 - **[NewgroundsIO.SessionStatus](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.SessionStatus)**
+- **[NewgroundsIO.HttpRequestHelper](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.HttpRequestHelper)**
+- **[NewgroundsIO.HttpResponseHelper](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.HttpResponseHelper)**
 - **[NewgroundsIO.BaseObject](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.BaseObject)**
 - **[NewgroundsIO.BaseComponent](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.BaseComponent)**
 - **[NewgroundsIO.BaseResult](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.BaseResult)**

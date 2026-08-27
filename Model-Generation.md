@@ -78,7 +78,7 @@ We have a NodeJS application you can install into your library project at [https
 
 The tool automates the creation of your entire Newgrounds.io library by:
 
-1. **Generating Skeleton Files** - Creates generic template files (not tied to any specific programming language) for all core classes ([Core](NewgroundsIO.Core.md), [AppState](NewgroundsIO.AppState.md), [Errors](NewgroundsIO.Errors.md), [SessionStatus](NewgroundsIO.SessionStatus.md), and the three base classes) structured similarly to the .md documentation files in this guide.
+1. **Generating Skeleton Files** - Creates generic template files (not tied to any specific programming language) for all core classes ([Core](NewgroundsIO.Core.md), [AppState](NewgroundsIO.AppState.md), [Errors](NewgroundsIO.Errors.md), [SessionStatus](NewgroundsIO.SessionStatus.md), and the three base classes) structured similarly to the .md documentation files in this guide. The [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md) and [HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md) serialization helpers are included at the end of the `Core` skeleton; split them into their own files if that is more idiomatic for your language.
 
 2. **Creating Template Skeletons** - Generates skeleton template files for model generation that you can customize for your target language.
 
@@ -305,7 +305,7 @@ For the **NewgroundsIO.models.objects.Request** model's `execute` property (whic
 - Setters: `setExecute(value)` and `setExecuteList(values)`
 - Helpers: `executeIsArray()`, `getExecute()`, `getExecuteList()`
 
-`Request` is the exception to step 4: it needs **no** serialization override at all. Its payload is assembled by the request helper, which reads these accessors directly — see [Where serialization lives](#where-serialization-lives). Implement the properties, setters and helpers; stop there.
+`Request` is the exception to step 4: it needs **no** serialization override at all. Its payload is assembled by [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md), which reads these accessors directly — see [Where serialization lives](#where-serialization-lives). Implement the properties, setters and helpers; stop there.
 
 This pattern ensures type safety in strongly-typed languages while maintaining flexibility for the API's mixed-type requirements.
 
@@ -548,7 +548,7 @@ The `result` property supports both single and array values. Follow the Mixed Ty
 
 #### Response parsing lives outside the model
 
-Turning a raw server response into a populated Response is **not** an `importFromObject()` override. It is a distinct job with a required order of operations, and it belongs in the response helper described under [Where serialization lives](#where-serialization-lives) below.
+Turning a raw server response into a populated Response is **not** an `importFromObject()` override. It is a distinct job with a required order of operations, and it belongs in [HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md) — see [Where serialization lives](#where-serialization-lives) below.
 
 The order matters, so it is worth stating as a sequence:
 
@@ -585,16 +585,16 @@ This is format selection, not serialization logic, which is why it stays on the 
 
 ## Where serialization lives
 
-Models are declarative: properties, identity members, validation. **They do not build requests, encrypt, or parse responses.** That work lives in dedicated helpers alongside `Core`:
+Models are declarative: properties, identity members, validation. **They do not build requests, encrypt, or parse responses.** That work lives in two dedicated helpers alongside `Core`:
 
 | Job | Where it lives |
 |---|---|
-| Building the gateway request object | request helper |
-| Serializing an Execute, including encryption | request helper |
-| Parsing a raw response into typed results | response helper |
+| Building the gateway request object | [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md) |
+| Serializing an Execute, including encryption | [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md) |
+| Parsing a raw response into typed results | [HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md) |
 | Selecting the output shape for a mixed-type property | the model (`Response.toObject()`) |
 
-So `Execute`, `Request` and `Response` have **no** `prepareForJson()` or `importFromObject()` overrides. They carry only genuine model methods — `setComponent`, `setExecute`/`getExecute`/`executeIsArray`, `setResult`/`getResult`/`resultIsList`.
+So `Execute`, `Request` and `Response` have **no** `prepareForJson()` or `importFromObject()` overrides. They carry only genuine model methods — `setComponent`, `setExecute`/`getExecute`/`executeIsArray`, `setResult`/`getResult`/`resultIsList`. Each helper's page gives the full behavioral spec — its method signatures, the payload inclusion table, the load-bearing four-step response order, and the port-by-port variations.
 
 **Why:** request building needs the encryption key, the app id, the debug flag and the session id — all of which live on `Core`. Reaching them from inside a model means every model has to know about `Core`'s internals, and the encryption timing problem described under `setComponent()` becomes much easier to get wrong. Keeping the wire format in one place also means there is one file to look at when the gateway protocol changes, rather than three models to keep agreeing with each other.
 
@@ -638,7 +638,7 @@ This property allows your code to distinguish between a session that exists loca
 
 **Why it exists:** when a game is embedded on Newgrounds, the page hands it a session for an already-signed-in player. That session should not prompt for login, and it should not be discarded on sign-out the way an app-created session is. Keeping the original id in a second property is what makes that distinguishable later — `id` changes over a session's life, so comparing against it would not work.
 
-Make both properties **public**. Session state is read and written from outside the model: the authentication helper sets `verified`, and app state reads both when deciding session status.
+Make both properties **public**. Session state is read and written from outside the model: [AppState](NewgroundsIO.AppState.md) sets `verified` from a successful `App.checkSession` / `App.startSession` result, and reads both when deciding session status.
 
 #### isPreauthenticated()
 

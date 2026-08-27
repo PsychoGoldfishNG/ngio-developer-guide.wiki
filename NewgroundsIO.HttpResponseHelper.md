@@ -1,0 +1,194 @@
+# HttpResponseHelper
+
+## Namespace:
+`NewgroundsIO`
+
+## Overview
+
+**HttpResponseHelper** turns a raw, decoded gateway reply into a populated `Response` model:
+the response's own fields, plus one fully-typed result model per component in the reply, plus a
+sync into [AppState](NewgroundsIO.AppState.md) so cached medals, scoreboards and save slots stay
+current.
+
+It exists because that job **cannot** be an `importFromObject()` override on `Response`. It has
+a required order of four steps, and two of them have to run *outside* the base import — one
+before it, one after. An override only gives you one place to stand. So `Response` carries no
+`importFromObject()` override (and no `prepareForJson()` override either — its one serialization
+concern, emitting `result` in the right shape, is handled by a `toObject()` override on the
+model itself; see [Response Model](Model-Generation.md#response-model)).
+
+It is intended to be used as a static class (or a free function — see below); it holds no state.
+
+This document describes **what the class does and why**, not how it is written in any specific
+programming language.
+
+It is intended for:
+- Developers (including amateur and self-taught)
+- Contributors working in different languages
+- AI/LLM-based code generators
+- Design and planning discussions
+- Encouraging consistent design across different platforms
+
+---
+
+## Design Goals
+- **One place for response parsing** - The mirror of [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md).
+  Everything that reads the wire format on the response side lives here.
+- **Typed results, never raw dictionaries** - Every entry in `jsonObject.result` becomes a
+  concrete result model (a `Medal.unlockResult`, a `ScoreBoard.getScoresResult`), built through
+  the [object factory](Model-Generation.md#object-factory-pattern).
+- **Keep the cache in sync automatically** - Pushing every typed result through
+  `appState.setValueFromResult()` is *the* "automatic updates" mechanism. It is not a model
+  override — it happens here.
+
+---
+
+## Where it sits
+
+[Core](NewgroundsIO.Core.md#sendrequesttoexecute-openinbrowser-callback-thisarg) calls this
+helper from its HTTP-response handler, once the reply has been confirmed as a 2xx and decoded to
+`jsonObject`:
+
+```
+CREATE responseModel AS ObjectFactory.CreateObject("Response", null, core)
+...
+TRY
+    HttpResponseHelper.importResponseObject(responseModel, jsonObject)
+CATCH importError
+    SET responseModel.error TO Errors.getError(Errors.INVALID_RESPONSE, "Error importing response data")
+END TRY
+```
+
+HTTP-status handling and JSON decoding happen in `Core` **before** this helper is called — see
+[Core → Turning an HTTP status into an error](NewgroundsIO.Core.md#turning-an-http-status-into-an-error)
+and [Core → Decoding requirements](NewgroundsIO.Core.md#decoding-requirements). This helper only
+runs on a decoded object.
+
+Build order: depends on the generated `Response` model, every generated result model, the
+[object factory](Model-Generation.md#object-factory-pattern), [Errors](NewgroundsIO.Errors.md),
+and [AppState](NewgroundsIO.AppState.md). Build it alongside `Core`.
+
+---
+
+## Public API
+
+### importResponseObject(responseModel, jsonObject)
+
+#### Purpose:
+Populate `responseModel` in place from the gateway's decoded reply.
+
+#### Parameters:
+`responseModel`
+- **Description**: An empty `Response` instance, already constructed with its `core` set.
+- **Type**: `NewgroundsIO.models.objects.Response`
+- **Required**
+
+`jsonObject`
+- **Description**: The gateway's reply, already decoded from JSON into a plain object/dictionary.
+- **Type**: Object/Dictionary
+- **Required**
+
+#### Returns:
+Nothing. `responseModel` is mutated.
+
+#### Behavior — the four steps, in this order
+
+The order is **load-bearing**. Each step sets up something the next one needs.
+
+**Step 1 — Pull `result` out of `jsonObject` before anything else touches it.**
+The base import (step 2) walks `responseModel`'s declared properties and casts each by its
+declared type. `result` is not a declared property with a known type, so if it is still present
+when the base import runs, the importer tries to cast data it cannot type. Remove it now, hold
+onto it, handle it in step 3.
+
+**Step 2 — Base-import what is left of `jsonObject` onto `responseModel`.**
+This sets `responseModel.success`, `.error`, `.app_id`, `.api_version` and so on directly from
+the matching JSON fields, and casts `error` into a real `Error` model — which step 4 depends on.
+
+**Step 3 — Turn each pulled-out entry into a typed model and attach it.**
+The gateway returns either one result object or an array of them, mirroring whether the request
+carried one execute or a list. For each entry:
+
+1. Read the entry's component name (e.g. `"Medal.unlock"`). Skip the entry if it has no
+   `component` or no `data` key.
+2. Split the name on its **first** `.` into scope and method. Reject a name with no dot, or with
+   nothing on either side of it.
+3. Ask the object factory for the matching result model:
+   `ObjectFactory.CreateResult(scope, method, entry.data, core)`. Pass the entry's **`data`
+   object**, not the entry itself — see below.
+4. An unrecognized component name yields `null` from the factory. **Skip that one entry** rather
+   than failing the whole response — a gateway that gained a component your build predates must
+   not break every other result in the batch.
+5. Push the built model through `appState.setValueFromResult()` (only when `core` and
+   `core.appState` are both set). Skip this and cached medals, scoreboards and save slots
+   silently stop updating — every call succeeds, every cached value goes stale.
+
+Then attach, **once, not per entry**:
+- If `jsonObject.result` was an array, collect the built models into a list and call
+  `responseModel.setResultList(list)` a single time.
+- If it was a single object, call `responseModel.setResult(model)` with the one model.
+
+> **Why `data`, and not the entry itself.** A wire `Result` entry carries two *different*
+> success/error signals, nested inside each other:
+> ```json
+> {"component": "Medal.unlock", "success": ..., "error": ...,
+>  "data": {"success": ..., "error": ..., "medal": {...}}}
+> ```
+> The **outer** pair describe whether the request envelope was well-formed — on real traffic
+> they are normally absent entirely. The **actual outcome of the component call** lives one
+> level down, in `data.success` / `data.error`. Import `data` alone. Merge or overwrite it with
+> the outer pair and a real `data.success: false` gets stomped by the usually-absent outer
+> value, so every result ends up reporting `success: false` no matter what happened.
+
+**Step 4 — Fill in missing result errors from `responseModel.error`.**
+If `responseModel.error` is set, walk every attached result; for any whose own `error` is null,
+copy `responseModel.error` onto it. This **must** run after step 2, so what gets copied is the
+typed `Error` model the base import built — not the raw decoded dictionary.
+
+> **Why this step exists.** A transport-level failure sets an error on the *response* but leaves
+> each *result*'s `error` empty. Most callers check the result for the outcome, because that is
+> where component-level success and failure actually live. Without this step a failed call looks
+> to them like it quietly succeeded with nothing to report.
+
+#### On failure
+
+If the import fails partway through any step, set `responseModel.error` to
+`Errors.getError(Errors.INVALID_RESPONSE)` rather than leaving a half-populated model. `Core`
+wraps the call in a try/catch that does exactly this.
+
+---
+
+## Relationship to the three failure layers
+
+This helper is what makes the [three-layer failure check](NGIO.md#reading-a-components-outcome-the-three-failure-layers)
+work downstream. After it runs:
+
+- **Transport / envelope** failures are on `responseModel.error` (and, thanks to step 4, copied
+  onto each result).
+- **Component** failures are on each result's own `success` / `error`, imported from `data`.
+
+A synthesized local refusal from
+[Core → Refusing a component before it is sent](NewgroundsIO.Core.md#refusing-a-component-before-it-is-sent)
+is built to be indistinguishable from what this helper produces for a server refusal, so callers
+need only one code path.
+
+---
+
+## Port variations
+
+The signature above is the canonical one. Deviations in the reference libraries are fine, as
+long as the resulting `Response` is identical:
+
+- **`importResponseObject(jsonObject, core) → Response`** — some ports construct the `Response`
+  internally and return it, rather than taking an empty one to fill. The TypeScript port does
+  this. The four-step order is unchanged.
+- **A free function instead of a class** — languages without static classes expose
+  `importResponseObject` as a module-level function. The AS2 and AS3 ports keep it as a
+  `HttpResponseHelper` class with static methods.
+- **Where `setValueFromResult()` is called** — inside the per-entry loop (as above) or in a
+  single pass over the attached results afterward. Either works; the per-entry form is simpler
+  to reason about.
+
+What must **not** vary: this never becomes an `importFromObject()` override on `Response`, and
+step 1 always runs before the base import while step 4 always runs after it. See
+[Model Generation → Where serialization lives](Model-Generation.md#where-serialization-lives).
