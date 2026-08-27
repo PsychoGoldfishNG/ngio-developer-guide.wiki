@@ -64,9 +64,12 @@ HTTP-status handling and JSON decoding happen in `Core` **before** this helper i
 and [Core → Decoding requirements](NewgroundsIO.Core.md#decoding-requirements). This helper only
 runs on a decoded object.
 
-Build order: depends on the generated `Response` model, every generated result model, the
+Build order: step 6, alongside `Core` — see
+[Home → Recommended Build Order](Home.md#recommended-build-order). It depends on the generated
+`Response` model, every generated result model, the
 [object factory](Model-Generation.md#object-factory-pattern), [Errors](NewgroundsIO.Errors.md),
-and [AppState](NewgroundsIO.AppState.md). Build it alongside `Core`.
+and [AppState](NewgroundsIO.AppState.md), and is mutually referential with `Core`, so build it
+alongside `Core` rather than strictly before.
 
 ---
 

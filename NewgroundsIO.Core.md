@@ -29,6 +29,24 @@ It is intended for:
 
 ---
 
+## Where it sits
+
+`Core` is the hub: it owns the component queue, the network call, encryption, and the
+app-state update that follows a response. [NGIO](NGIO.md) delegates almost everything to it,
+and [AppState](NewgroundsIO.AppState.md) uses it to queue and execute. It hands request
+building to [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md) and response parsing to
+[HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md), builds every model through the
+[object factory](Model-Generation.md#object-factory-pattern), and reports failures with
+[Errors](NewgroundsIO.Errors.md) codes.
+
+Build order: step 7 — *not* first, despite being the class most developers open first. See
+[Home → Recommended Build Order](Home.md#recommended-build-order). It needs the object factory,
+the generated models and both serialization helpers, none of which exist early. Its constructor
+also creates an `AppState`, so the two are mutually referential; expect a forward declaration
+rather than a clean split.
+
+---
+
 ## Constants
 These are set once and never change.
 

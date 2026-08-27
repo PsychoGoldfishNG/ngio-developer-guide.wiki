@@ -35,6 +35,21 @@ It is intended for:
 
 ---
 
+## Where it sits
+
+`BaseResult` sits directly on [BaseObject](NewgroundsIO.BaseObject.md) and is the parent of
+every generated result model (`Medal.unlockResult`, `ScoreBoard.getBoardsResult`, …) — the
+*incoming* half of an API call. It standardises the `success` / `error` pair that
+[HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md), [Core](NewgroundsIO.Core.md) and
+[AppState](NewgroundsIO.AppState.md) check when they walk a response, with `error` carried as
+an [Errors](NewgroundsIO.Errors.md)-coded `Error` model.
+
+Build order: step 3, alongside `BaseComponent` — order between the two does not matter. See
+[Home → Recommended Build Order](Home.md#recommended-build-order). Extends `BaseObject`; uses
+`Errors`.
+
+---
+
 ## Inherited Abstract Properties
 These properties are inherited from BaseObject and must be defined by classes that extend BaseResult.
 

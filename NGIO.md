@@ -31,6 +31,20 @@ It is intended for:
 
 ---
 
+## Where it sits
+
+`NGIO` is the top-level wrapper — the surface a game is expected to use. It holds a single
+[Core](NewgroundsIO.Core.md) and forwards to it: session flow through
+[AppState](NewgroundsIO.AppState.md) and [SessionStatus](NewgroundsIO.SessionStatus.md), data
+loads through `Core` plus `AppState`, component calls through `Core`'s queue. It adds no wire
+logic of its own; it packages what the classes below it already do.
+
+Build order: step 9, last — see
+[Home → Recommended Build Order](Home.md#recommended-build-order). It is the only class that
+touches all of the others, so there is nothing to gain from writing it earlier.
+
+---
+
 ## Constants
 These are set once and never change.
 

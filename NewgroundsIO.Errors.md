@@ -25,6 +25,23 @@ It is intended for:
 
 ---
 
+## Where it sits
+
+`Errors` is the floor of the library — a static table of error-code constants plus
+`getError()`, which stamps out an `Error` model through the
+[object factory](Model-Generation.md#object-factory-pattern). The constants answer to nothing
+else here; everything else calls *in*. The base classes reach for it on validation and session
+failures, [Core](NewgroundsIO.Core.md) on transport and encryption failures,
+[AppState](NewgroundsIO.AppState.md) and
+[HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md) on component failures.
+
+Build order: step 1, ahead of everything else — see
+[Home → Recommended Build Order](Home.md#recommended-build-order). No dependencies. `getError()`
+cannot actually mint a model until the generated models exist at step 4, but nothing stops you
+writing the class first, and every class after it needs its codes.
+
+---
+
 ## Constants 
 These are set once and never change.
 

@@ -35,6 +35,21 @@ It is intended for:
 
 ---
 
+## Where it sits
+
+`BaseComponent` sits directly on [BaseObject](NewgroundsIO.BaseObject.md) and is the parent of
+every generated component model (`Medal.unlock`, `ScoreBoard.postScore`, `App.checkSession`, …)
+— the *outgoing* half of an API call. It adds the flags [Core](NewgroundsIO.Core.md) and
+[HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md) read at send time (encryption required,
+session required, login required, opens a browser window) and the preflight check that rejects
+a component before it goes on the wire, using [Errors](NewgroundsIO.Errors.md) codes.
+
+Build order: step 3, alongside `BaseResult` — order between the two does not matter. See
+[Home → Recommended Build Order](Home.md#recommended-build-order). Extends `BaseObject`; uses
+`Errors`.
+
+---
+
 ## Inherited Abstract Properties
 These properties are inherited from BaseObject and must be defined by classes that extend BaseComponent.
 

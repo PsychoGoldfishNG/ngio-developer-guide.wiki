@@ -24,6 +24,22 @@ It is intended for:
 
 ---
 
+## Where it sits
+
+`AppState` is [Core](NewgroundsIO.Core.md)'s local cache of server data — medals, scoreboards,
+save slots, the session, gateway metadata. `Core` creates one in its constructor and calls
+`setValueFromResult()` as responses arrive;
+[HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md) routes result data through it;
+[NGIO](NGIO.md)'s `get…` / `load…` methods read and refresh it. It produces
+[SessionStatus](NewgroundsIO.SessionStatus.md) snapshots and raises
+[Errors](NewgroundsIO.Errors.md) codes.
+
+Build order: step 8 — see [Home → Recommended Build Order](Home.md#recommended-build-order).
+Depends on `Core`, the object factory, `Errors` and `SessionStatus`. Mutually referential with
+`Core` (its constructor builds one), so neither lands strictly before the other.
+
+---
+
 ## Static Read-only Properties:
 These are properties that can be read globally, by any script, without creating an object first. They cannot be modified.
 

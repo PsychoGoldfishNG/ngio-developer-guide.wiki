@@ -33,6 +33,20 @@ It is intended for:
 
 ---
 
+## Where it sits
+
+`SessionStatus` is a plain data model — three fields and a status constant — with no behaviour
+and no `Core` reference. [AppState](NewgroundsIO.AppState.md) `getSessionStatus()` and
+[NGIO](NGIO.md) `checkSession()` build and populate one; nothing consumes it internally, it is
+handed straight to the caller. Its `user` and `error` fields are typed against the generated
+`User` and `Error` models.
+
+Build order: step 5 — see [Home → Recommended Build Order](Home.md#recommended-build-order).
+It comes after the generated models (step 4) it depends on for those two field types, but is
+otherwise standalone and well before [Core](NewgroundsIO.Core.md).
+
+---
+
 ## Constants 
 These are set once and never change.
 

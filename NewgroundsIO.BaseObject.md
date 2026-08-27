@@ -39,6 +39,22 @@ It is intended for:
 
 ---
 
+## Where it sits
+
+`BaseObject` is the root every model extends — directly for objects like `User` and `Medal`,
+and through [BaseComponent](NewgroundsIO.BaseComponent.md) /
+[BaseResult](NewgroundsIO.BaseResult.md) for the rest. It supplies import, type-casting and
+validation: the casting machinery calls the
+[object factory](Model-Generation.md#object-factory-pattern) to build nested models, and
+validation raises [Errors](NewgroundsIO.Errors.md) codes.
+
+Build order: step 2 — see [Home → Recommended Build Order](Home.md#recommended-build-order).
+Depends only on `Errors`. The factory it casts through does not exist until step 4, but — as
+with `Errors` — the class is written first and those call sites resolve once the generator has
+run.
+
+---
+
 ## Abstract Properties
 These properties should be defined by classes that extend BaseObject.
 

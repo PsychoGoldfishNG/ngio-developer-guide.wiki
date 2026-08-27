@@ -50,9 +50,11 @@ CREATE plainObject AS HttpRequestHelper.buildGatewayRequestObject(requestModel)
 CREATE requestString AS JSON_ENCODE(plainObject)
 ```
 
-Build order: this helper depends on the generated `Request` and `Execute` models, the
-[object factory](Model-Generation.md#object-factory-pattern), and — for encryption —
-[Core](NewgroundsIO.Core.md). Build it alongside `Core`, after the generated models exist.
+Build order: step 6, alongside `Core` — see
+[Home → Recommended Build Order](Home.md#recommended-build-order). It depends on the generated
+`Request` and `Execute` models, the [object factory](Model-Generation.md#object-factory-pattern),
+and — for encryption — [Core](NewgroundsIO.Core.md), with which it is mutually referential, so
+build it alongside `Core` rather than strictly before.
 
 ---
 
