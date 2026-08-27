@@ -186,9 +186,10 @@ Some models will also require additional methods relating to actions that can be
 - [NodeJS generator tool available](https://github.com/PsychoGoldfishNG/ngio-object-model-generator) for automated model creation
 - See the [Model Generation](Model-Generation.md) guide for details on implementing custom generators.
 
-**Object Factory** (optional)
+**Object Factory**
 - Creates model instances from server response data
 - Simplifies deserialization of JSON responses
+- Not optional in practice: `Core` looks up types by a runtime string (e.g. the `"Medal"` in `castToExpectedType`, or `"Medal.unlock"` in a component call), and the factory is the only thing that turns that string into an instance without hand-maintained lookup tables scattered across every model. See [Model Generation](Model-Generation.md).
 
 **Dependencies**
 Ensure your environment supports or provide libraries for:
@@ -236,6 +237,31 @@ suffix is on the class and file name only; the model still reports its `objectNa
 the bare component path, `"Medal.unlock"`. See [Model Generation](Model-Generation.md).
 
 Always aim to use the best practices for your target platform, but do your best to stick to the spirit of these conventions.
+
+### Recommended Build Order
+
+The class guides below are ordered by role — **Core** is the hub, so it reads first — not by
+build order. Implementing them in that order is a dead end: **Core** reaches for `ObjectFactory`
+and the generated models on nearly every method (building `Request`/`Response`/`Execute`,
+dispatching results), none of which exist yet if you start there. Build bottom-up instead:
+
+1. **Errors** — no dependencies. Every other class below calls into it for error codes and messages.
+2. **BaseObject** — the foundation every model extends; depends only on Errors.
+3. **BaseComponent** and **BaseResult** — extend BaseObject and use Errors for session/validation
+   failures. Order between these two doesn't matter.
+4. **Generated models** (`models/objects`, `models/components`, `models/results`) and
+   **ObjectFactory** — run the [model generator](Model-Generation.md) against the schema once the
+   base classes exist; it produces these together. Translating by hand instead? Write ObjectFactory
+   first, as three lookup switches over the schema, rather than scattering direct constructor calls
+   through fifty model files.
+5. **SessionStatus** — a small, standalone helper, but its `user` and `error` properties are typed
+   against the generated `User` and `Error` models, so it needs step 4 done first.
+6. **Core** — depends on ObjectFactory and the generated models for nearly everything. Its
+   constructor also creates an `AppState`, so the two are mutually referential; most languages
+   handle that fine via a forward declaration or interface, but don't expect a clean one-then-the-other
+   split between them.
+7. **AppState** — depends on Core, ObjectFactory, Errors, and SessionStatus.
+8. **NGIO** — the top-level wrapper, and the only class that touches all of the above. Write it last.
 
 ### Class Guides:
 
