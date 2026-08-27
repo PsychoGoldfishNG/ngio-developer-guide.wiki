@@ -158,16 +158,14 @@ The `user` property should be populated based on status:
 
 **Note**: The `user` property is only meaningful when `status` is LOGGED_IN. In all other states, it should be null.
 
-#### User Model Shape
-When populated, the User object will have:
-```
-{
-    id: <integer>,
-    name: <string>,
-    supporter: <boolean>,
-    url: <string>
-}
-```
+#### What `user` holds
+A `NewgroundsIO.models.objects.User` **model instance** — never a plain object assembled for
+this snapshot. It is the same `User` already attached to the session
+(`NGIO.appState.session.user`), copied across by reference. Its readable fields:
+- `id` — integer
+- `name` — string
+- `supporter` — boolean
+- `url` — string
 
 ### Error Property Expectations
 The `error` property should be populated based on status:
@@ -178,14 +176,13 @@ The `error` property should be populated based on status:
 says everything the app needs to know, so no error object accompanies them. Reserve `error` for
 `ERROR`, where the status alone doesn't explain what went wrong.
 
-#### Error Model Shape
-When populated, the Error object will have:
-```
-{
-    code: <integer>,
-    message: <string>
-}
-```
+#### What `error` holds
+A `NewgroundsIO.models.objects.Error` **model instance** — never a bare string or an object
+literal built here. It is whatever `Error` the failure produced: the one on the server
+response, or one from [`NewgroundsIO.Errors.getError()`](NewgroundsIO.Errors) when the client
+raises the fault itself. Its readable fields:
+- `code` — integer, one of the [`NewgroundsIO.Errors`](NewgroundsIO.Errors) constants
+- `message` — string, a human-readable explanation
 
 ### Thread Safety
 This object is typically returned as a snapshot of session state at a specific moment. It should be treated as **read-only** by consuming code to avoid race conditions with the internal session management.
