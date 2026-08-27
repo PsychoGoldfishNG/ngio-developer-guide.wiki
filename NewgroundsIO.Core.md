@@ -94,9 +94,9 @@ These are properties only used internally by this object.
 - **Notes**: If your platform/language cannot support encryption, this property is not needed.
 
 ### componentQueue
-- **Description**: An array/list used to queue components that will be executed on the server in a single request.
-- **Type**: Array/List
-- **Default Value**: An empty Array or List
+- **Description**: An array or list used to queue components that will be executed on the server in a single request.
+- **Type**: Array or List
+- **Default Value**: An empty array or list
 
 ---
 
@@ -251,7 +251,7 @@ Nothing. Response will be passed to `callback`.
   - Call `callback` with **null**
   - Return
 
-- **Partition first.** Walk `componentQueue` once and sort each entry into one of three lists, without modifying the queue:
+- **Partition first.** Walk `componentQueue` once and sort each entry into one of three groups, without modifying the queue:
   - Entries whose wrapped component has `redirect` set to true → the redirect list
   - Entries whose component returns an error from [getPreflightError()](NewgroundsIO.BaseComponent.md#getpreflighterror) → the refused list, paired with its error
   - Everything else → `toExecute`
@@ -283,12 +283,12 @@ Nothing. Response will be passed to `callback`.
 > The refusals are still true, but reporting them on a response that does not exist would dress up
 > a dead network as a partial success.
 
-> **Do not clear the queue from inside the loop.** Modifying a list while iterating it is
+> **Do not clear the queue from inside the loop.** Modifying an array or list while iterating it is
 > undefined-to-unpleasant in most languages, and it is reachable here — a redirect anywhere but
 > the last position triggers it. Partition, then clear, then act.
 
-> **The empty-queue callback value is `null`, not an empty array.** Callers receive a Response
-> model on the normal path, and handing back an array on one branch means every caller has to
+> **The empty-queue callback value is `null`, not an empty array or list.** Callers receive a Response
+> model on the normal path, and handing back an array or list on one branch means every caller has to
 > test the type before using it. Null reads as "no response", which is what happened.
 
 ---
@@ -590,7 +590,7 @@ Encrypts a structured object rather than a string. This is the form the request 
 #### Parameters:
 `obj`
 - **Description**: The object to encrypt — for a secure component, `{ component: <name>, parameters: <params> }`
-- **Type**: Object/Dictionary
+- **Type**: Object or Dictionary
 - **Required**
 
 #### Returns:
@@ -618,7 +618,7 @@ Handles the communication between the client and server. Sends requests, and pro
 #### Parameters:
 `toExecute`
 - **Description**: One or more **Execute** objects to send to the server.
-- **Type**: A `NewgroundsIO.models.objects.Execute` object, or an array/list of `NewgroundsIO.models.objects.Execute` objects.
+- **Type**: A `NewgroundsIO.models.objects.Execute` object, or an array or list of `NewgroundsIO.models.objects.Execute` objects.
 - **Required**
 
 `openInBrowser`
@@ -652,9 +652,9 @@ Nothing. Response will be passed to `callback`.
     - Set `requestModel.session_id` to `appState.session.id`
     - Note the check is on the session **id**, not on the session object. A Core always has
       a session object; it just may not have an id yet.
-- If `toExecute` is an array/list:
+- If `toExecute` is an array or list:
   - Only if it is **not empty**, call `requestModel.setExecuteList(toExecute)` to attach the components
-  - An empty list must not be attached — see the inclusion rules below
+  - An empty array or list must not be attached — see the inclusion rules below
 - Otherwise, if `toExecute` is not null:
   - Call `requestModel.setExecute(toExecute)` to attach the component
 - Convert to JSON string:
@@ -679,7 +679,7 @@ Emit exactly:
 | `session_id` | Only when not null |
 | `debug` | **Only when `true`** — omit entirely when false |
 | `echo` | Only when not null |
-| `execute` | Always; a single object or an array, matching what was attached |
+| `execute` | Always; a single object or an array or list, matching what was attached |
 
 This is a payload-size convention, not a functional requirement. A `null` value is treated
 identically to an absent key for every top-level field. `debug: false` and an omitted `debug`
@@ -805,7 +805,7 @@ decoded JSON, and `responseModel`, the empty `Response` instance created just ab
 the first into the second. By the time it's done, `responseModel` carries the response's own
 fields (`success`, `error`, `app_id`, ...) *and* one fully-typed result model per entry in
 `jsonObject.result` (a `Medal.unlockResult`, a `ScoreBoard.getScoresResult`, whatever the
-component was) — never a raw dictionary.
+component was) — never a raw object or dictionary.
 
 That happens in four steps, all mutating `responseModel`, and the order **must be followed** —
 each step sets up something the next one needs. Like request building, this lives in
@@ -838,9 +838,9 @@ An unrecognized component name gets `null` back from the factory — skip that o
 collect it below) rather than failing the whole response.
 
 **Then attach the result(s) to `responseModel` — once, not per entry:**
-- If `jsonObject.result` was an array, you built one model per entry above. Collect those into a
-  local list as you go, and once the loop is done, call `responseModel.setResultList(...)` a
-  single time with the whole list.
+- If `jsonObject.result` was an array or list, you built one model per entry above. Collect those
+  into a local array or list as you go, and once the loop is done, call
+  `responseModel.setResultList(...)` a single time with the whole thing.
 - If `jsonObject.result` was a single object, there was only one model to build — call
   `responseModel.setResult(...)` with it directly.
 
@@ -860,8 +860,8 @@ collect it below) rather than failing the whole response.
 **Step 4 — Fill in missing result errors, using `responseModel.error`.**
 If `responseModel.error` is set and one of its attached results has no `error` of its own, copy
 `responseModel.error` onto that result. **This has to happen after step 2** — copying before the
-base import runs would copy the raw decoded dictionary instead of the typed `Error` model step 2
-builds onto `responseModel`.
+base import runs would copy the raw decoded object or dictionary instead of the typed `Error` model
+step 2 builds onto `responseModel`.
 
 > **Why this step exists:** a transport-level failure sets an error on the *response* but leaves
 > each *result*'s `error` empty. Most callers check the result for the outcome, since that's

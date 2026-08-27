@@ -87,8 +87,8 @@ Populate `responseModel` in place from the gateway's decoded reply.
 - **Required**
 
 `jsonObject`
-- **Description**: The gateway's reply, already decoded from JSON into a plain object/dictionary.
-- **Type**: Object/Dictionary
+- **Description**: The gateway's reply, already decoded from JSON into a plain object or dictionary.
+- **Type**: Object or Dictionary
 - **Required**
 
 #### Returns:
@@ -109,8 +109,9 @@ This sets `responseModel.success`, `.error`, `.app_id`, `.api_version` and so on
 the matching JSON fields, and casts `error` into a real `Error` model — which step 4 depends on.
 
 **Step 3 — Turn each pulled-out entry into a typed model and attach it.**
-The gateway returns either one result object or an array of them, mirroring whether the request
-carried one execute or a list. For each entry:
+The gateway returns either one result object or an array or list of them, mirroring whether the
+request carried one execute or several. Create an empty array or list to hold the models you
+build. Then, for each entry:
 
 1. Read the entry's component name (e.g. `"Medal.unlock"`). Skip the entry if it has no
    `component` or no `data` key.
@@ -125,11 +126,13 @@ carried one execute or a list. For each entry:
 5. Push the built model through `appState.setValueFromResult()` (only when `core` and
    `core.appState` are both set). Skip this and cached medals, scoreboards and save slots
    silently stop updating — every call succeeds, every cached value goes stale.
+6. Append the built model to the array or list you created at the top of this step.
 
-Then attach, **once, not per entry**:
-- If `jsonObject.result` was an array, collect the built models into a list and call
-  `responseModel.setResultList(list)` a single time.
-- If it was a single object, call `responseModel.setResult(model)` with the one model.
+Then attach it **once, not per entry**, matching the shape `jsonObject.result` arrived in:
+- If it was an array or list, call `responseModel.setResultList(list)` a single time with what
+  you built.
+- If it was a single object, call `responseModel.setResult(model)` with that one model (there is
+  only one).
 
 > **Why `data`, and not the entry itself.** A wire `Result` entry carries two *different*
 > success/error signals, nested inside each other:
@@ -146,7 +149,7 @@ Then attach, **once, not per entry**:
 **Step 4 — Fill in missing result errors from `responseModel.error`.**
 If `responseModel.error` is set, walk every attached result; for any whose own `error` is null,
 copy `responseModel.error` onto it. This **must** run after step 2, so what gets copied is the
-typed `Error` model the base import built — not the raw decoded dictionary.
+typed `Error` model the base import built — not the raw decoded object or dictionary.
 
 > **Why this step exists.** A transport-level failure sets an error on the *response* but leaves
 > each *result*'s `error` empty. Most callers check the result for the outcome, because that is

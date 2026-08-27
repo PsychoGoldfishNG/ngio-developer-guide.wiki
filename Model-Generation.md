@@ -34,9 +34,9 @@ For detailed documentation of each base class, see:
 Object models (User, Medal, Session, etc.) should extend **[BaseObject](NewgroundsIO.BaseObject.md)** and:
 - Set `objectType` to "object"
 - Set `objectName` to the model name (e.g., "User", "Medal")
-- Define `propertyNames` array/list with all property names
-- Define `requiredProperties` array/list with required property names
-- Define `castTypes` object/dictionary mapping properties to their types
+- Define `propertyNames` array or list with all property names
+- Define `requiredProperties` array or list with required property names
+- Define `castTypes` object or dictionary mapping properties to their types
 - Implement additional helper methods as needed (see Recommended Helper Methods section)
 
 ### Extending BaseComponent
@@ -122,14 +122,14 @@ Whether you're parsing the JSON schema, reading the web documentation, or using 
 
 ### JSON Schema Structure
 
-If you're working with the JSON schema file directly, you'll need to understand its structure. Once parsed, the schema is a single object/dictionary with 2 main properties:
+If you're working with the JSON schema file directly, you'll need to understand its structure. Once parsed, the schema is a single object or dictionary with 2 main properties:
 
 `objects`
-- **Type**: Object/Dictionary
+- **Type**: Object or Dictionary
 - **Description**: Contains all general object models (things like User, Medal, Session, etc.)
 
 `components`
-- **Type**: Object/Dictionary
+- **Type**: Object or Dictionary
 - **Description**: Contains all component models and their corresponding result models
 
 ### Object Model References
@@ -163,7 +163,7 @@ Each of these objects can have the following keys:
 - **Description**: Additional notes on how this object may be used. This property may be missing from objects that have no extra notes.
 
 `properties`
-- **Type**: Object/Dictionary
+- **Type**: Object or Dictionary
 - **Description**: Contains the properties this object model should have, with each property name as a key and its definition as the value. See **Property Objects** below for the structure of property definitions.
 
 **Note**: Both `description` and `notes` can be used when generating comments and documentation. These strings may contain references to object models. See the **Object Model References** section above for details on handling them.
@@ -218,9 +218,9 @@ property uses either attribute.
 - **Description**: When present, indicates this property should be an instance of a specific object model (e.g., "User", "Medal", "ScoreBoard"). Use this to create properly typed object instances.
 
 `array`
-- **Type**: Object/Dictionary
+- **Type**: Object or Dictionary
 - **Optional**
-- **Description**: When present, indicates this property contains an array/list of values. The array definition includes nested fields that specify what type the array elements should be:
+- **Description**: When present, indicates this property contains an array or list of values. The `array` definition includes nested fields that specify what type its elements should be:
 
   - `type`
     - **Type**: String
@@ -234,28 +234,28 @@ property uses either attribute.
 
 ##### Mixed Type Handling
 
-Some properties may have both an **array** definition AND a **type** or **object** definition. This means the property can accept either a single value OR an array/list of values.
+Some properties may have both an **array** definition AND a **type** or **object** definition. This means the property can accept either a single value OR an array or list of values.
 
 **Implementation Pattern:**
 
-When a property supports both single and array values, implement special setter methods that maintain BOTH versions internally:
+When a property can hold either a single value or an array or list of them, implement special setter methods that maintain BOTH versions internally:
 
 1. **Create Two Internal Properties:**
    - `propertyName` - Stores the single value
-   - `propertyNameList` - Stores the array/list of values
+   - `propertyNameList` - Stores the array or list of values
 
 2. **Implement Specialized Setters:**
    
    `setPropertyName(value)`
-   - **Purpose**: Sets a single value and clears the list
+   - **Purpose**: Sets a single value and clears the array or list
    - **Behavior**:
      - Set `propertyName` to the provided value
      - Set `propertyNameList` to null/empty
    
    `setPropertyNameList(values)`
-   - **Purpose**: Sets an array/list of values and clears the single value
+   - **Purpose**: Sets an array or list of values and clears the single value
    - **Behavior**:
-     - Set `propertyNameList` to the provided array/list
+     - Set `propertyNameList` to the provided array or list
      - Set `propertyName` to null
 
 3. **Implement Helper Methods:**
@@ -268,14 +268,14 @@ When a property supports both single and array values, implement special setter 
    - **Returns**: The single value or null
    
    `getPropertyNameList()`
-   - **Returns**: The array/list or null
+   - **Returns**: The array or list, or null
 
    > `propertyNameIsList` here is a placeholder standing in for the real property:
    > `Request.execute` uses `executeIsList()` and `Response.result` uses `resultIsList()`.
 
 4. **Override `toObject()`** — where the model owns its own output format:
    - Check which version is set using the is-list helper
-   - Include only the appropriate property in the returned object/dictionary
+   - Include only the appropriate property in the returned object or dictionary
    - Example:
      ```
      FUNCTION toObject(recursive, excludeNulls): object
@@ -297,7 +297,7 @@ When a property supports both single and array values, implement special setter 
 
 **Example Implementation:**
 
-For the **NewgroundsIO.models.objects.Request** model's `execute` property (which accepts either a single **Execute** model or an array of **Execute** models):
+For the **NewgroundsIO.models.objects.Request** model's `execute` property (which accepts either a single **Execute** model or an array or list of **Execute** models):
 
 - Properties: `execute` and `executeList`
 - Setters: `setExecute(value)` and `setExecuteList(values)`
@@ -326,7 +326,7 @@ Each component scope has this structure:
 - **Description**: A text description of the component scope.
 
 `methods`
-- **Type**: Object/Dictionary
+- **Type**: Object or Dictionary
 - **Description**: Map of component methods in this scope.
 
 Each method object inside `methods` contains:
@@ -336,11 +336,11 @@ Each method object inside `methods` contains:
 - **Description**: A text description of what the component method does.
 
 `params`
-- **Type**: Object/Dictionary
+- **Type**: Object or Dictionary
 - **Description**: Parameters this component accepts, keyed by parameter name. Uses the same Property Object structure described above.
 
 `return`
-- **Type**: Object/Dictionary
+- **Type**: Object or Dictionary
 - **Optional**
 - **Description**: Properties returned in a successful result, keyed directly by property name.
 
@@ -451,7 +451,7 @@ The Execute object is used to format any component data being sent to the server
 
 `parameters`
 - **Description**: The parameters to execute the component with
-- **Type**: Object/Dictionary
+- **Type**: Object or Dictionary
 - **Derived From**: Set by `setComponent()` from the component's serialized form
 
 `secure`
@@ -515,11 +515,11 @@ The Response object contains results from executed components and must handle mi
 
 #### Mixed Type Handling for result
 
-The `result` property supports both single and array values. Follow the Mixed Type Handling pattern:
+The `result` property can hold either a single value or an array or list of them. Follow the Mixed Type Handling pattern:
 
 **Properties to create**:
 - `result` - Stores a single [BaseResult](NewgroundsIO.BaseResult.md) instance
-- `resultList` - Stores an array/list of [BaseResult](NewgroundsIO.BaseResult.md) instances
+- `resultList` - Stores an array or list of [BaseResult](NewgroundsIO.BaseResult.md) instances
 
 **Setters**:
 
@@ -528,7 +528,7 @@ The `result` property supports both single and array values. Follow the Mixed Ty
 - Set `resultList` to null/empty
 
 `setResultList(values)`
-- Set `resultList` to the provided array/list of [BaseResult](NewgroundsIO.BaseResult.md) instances
+- Set `resultList` to the provided array or list of [BaseResult](NewgroundsIO.BaseResult.md) instances
 - Set `result` to null
 
 **Helpers**:
@@ -541,7 +541,7 @@ The `result` property supports both single and array values. Follow the Mixed Ty
 - Returns: Single [BaseResult](NewgroundsIO.BaseResult.md) instance or null
 
 `getResultList()`
-- Returns: Array/list of [BaseResult](NewgroundsIO.BaseResult.md) instances or null
+- Returns: Array or list of [BaseResult](NewgroundsIO.BaseResult.md) instances, or null
 
 #### Response parsing lives outside the model
 
@@ -551,10 +551,10 @@ The order matters, so it is worth stating as a sequence:
 
 1. **Remove `result` from the input before the base import runs.** The base import would try to cast raw result payloads as ordinary properties and fail on them.
 2. **Run the base import** for the standard properties.
-3. **Build the typed result models.** For each entry, read its component name, ask the object factory for the matching result model, import the entry into it, and hand it to `appState.setValueFromResult()` so cached state stays in sync. Collect into a list or a single value and call the matching setter.
+3. **Build the typed result models.** Start with an empty array or list. For each entry, read its component name, ask the object factory for the matching result model, import the entry into it, hand it to `appState.setValueFromResult()` so cached state stays in sync, and append it. Afterwards call `setResultList()` with the finished array or list — or `setResult()` with the one model when the response carried a single value.
 4. **Propagate a response-level error down into any result that has none.** A transport-level failure produces a response error and results with empty `error` slots; without this step, callers that check only the result see no error at all.
 
-Step 4 must run **after** step 2, so it copies the typed Error model rather than the raw dictionary it came from.
+Step 4 must run **after** step 2, so it copies the typed Error model rather than the raw object or dictionary it came from.
 
 If the response can't be imported at all, produce an `INVALID_RESPONSE` error (code 505) rather than returning a half-built model.
 
@@ -566,7 +566,7 @@ If the response can't be imported at all, produce an `INVALID_RESPONSE` error (c
 
 Response *does* override one serialization method, and it is `toObject()`, not `prepareForJson()`.
 
-**Purpose**: Emit the `result` property in the correct shape, since it may hold either a single result or a list.
+**Purpose**: Emit the `result` property in the correct shape, since it may hold either a single result or an array or list of them.
 
 **Behavior**:
 - Get the base object from the parent's `toObject()`
@@ -922,8 +922,8 @@ and url if it had one, not the empty shape a real clear would have produced.
 
 **Callback Parameters**:
 `decodedData`
-- **Description**: The decoded data object/dictionary from the save slot
-- **Type**: Object/Dictionary or null
+- **Description**: The decoded data object or dictionary from the save slot
+- **Type**: Object or Dictionary, or null
 - **Required**
 
 `error`
@@ -988,7 +988,7 @@ length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`,
 **Parameters**:
 `dataObject`
 - **Description**: The data to encode and save
-- **Type**: Object/Dictionary/Structure
+- **Type**: Object, Dictionary, or Structure
 - **Required**
 
 `callback`
@@ -1038,8 +1038,8 @@ length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`,
 
 **Parameters**:
 `filters`
-- **Description**: Object/dictionary containing filter parameters (period, social, skip, limit, user, tag)
-- **Type**: Object/Dictionary
+- **Description**: Object or dictionary containing filter parameters (period, social, skip, limit, user, tag)
+- **Type**: Object or Dictionary
 - **Optional**
 
 `callback`
@@ -1051,8 +1051,8 @@ length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`,
 
 **Callback Parameters**:
 `scores`
-- **Description**: The array of Score models from the result, or null if the request failed
-- **Type**: Array of `NewgroundsIO.models.objects.Score`, or null
+- **Description**: The array or list of Score models from the result, or null if the request failed
+- **Type**: Array or List of `NewgroundsIO.models.objects.Score`, or null
 - **Required**
 
 `error`

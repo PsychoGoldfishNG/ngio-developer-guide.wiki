@@ -44,9 +44,9 @@ Depends on `Core`, the object factory, `Errors` and `SessionStatus`. Mutually re
 These are properties that can be read globally, by any script, without creating an object first. They cannot be modified.
 
 ### `dataProperties`
-- **Description**: A list containing the property names of app state data that needs to be loaded from the server.
-- **Type**: Array/List
-- **Value**: A list with the following values
+- **Description**: An array or list containing the property names of app state data that needs to be loaded from the server.
+- **Type**: Array or List
+- **Value**: An array or list with the following values
 ```
     [
         'gatewayVersion',
@@ -121,18 +121,18 @@ These are properties other scripts can access but should not modify directly. Th
 - **Default Value**: true
 
 ### saveSlots
-- **Description**: A list of SaveSlot objects, or null if the *CloudSave.loadSlots* is never called.
-- **Type**: A list/array of `NewgroundsIO.models.objects.SaveSlot` objects.
+- **Description**: An array or list of SaveSlot objects, or null if the *CloudSave.loadSlots* is never called.
+- **Type**: An array or list of `NewgroundsIO.models.objects.SaveSlot` objects.
 - **Default Value**: null
 
 ### scoreBoards
-- **Description**: A list of ScoreBoard objects, or null if the *ScoreBoard.getBoards* is never called.
-- **Type**: An array of `NewgroundsIO.models.objects.ScoreBoard` objects.
+- **Description**: An array or list of ScoreBoard objects, or null if the *ScoreBoard.getBoards* is never called.
+- **Type**: An array or list of `NewgroundsIO.models.objects.ScoreBoard` objects.
 - **Default Value**: null
 
 ### medals
-- **Description**: A list of Medal objects, or null if the *Medal.getList* is never called.
-- **Type**: An array of `NewgroundsIO.models.objects.Medal` objects.
+- **Description**: An array or list of Medal objects, or null if the *Medal.getList* is never called.
+- **Type**: An array or list of `NewgroundsIO.models.objects.Medal` objects.
 - **Default Value**: null
 
 ### medalScore
@@ -146,9 +146,9 @@ These are properties other scripts can access but should not modify directly. Th
 These are properties only used internally by this object.
 
 ### dataLoaded
-- **Description**: A list of data properties that have been loaded from the server (such as 'currentVersion', 'scoreBoards', 'medalScore', etc.).
-- **Type**: Array/List
-- **Default Value**: Empty Array/List
+- **Description**: An array or list of data properties that have been loaded from the server (such as 'currentVersion', 'scoreBoards', 'medalScore', etc.).
+- **Type**: Array or List
+- **Default Value**: Empty array or list
 
 ---
 
@@ -201,8 +201,8 @@ Loads requested state data from the server in a single request.
 
 #### Parameters:
 `propertyNames`
-- **Description**: A list of AppState properties we want to load. Values must exist in the `dataProperties` list.
-- **Type**: Array/List
+- **Description**: An array or list of AppState properties we want to load. Values must exist in the `dataProperties` list.
+- **Type**: Array or List
 - **Required**
 
 `callback`
@@ -262,7 +262,7 @@ Nothing. Results are delivered through the callback.
 
   - Fire the `callback` using this **AppState** instance, and the `error` value (or null if no value) as parameters.
 
-> **Why `resultList`, and never the scalar `result`, here.** `loadData` builds its request by queuing components and calling `core.executeQueue()`, which always sends the queue as an execute **list** — even when you asked for a single property. The gateway mirrors that shape, so the response in this callback always carries its results as `resultList` (an array; a single entry is normal and expected). The scalar `result` shape only comes back from `core.executeComponent()`, which `loadData` never calls.
+> **Why `resultList`, and never the scalar `result`, here.** `loadData` builds its request by queuing components and calling `core.executeQueue()`, which always sends the queue as an execute **list** — even when you asked for a single property. The gateway mirrors that shape, so the response in this callback always carries its results as `resultList` (an array or list; a single entry is normal and expected). The scalar `result` shape only comes back from `core.executeComponent()`, which `loadData` never calls.
 
 > **Partial failure is not total failure.** The components that *did* succeed are still cached, so `hasLoaded()` reports which properties actually arrived. `loadData`'s callback carries just one `error` — narrowed down by `firstResultError()` — but `resultErrors()` returns the whole set, one `{component, error}` pair per failed component, for a caller that needs to act on each.
 
@@ -282,22 +282,22 @@ Safe to call directly on any `NewgroundsIO.models.objects.Response`, including o
 - **Required**
 
 #### Returns:
-An array of `{component, error}` pairs — `component` is the dotted component path (e.g. `"CloudSave.loadSlots"`), `error` is a `NewgroundsIO.models.objects.Error` model. Empty when every component succeeded, **and** when the response never got far enough to carry components (it is null, or its `success` is not true) — transport and envelope failures are the caller's to handle, not this method's.
+An array or list of `{component, error}` pairs — `component` is the dotted component path (e.g. `"CloudSave.loadSlots"`), `error` is a `NewgroundsIO.models.objects.Error` model. Empty when every component succeeded, **and** when the response never got far enough to carry components (it is null, or its `success` is not true) — transport and envelope failures are the caller's to handle, not this method's.
 
 #### Behavior:
-- Start with an empty list.
-- If `response` is null or its `success` is not true, return the empty list.
-- Collect the results: use `resultList` if it is set, otherwise the scalar `result` as a one-item list, otherwise nothing. `loadData` always produces `resultList`; a single-component response from `executeComponent()` uses `result` — read whichever is populated.
+- Start with an empty array or list.
+- If `response` is null or its `success` is not true, return the empty array or list.
+- Collect the results: use `resultList` if it is set, otherwise the scalar `result` as a one-item array or list, otherwise nothing. `loadData` always produces `resultList`; a single-component response from `executeComponent()` uses `result` — read whichever is populated.
 - For each result, skipping any that are null:
   - If its `success` is not true, append a `{component, error}` pair — the result's own `error`, or `NewgroundsIO.Errors.getError(NewgroundsIO.Errors.INVALID_RESPONSE)` if it reports failure without one. Test `success`, not `error`: a refused component is not obliged to carry an error object, and testing only `error` lets that case through as a success.
-- Return the list.
+- Return the array or list.
 
 ---
 
 ### firstResultError(response)
 
 #### Purpose:
-Returns the first component-level failure in a `response`, or null if every component succeeded. A thin wrapper over `resultErrors()` that lets a `(value, error)` callback — `loadData`'s, and anything built on it — keep that shape instead of having to take a list.
+Returns the first component-level failure in a `response`, or null if every component succeeded. A thin wrapper over `resultErrors()` that lets a `(value, error)` callback — `loadData`'s, and anything built on it — keep that shape instead of having to take an array or list.
 
 #### Parameters:
 `response`
@@ -489,7 +489,7 @@ Nothing.
 > unmatched. Each match is applied with `importFromObject()`, which **overwrites every
 > field**: a slot filled or cleared on another device, a newly unlocked medal, changed board
 > metadata all land, and no stale value is carried over. Updating the cached objects in place
-> rather than swapping the array keeps any reference the game already holds — `getSaveSlot(2)`,
+> rather than swapping the array or list keeps any reference the game already holds — `getSaveSlot(2)`,
 > a medal bound to a HUD — pointing at live data.
 >
 > An `id` on one side but not the other is outside what this loop does. That only happens
@@ -506,7 +506,7 @@ Nothing.
 
   - Otherwise (see the snapshot note above):
     - For every slot in `resultObject`'s `slots`, find the cached **SaveSlot** with the same
-      `id` and update it with `importFromObject()`. Do not replace the `saveSlots` array.
+      `id` and update it with `importFromObject()`. Do not replace the `saveSlots` array or list.
 
 - If the name is "CloudSave.loadSlot", "CloudSave.setData" **or** "CloudSave.clearSlot":
 
@@ -524,7 +524,7 @@ Nothing.
 
   - Otherwise (see the snapshot note above):
     - For every medal in `resultObject`'s `medals`, find the cached **Medal** with the same
-      `id` and update it with `importFromObject()`. Do not replace the `medals` array.
+      `id` and update it with `importFromObject()`. Do not replace the `medals` array or list.
 
 - If the name is "Medal.getMedalScore":
   - Set the `medalScore` property to `resultObject`'s `medal_score` value.
@@ -551,9 +551,9 @@ Nothing.
     - Call `markLoaded('scoreBoards')`.
   
   - Otherwise (see the snapshot note above):
-    - `resultObject`'s `scoreboards` is an array/list of `NewgroundsIO.models.objects.ScoreBoard` objects.
+    - `resultObject`'s `scoreboards` is an array or list of `NewgroundsIO.models.objects.ScoreBoard` objects.
     - For every board in it, find the cached **ScoreBoard** with the same `id` and update it
-      with `importFromObject()`. Do not replace the `scoreBoards` array.
+      with `importFromObject()`. Do not replace the `scoreBoards` array or list.
 
 - Always:
   - Determine if we should be saving the current session ID:

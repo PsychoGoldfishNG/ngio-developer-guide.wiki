@@ -184,7 +184,7 @@ These are properties that can be read globally, by any script, without creating 
   - **Keys are the numeric error codes** — `0`, `100`, `101` — not the constant names. `getDefaultMessage()` is called with a code, so that is what it has to look up.
   - Values are user-friendly error message strings
   - The listing below writes the constant *names* for readability, so you can see which message goes with which code. Substitute each constant's value when you implement it: `UNKNOWN` becomes `0`, `MISSING_REQUEST` becomes `100`, and so on.
-  - **If your language can't use numeric keys in an object literal** — or can't reference a constant as a key there — don't fight it. Build the map lazily instead: on first call to `getDefaultMessage()`, populate a dictionary with explicit assignments, then reuse it. That also avoids doing the work at all in a program that never hits an error.
+  - **If your language can't use numeric keys in an object literal** — or can't reference a constant as a key there — don't fight it. Build the map lazily instead: on first call to `getDefaultMessage()`, populate an object or dictionary with explicit assignments, then reuse it. That also avoids doing the work at all in a program that never hits an error.
 - **Value**: Use the following shape:
 ```
     {
@@ -266,7 +266,7 @@ Gets the default error message associated with the provided error code (or falls
 - Falls back to UNKNOWN message if errorCode doesn't match any known codes
 
 #### Behavior:
-- Check if `errorCode` exists as a key in the `errorMessages` object/dictionary
+- Check if `errorCode` exists as a key in the `errorMessages` object or dictionary
   - If it exists:
     - Return the error message associated with `errorCode`
   - Otherwise:

@@ -567,7 +567,7 @@ Bulk-loads requested metadata for the app. (Wraps AppState.loadData)
 
 #### Parameters:
 `propertyNames`
-- **Description**: A list containing the names of values and objects to load. Names can be:
+- **Description**: An array or list containing the names of values and objects to load. Names can be:
   - gatewayVersion
   - currentVersion
   - hostApproved
@@ -575,7 +575,7 @@ Bulk-loads requested metadata for the app. (Wraps AppState.loadData)
   - medalScore
   - saveSlots
   - scoreBoards
-- **Type**: List/Array
+- **Type**: Array or List
 - **Required**
 
 > These names must match [AppState](NewgroundsIO.AppState) `dataProperties` **exactly**,
@@ -884,15 +884,15 @@ Nothing.
 **Asynchronous**: No
 
 #### Purpose:
-Gets the cached list of medals, or null if not yet loaded.
+Gets this app's cached medals, or null if not yet loaded.
 
 #### Parameters:
 None.
 
 #### Returns:
 `medals`:
-- **Description**: An array/list of all medals for this app, or null if not yet loaded.
-- **Type**: Array/List of `NewgroundsIO.models.objects.Medal` objects, or null
+- **Description**: An array or list of all medals for this app, or null if not yet loaded.
+- **Type**: Array or List of `NewgroundsIO.models.objects.Medal` objects, or null
 - **Required**
 
 #### Behavior:
@@ -905,7 +905,7 @@ None.
 **Asynchronous**: Yes
 
 #### Purpose:
-Loads the list of medals associated with this app from the server.
+Loads this app's medals from the server.
 
 #### Parameters:
 `callback`
@@ -924,8 +924,8 @@ Nothing.
 
 #### Callback Parameters:
 `medals`:
-- **Description**: A list of all the medals belonging to this app.
-- **Type**: Array/List of `NewgroundsIO.models.objects.Medal` objects
+- **Description**: An array or list of all the medals belonging to this app.
+- **Type**: Array or List of `NewgroundsIO.models.objects.Medal` objects
 - **Required**
 
 `error`:
@@ -1056,7 +1056,7 @@ Returns the **Medal** model associated with the provided ID.
   - Log a warning (for debugging) that no medal data has been loaded from the server.
   - Return null.
 
-- Search the `core.appState.medals` list for a medal where `id` matches `medalId`.
+- Search the `core.appState.medals` array or list for a medal where `id` matches `medalId`.
 - If a match is found, return that medal, otherwise return null.
 
 ---
@@ -1072,15 +1072,15 @@ Returns the **Medal** model associated with the provided ID.
 **Asynchronous**: No
 
 #### Purpose:
-Gets the cached list of available scoreboards, or null if not yet loaded.
+Gets this app's cached scoreboards, or null if not yet loaded.
 
 #### Parameters:
 None.
 
 #### Returns:
 `scoreBoards`:
-- **Description**: The list of scoreboards for this app, or null if not yet loaded.
-- **Type**: Array/List of `NewgroundsIO.models.objects.ScoreBoard` objects, or null
+- **Description**: The array or list of scoreboards for this app, or null if not yet loaded.
+- **Type**: Array or List of `NewgroundsIO.models.objects.ScoreBoard` objects, or null
 - **Required**
 
 #### Behavior:
@@ -1093,7 +1093,7 @@ None.
 **Asynchronous**: Yes
 
 #### Purpose:
-Loads the list of available scoreboards for this app from the server.
+Loads this app's available scoreboards from the server.
 
 #### Parameters:
 `callback`
@@ -1112,8 +1112,8 @@ Nothing.
 
 #### Callback Parameters:
 `scoreBoards`:
-- **Description**: The list of scoreboards for this app.
-- **Type**: Array/List of `NewgroundsIO.models.objects.ScoreBoard` objects
+- **Description**: The array or list of scoreboards for this app.
+- **Type**: Array or List of `NewgroundsIO.models.objects.ScoreBoard` objects
 - **Required**
 
 `error`:
@@ -1155,7 +1155,7 @@ Returns the **ScoreBoard** model associated with the provided ID.
   - Log a warning (for debugging) that no scoreBoard data has been loaded from the server.
   - Return null.
 
-- Search the `core.appState.scoreBoards` list for a scoreboard where `id` matches `boardId`.
+- Search the `core.appState.scoreBoards` array or list for a scoreboard where `id` matches `boardId`.
 - If a match is found, return that scoreboard, otherwise return null.
 
 ---
@@ -1171,15 +1171,15 @@ Returns the **ScoreBoard** model associated with the provided ID.
 **Asynchronous**: No
 
 #### Purpose:
-Gets the cached list of available cloud-save slots, or null if not yet loaded.
+Gets this app's cached cloud-save slots, or null if not yet loaded.
 
 #### Parameters:
 None.
 
 #### Returns:
 `saveSlots`:
-- **Description**: A list of all cloud-save slots for this app, or null if not yet loaded.
-- **Type**: Array/List of `NewgroundsIO.models.objects.SaveSlot` objects, or null
+- **Description**: An array or list of all cloud-save slots for this app, or null if not yet loaded.
+- **Type**: Array or List of `NewgroundsIO.models.objects.SaveSlot` objects, or null
 - **Required**
 
 #### Behavior:
@@ -1192,7 +1192,7 @@ None.
 **Asynchronous**: Yes
 
 #### Purpose:
-Loads the list of available cloud-save slots for this app from the server.
+Loads this app's available cloud-save slots from the server.
 
 #### Parameters:
 `callback`
@@ -1211,8 +1211,8 @@ Nothing.
 
 #### Callback Parameters:
 `saveSlots`:
-- **Description**: The list of save slots for the current user of this app.
-- **Type**: Array/List of `NewgroundsIO.models.objects.SaveSlot` objects
+- **Description**: The array or list of save slots for the current user of this app.
+- **Type**: Array or List of `NewgroundsIO.models.objects.SaveSlot` objects
 - **Required**
 
 `error`:
@@ -1254,7 +1254,7 @@ Returns the **SaveSlot** model associated with the provided ID.
   - Log a warning (for debugging) that no saveSlot data has been loaded from the server.
   - Return null.
 
-- Search the `core.appState.saveSlots` list for a cloud-save slot where `id` matches `slotId`.
+- Search the `core.appState.saveSlots` array or list for a cloud-save slot where `id` matches `slotId`.
 - If a match is found, return that cloud-save slot, otherwise return null.
 
 ---
@@ -1282,7 +1282,7 @@ Each method throws if `appId` is empty, or if it is this app's own ID — passin
 **Asynchronous**: Yes
 
 #### Purpose:
-Load the medal list belonging to another app.
+Load another app's medals.
 
 #### Parameters:
 `appId`
@@ -1291,7 +1291,7 @@ Load the medal list belonging to another app.
 - **Required**
 
 `callback`
-- **Description**: Called with `(medals, error)`. `medals` is an array of Medal models, each stamped with `foreignAppId`.
+- **Description**: Called with `(medals, error)`. `medals` is an array or list of Medal models, each stamped with `foreignAppId`.
 - **Type**: Function
 - **Optional**
 
@@ -1312,7 +1312,7 @@ Nothing. Results arrive via the callback and are **not** cached.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that
   receives the response when execution completes:
   - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
-  - If `error` is null, extract the `medals` array from the result and stamp each medal's
+  - If `error` is null, extract the `medals` array or list from the result and stamp each medal's
     `foreignAppId` with `appId`; otherwise use null.
   - Run the callback, passing that value, and either the `error` value, or null as
     parameters.
@@ -1372,7 +1372,7 @@ Nothing. Results arrive via the callback and are **not** cached.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that
   receives the response when execution completes:
   - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
-  - If `error` is null, extract the `scores` array from the result; otherwise use null.
+  - If `error` is null, extract the `scores` array or list from the result; otherwise use null.
   - Run the callback, passing that value, and either the `error` value, or null as
     parameters.
 
@@ -1382,7 +1382,7 @@ Nothing. Results arrive via the callback and are **not** cached.
 **Asynchronous**: Yes
 
 #### Purpose:
-Load the cloud save slot list belonging to another app.
+Load another app's cloud save slots.
 
 #### Parameters:
 `appId`
@@ -1412,7 +1412,7 @@ Nothing. Results arrive via the callback and are **not** cached.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that
   receives the response when execution completes:
   - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
-  - If `error` is null, extract the `slots` array from the result and stamp each slot's
+  - If `error` is null, extract the `slots` array or list from the result and stamp each slot's
     `foreignAppId` with `appId`; otherwise use null.
   - Run the callback, passing that value, and either the `error` value, or null as
     parameters.

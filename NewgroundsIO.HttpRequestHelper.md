@@ -63,7 +63,7 @@ build it alongside `Core` rather than strictly before.
 ### buildGatewayRequestObject(requestModel)
 
 #### Purpose:
-Convert a `Request` model into the plain object/dictionary the gateway expects, ready to be
+Convert a `Request` model into the plain object or dictionary the gateway expects, ready to be
 JSON-encoded.
 
 #### Parameters:
@@ -74,14 +74,15 @@ JSON-encoded.
 - **Required**
 
 #### Returns:
-A plain object/dictionary. Not a JSON string — the caller encodes it.
+A plain object or dictionary. Not a JSON string — the caller encodes it.
 
 #### Behavior:
 - Start an empty object.
 - Apply the **payload inclusion rules** below to populate the top-level fields.
 - Attach the execute payload:
-  - If `requestModel.executeIsList()` is true, walk `getExecuteList()` and serialize each entry
-    through `buildExecuteObject()`; set `execute` to the resulting list.
+  - If `requestModel.executeIsList()` is true: create an empty array or list, then for each entry
+    in `getExecuteList()` append `buildExecuteObject(entry)` to it. Set `execute` to the finished
+    array or list.
   - Otherwise, if `getExecute()` is not null, set `execute` to `buildExecuteObject(getExecute())`.
   - `Request` holds **either** `execute` **or** `executeList`, never both — the setters clear
     each other. Serialize whichever one is set.
@@ -97,7 +98,7 @@ Emit exactly:
 | `session_id` | Only when not null |
 | `debug` | **Only when `true`** — omit entirely when false |
 | `echo` | Only when not null |
-| `execute` | Always; a single object or an array, matching what was attached |
+| `execute` | Always; a single object or an array or list, matching what was attached |
 
 This is a **payload-size convention, not a functional requirement.** A `null` value and an
 absent key reach the same gateway code path for every top-level field. `debug: false` and an

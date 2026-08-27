@@ -74,17 +74,17 @@ These properties should be defined by classes that extend BaseObject.
 - **Notes**: Used with `objectName` to create a unique identifier via `getFullObjectName()`.
 
 ### propertyNames
-- **Type**: Array/List of Strings
-- **Description**: A list of property names this model should have. Used to iterate objects when importing data.
-- **Notes**: Some languages can extract these from class definitions automatically. You may be able to do that instead of needing this list.
+- **Type**: Array or List of Strings
+- **Description**: An array or list of property names this model should have. Used to iterate objects when importing data.
+- **Notes**: Some languages can extract these from class definitions automatically. You may be able to do that instead of maintaining this by hand.
 
 ### requiredProperties
-- **Type**: Array/List of Strings
-- **Description**: A list of property names that must be set for the object to be valid
-- **Default Value**: Empty array
+- **Type**: Array or List of Strings
+- **Description**: An array or list of property names that must be set for the object to be valid
+- **Default Value**: Empty array or list
 
 ### castTypes
-- **Type**: Object/Dictionary
+- **Type**: Object or Dictionary
 - **Description**: Maps property names to their expected data types or model classes
 - **Notes**: Used by `castToExpectedType()` to ensure proper type conversion. Some languages can derive types from class definitions, prototypes, or reflection. You may be able to use those features instead of manually defining this map.
 
@@ -124,9 +124,9 @@ Unlike the abstract properties above, these are declared once on BaseObject itse
 
 ### parentPropertyName
 - **Type**: String, or null
-- **Description**: The property name this model occupies on its `parent`, with an index for array members (`"scores[3]"`)
+- **Description**: The property name this model occupies on its `parent`, with an index for array or list members (`"scores[3]"`)
 - **Default Value**: null
-- **Notes**: Both this and `parent` must be set for `getObjectPath()` to walk upward. Include the index for array members — *"a Score failed to import"* is not an answer when a scoreboard returned a hundred of them.
+- **Notes**: Both this and `parent` must be set for `getObjectPath()` to walk upward. Include the index for array or list members — *"a Score failed to import"* is not an answer when a scoreboard returned a hundred of them.
 
 ### objectId
 - **Type**: Number
@@ -223,11 +223,11 @@ app's slot 1 instead. Cross-app access is read-only - see the NGIO.loadExternal*
 ### importFromObject(`importObject`)
 
 #### Purpose:
-Imports property values from another object into this model, with automatic type casting for all values. Accepts either a simple object/dictionary (such as decoded JSON) or an instance of the same model class.
+Imports property values from another object into this model, with automatic type casting for all values. Accepts either a simple object or dictionary (such as decoded JSON) or an instance of the same model class.
 
 #### Parameters:
 `importObject`
-- **Type**: Object/Dictionary OR an instance of the same model class
+- **Type**: Object or Dictionary, or an instance of the same model class
 - **Description**: The source object to import properties from
 - **Required**
 
@@ -237,7 +237,7 @@ Nothing.
 #### Notes:
 - **This is a full replace, not a patch.** A property the import omits is reset to its default — not left holding whatever value it had. See the behavior section for why, and for what "default" means when it can't be determined.
 - A null or undefined `importObject` is **not** an error. Return silently. Model factories routinely construct empty instances by importing null, so throwing here breaks the common path.
-- This method should throw an error if `importObject` is a non-null value that is neither a simple object/dictionary nor an instance of the same model class.
+- This method should throw an error if `importObject` is a non-null value that is not a simple object or dictionary and not an instance of the same model class.
 - In strict typed languages, you may need to check the type of `importObject` using reflection, type checking, or instanceof operators.
 - All values are cast through `castToExpectedType()` to ensure type safety, even when copying from another model instance.
 - When importing from a BaseObject instance, the method should verify it's the same subclass by comparing `getFullObjectName()` results (e.g., can't import a component.Medal.unlock into an object.Medal). This is a **type** comparison — a nested model and a standalone one of the same class must compare equal, or importing a result's `session` into `appState.session` fails.
@@ -254,7 +254,7 @@ Nothing.
   - Note the arguments: **not recursive, and nulls included.** Every declared property must be present in the result, or the absent-property branch below would wrongly reset properties on a model-to-model copy.
 
 - If `importObject` is not a BaseObject instance:
-  - Verify it is a simple object/dictionary (basic key-value structure)
+  - Verify it is a simple object or dictionary (basic key-value structure)
   - If it's neither, throw an error
 
 - Build one throwaway default instance of this same model type. Read defaults off it rather than hardcoding them, so this stays correct as the model changes. **Dispatch on `objectType`** rather than asking the factory for `objectName` directly — see "The default instance and dotted names" below for why.
@@ -270,9 +270,9 @@ Nothing.
   - Get the value from `importObject` for that property name
   - Call `castToExpectedType(propertyName, value)` to get the properly typed value
   - Assign the returned value to the corresponding property on this model
-  - **Record the child's position**: if the assigned value is a model, set its `parent` to this object and its `parentPropertyName` to this property name; if it is an array, do the same for each model in it, with the index appended (`"scores[3]"`). This is what makes [getObjectPath()](#getobjectpath) work.
+  - **Record the child's position**: if the assigned value is a model, set its `parent` to this object and its `parentPropertyName` to this property name; if it is an array or list, do the same for each model in it, with the index appended (`"scores[3]"`). This is what makes [getObjectPath()](#getobjectpath) work.
 
-    Do this **here, not inside `castToExpectedType()`** — so a subclass overriding the cast still gets the links, and so arrays are handled in one place.
+    Do this **here, not inside `castToExpectedType()`** — so a subclass overriding the cast still gets the links, and so arrays or lists are handled in one place.
 
 - After the property loop, handle `error` separately. If `importObject` contains a non-null `error`, build an Error model from it through the object factory and assign it. `error` is deliberately **not** in `castTypes` — it is present on every model rather than declared per-model, so it gets its own branch here. Record its position too: `error` is not in `propertyNames`, so the loop above never saw it, and a failed nested model would otherwise report no path.
 
@@ -389,7 +389,7 @@ None.
 
 #### Behavior:
 - **Walk upward; do not recurse.** Nothing should ever build a cycle, but a debugging aid that crashes while you are debugging is worse than useless — and on some runtimes a runaway recursion halts the entire application, not just this call. Cap the walk (64 levels is ample).
-- Start with an empty list of segments and a cursor at this object
+- Start with an empty array or list of segments and a cursor at this object
 - While the cursor is not null:
   - If it has both a `parent` and a `parentPropertyName`, prepend `parentPropertyName` and move the cursor to `parent`
   - Otherwise prepend the cursor's `getFullObjectName()` — it is the root — and stop
@@ -418,7 +418,7 @@ Converts a property value to the correct type based on the model's `castTypes` d
 - **Required**
 
 #### Returns:
-The value cast to the appropriate type (native type, model instance, or array).
+The value cast to the appropriate type (native type, model instance, or array or list).
 
 #### Notes:
 - In strict typed languages, you may need to perform additional casting on the returned value when assigning it to strongly-typed properties.
@@ -431,7 +431,7 @@ The value cast to the appropriate type (native type, model instance, or array).
 | Form | Example | Meaning |
 |---|---|---|
 | A model name | `"Medal"` | Build one instance of that model |
-| `array-of-` + a model name | `"array-of-Score"` | Build an array of that model |
+| `array-of-` + a model name | `"array-of-Score"` | Build an array or list of that model |
 | A primitive name | `"number"`, `"string"`, `"boolean"` | Coerce to that native type |
 | `"Array"` | `"Array"` | Pass the array through **uncast** |
 
@@ -472,16 +472,16 @@ In practice you will mostly emit the first two. JSON already delivers primitives
 
 - If cast type starts with `"array-of-"`:
   - Take the item type name from the rest of the string
-  - Create an empty array
-  - If `value` is an array: for each element, build an instance of the item type from it via the object factory and append. Non-object elements are appended unchanged.
-  - Else if `value` is a single object: build one instance and return a one-element array. The gateway sends a bare object rather than a list when a collection has exactly one member, so this is a normal case, not a defensive one.
-  - Else: return an empty array
+  - Create an empty array or list
+  - If `value` is an array or list: for each element, build an instance of the item type from it via the object factory and append. Non-object elements are appended unchanged.
+  - Else if `value` is a single object: build one instance and return a one-element array or list. The gateway sends a bare object rather than an array or list when a collection has exactly one member, so this is a normal case, not a defensive one.
+  - Else: return an empty array or list
 
 - If cast type is `"Array"`:
   - Return `value` unchanged. This is the uncast pass-through described above — it must be tested **before** the model-name branch below, or the factory is asked for a class named `"Array"`.
 
 - Otherwise the cast type names a model:
-  - If `value` is an object (and not an array), build an instance of that model from it via the object factory and return it
+  - If `value` is an object (and not an array or list), build an instance of that model from it via the object factory and return it
   - Otherwise return `value` unchanged
 
 #### Always build nested models through the object factory
@@ -544,7 +544,7 @@ None.
 - For each required property:
   - Check if the property exists and is not null/undefined
   - For string properties, also check that the string is not empty (length > 0)
-  - For array properties, also check that the array is not empty (length > 0)
+  - For array or list properties, also check that it is not empty (length > 0)
   - Note: The number 0 and boolean false are considered valid values
   - If any required property is missing or invalid:
     - Return a `MISSING_PARAMETER` error **naming this object and the property**. "Missing a required parameter" on its own sends a developer reading their whole call site rather than the one line that is wrong.
@@ -556,35 +556,35 @@ None.
 ### getValidationErrors()
 
 #### Purpose:
-Returns a list of validation errors for missing or invalid required properties.
+Returns an array or list of validation errors for missing or invalid required properties.
 
 #### Parameters:
 None.
 
 #### Returns:
 `errors`:
-- **Description**: Array of error messages describing missing or invalid properties, or an empty array if all required properties are valid
-- **Type**: Array/List of Strings
+- **Description**: An array or list of error messages describing missing or invalid properties, or an empty array or list if all required properties are valid
+- **Type**: Array or List of Strings
 - **Required**
 
 #### Behavior:
-- Create an empty errors array
+- Create an empty errors array or list
 - Iterate through each property name in `requiredProperties`
 - For each required property:
   - Check if the property exists and is not null/undefined
   - For string properties, also check that the string is not empty (length > 0)
-  - For array properties, also check that the array is not empty (length > 0)
+  - For array or list properties, also check that it is not empty (length > 0)
   - Note: The number 0 and boolean false are considered valid values
   - If the property is missing or invalid:
-    - Add an error message to the errors array (e.g., "Missing required property: propertyName")
-- Return the errors array
+    - Add an error message to the errors array or list (e.g., "Missing required property: propertyName")
+- Return the errors array or list
 
 ---
 
 ### toObject(`recursive`, `excludeNulls`)
 
 #### Purpose:
-Converts this model to a simple object/dictionary. Used for both JSON serialization and data copying/importing between models.
+Converts this model to a simple object or dictionary. Used for both JSON serialization and data copying/importing between models.
 
 #### Parameters:
 `recursive`
@@ -606,8 +606,8 @@ Converts this model to a simple object/dictionary. Used for both JSON serializat
 
 #### Returns:
 `object`:
-- **Description**: An object/dictionary containing this model's property values
-- **Type**: Object/Dictionary
+- **Description**: An object or dictionary containing this model's property values
+- **Type**: Object or Dictionary
 - **Required**
 
 #### Notes:
@@ -626,12 +626,12 @@ Converts this model to a simple object/dictionary. Used for both JSON serializat
     - Continue to next property
   - If `recursive` is true and the value is a BaseObject instance:
     - Call `toObject(recursive, excludeNulls)` on that instance and assign the result
-  - Else if `recursive` is true and the value is an array:
-    - Create a new array
-    - For each item in the array:
+  - Else if `recursive` is true and the value is an array or list:
+    - Create a new array or list
+    - For each item in it:
       - If item is a BaseObject instance, call `toObject(recursive, excludeNulls)` on it
       - Otherwise, add the item as-is
-    - Assign the new array
+    - Assign the new array or list
   - Otherwise:
     - Assign the value to the result object as-is
 - Return the result object
@@ -674,8 +674,8 @@ None.
 
 #### Returns:
 `object`:
-- **Description**: A recursively flattened object/dictionary with null values excluded, ready for JSON encoding
-- **Type**: Object/Dictionary
+- **Description**: A recursively flattened object or dictionary with null values excluded, ready for JSON encoding
+- **Type**: Object or Dictionary
 - **Required**
 
 #### Notes:

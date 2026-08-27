@@ -68,7 +68,7 @@ These properties are inherited from BaseObject and must be defined by classes th
 - **Required**
 
 ### propertyNames
-- **Type**: Array/List of Strings
+- **Type**: Array or List of Strings
 - **Description**: The component's own parameters **only**
 - **Required**
 - **Notes**: **Do not include the standard BaseComponent properties by default.** `isSecure`, `requiresSession`, and `browserTarget` describe how to *send* the component; they are not parameters the server accepts.
@@ -77,12 +77,12 @@ These properties are inherited from BaseObject and must be defined by classes th
 - `Medal.unlock` has exactly one entry: `["id"]`.
 
 ### requiredProperties
-- **Type**: Array/List of Strings
-- **Description**: List of property names that must be set for this component to be valid
-- **Default Value**: Empty array
+- **Type**: Array or List of Strings
+- **Description**: An array or list of property names that must be set for this component to be valid
+- **Default Value**: Empty array or list
 
 ### castTypes
-- **Type**: Object/Dictionary
+- **Type**: Object or Dictionary
 - **Description**: Maps property names to their expected data types or model classes
 - **Notes**: Some languages can derive types automatically.
 

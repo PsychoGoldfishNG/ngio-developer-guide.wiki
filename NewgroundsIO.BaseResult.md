@@ -68,23 +68,23 @@ These properties are inherited from BaseObject and must be defined by classes th
 - **Required**
 
 ### propertyNames
-- **Type**: Array/List of Strings
+- **Type**: Array or List of Strings
 - **Description**: The result-specific properties **only**
 - **Required**
 - **Notes**: **Do not include `success` or `error`.** They are transport control fields, not payload.
 - `propertyNames` drives `toObject()`. Listing them there round-trips them back into serialized output, as though the client were reporting its own success back to the server.
-- Leaving them off costs nothing, because neither is imported through this list: `success` is handled by the `importFromObject` override on this class, and `error` by a dedicated branch on BaseObject.
+- Leaving them off costs nothing, because neither is imported through `propertyNames`: `success` is handled by the `importFromObject` override on this class, and `error` by a dedicated branch on BaseObject.
 
 ### requiredProperties
-- **Type**: Array/List of Strings
-- **Description**: List of property names that must be set for this result to be valid
-- **Default Value**: Empty array
+- **Type**: Array or List of Strings
+- **Description**: An array or list of property names that must be set for this result to be valid
+- **Default Value**: Empty array or list
 - **Notes**: **Usually empty — and specifically, do not put `success` here.**
 - `requiredProperties` describes what must be filled in before something can be **sent**. Results are received, never sent, so there is nothing to gate.
 - Requiring `success` is actively harmful: it defaults to false, so `hasValidProperties()` returns false for every freshly constructed result *and* for every genuine failure result — exactly the ones you most need to inspect.
 
 ### castTypes
-- **Type**: Object/Dictionary
+- **Type**: Object or Dictionary
 - **Description**: Maps property names to their expected data types or model classes
 - **Notes**: Object and array-of-object properties only. JSON delivers primitives correctly typed, so they need no entry. `error` is not listed here either — see below.
 
@@ -146,9 +146,9 @@ Each result model that extends BaseResult will define additional properties spec
 
 - **Medal.unlock result**: May include `medal` (the unlocked medal object) and `medal_score` (updated score)
 - **App.checkSession result**: May include `session` (the session object)
-- **ScoreBoard.getScores result**: May include `scores` (array of score objects), `user` (user object), etc.
+- **ScoreBoard.getScores result**: May include `scores` (an array or list of score objects), `user` (user object), etc.
 
-These properties should be defined in the individual result model documentation and included in the `propertyNames` list.
+These properties should be defined in the individual result model documentation and included in `propertyNames`.
 
 ---
 
