@@ -146,7 +146,7 @@ Initializes the global **Core** object and starts the keep-alive timer (if timer
 - **Type**: String
 - **Optional**
 - **Default Value**: null
-- **Notes**: Only needed if you're using the `App.getCurrentVersion`/`clientDeprecated` update-check system. Leave it null if you aren't.
+- **Notes**: Only needed if you're using the `App.getCurrentVersion`/`clientDeprecated` update-check system. Leave it null if you aren't — and leave it null until you have set a version in your Newgrounds project's "Version Control" settings, or `App.getCurrentVersion` can come back flagging the client as deprecated when there is nothing to compare against.
 
 `useDebugMode`
 - **Description**: Set this to true if you want to enable debug mode. This will prevent API calls from actually saving to the server, and will include additional information when handling network input and output.  For example, calling the Medal.unlock component will return the expected server response, but the medal won't actually be unlocked to your account.  The **Core** object may also log additional information to debug consoles if this is true.
