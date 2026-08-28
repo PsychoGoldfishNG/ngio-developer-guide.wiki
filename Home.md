@@ -249,7 +249,7 @@ Every component, result, and data object should have a model class:
 
 Base models will contain all shared properties and methods. You will need to extend these for every API object, data wrapper, component and component result to fill in their individual properties.
 
-Some models will also require additional methods relating to actions that can be executed with them. For example, **Medal** objects should have an `unlock()` method that wraps executing the `Medal.unlock` component with parameters matching the source **Medal**. See the [Model Generation](Model-Generation.md) guide for more information.
+Some models will also require additional methods relating to actions that can be executed with them. For example, **Medal** objects should have an `unlock()` method that wraps executing the `Medal.unlock` component with parameters matching the source **Medal**. See the [Model Generation](Model-Generation) guide for more information.
 
 ### Supporting Features
 
@@ -257,12 +257,12 @@ Some models will also require additional methods relating to actions that can be
 - Official JSON schema available at [https://www.newgrounds.io/help/objects_and_components.json](https://www.newgrounds.io/help/objects_and_components.json)
 - Defines structure for all object, component, and result models
 - [NodeJS generator tool available](https://github.com/PsychoGoldfishNG/ngio-object-model-generator) for automated model creation
-- See the [Model Generation](Model-Generation.md) guide for details on implementing custom generators.
+- See the [Model Generation](Model-Generation) guide for details on implementing custom generators.
 
 **Object Factory**
 - Creates model instances from server response data
 - Simplifies deserialization of JSON responses
-- Not optional in practice: `Core` looks up types by a runtime string (e.g. the `"Medal"` in `castToExpectedType`, or `"Medal.unlock"` in a component call), and the factory is the only thing that turns that string into an instance without hand-maintained lookup tables scattered across every model. See [Model Generation](Model-Generation.md).
+- Not optional in practice: `Core` looks up types by a runtime string (e.g. the `"Medal"` in `castToExpectedType`, or `"Medal.unlock"` in a component call), and the factory is the only thing that turns that string into an instance without hand-maintained lookup tables scattered across every model. See [Model Generation](Model-Generation).
 
 **Dependencies**
 Ensure your environment supports or provide libraries for:
@@ -309,7 +309,7 @@ Anything hand-written lives above `models/`.
 Note also that the result file is `unlockResult.js`, not `unlock.js` — result classes
 take a `Result` suffix so they don't collide with the component of the same name. The
 suffix is on the class and file name only; the model still reports its `objectName` as
-the bare component path, `"Medal.unlock"`. See [Model Generation](Model-Generation.md).
+the bare component path, `"Medal.unlock"`. See [Model Generation](Model-Generation).
 
 Always aim to use the best practices for your target platform, but do your best to stick to the spirit of these conventions.
 
@@ -325,7 +325,7 @@ dispatching results), none of which exist yet if you start there. Build bottom-u
 3. **BaseComponent** and **BaseResult** — extend BaseObject and use Errors for session/validation
    failures. Order between these two doesn't matter.
 4. **Generated models** (`models/objects`, `models/components`, `models/results`) and
-   **ObjectFactory** — run the [model generator](Model-Generation.md) against the schema once the
+   **ObjectFactory** — run the [model generator](Model-Generation) against the schema once the
    base classes exist; it produces these together. Translating by hand instead? Write ObjectFactory
    first, as three lookup switches over the schema, rather than scattering direct constructor calls
    through fifty model files.
@@ -356,8 +356,8 @@ dispatching results), none of which exist yet if you start there. Build bottom-u
 - **[NewgroundsIO.BaseResult](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.BaseResult)**
 - **[NGIO](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NGIO)**
 
-For information about generating individual **Object**, **Component** and **Result** models, see [Model Generation](Model-Generation.md)
+For information about generating individual **Object**, **Component** and **Result** models, see [Model Generation](Model-Generation)
 
 ### Design Guides
 
-- **[Component Design Guide](Component-Design-Guide.md)** — visual guidance, colors, fonts, and assets for building medal popups, scoreboards, save managers, and other UI prefabs in the Classic and Modern styles.
+- **[Component Design Guide](Component-Design-Guide)** — visual guidance, colors, fonts, and assets for building medal popups, scoreboards, save managers, and other UI prefabs in the Classic and Modern styles.

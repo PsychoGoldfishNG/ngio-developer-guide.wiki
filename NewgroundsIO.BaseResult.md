@@ -14,7 +14,7 @@ As a subclass of BaseObject, all result models have:
 
 This class adds result-specific properties for success/error handling and serves as the container for component-specific response data.
 
-See the [Model Generation](Model-Generation.md) guide for more information about creating specific result models.
+See the [Model Generation](Model-Generation) guide for more information about creating specific result models.
 
 This document describes **what the class does and why**, not how it is written in any specific programming language.
 
@@ -37,15 +37,15 @@ It is intended for:
 
 ## Where it sits
 
-`BaseResult` sits directly on [BaseObject](NewgroundsIO.BaseObject.md) and is the parent of
+`BaseResult` sits directly on [BaseObject](NewgroundsIO.BaseObject) and is the parent of
 every generated result model (`Medal.unlockResult`, `ScoreBoard.getBoardsResult`, …) — the
 *incoming* half of an API call. It standardises the `success` / `error` pair that
-[HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md), [Core](NewgroundsIO.Core.md) and
-[AppState](NewgroundsIO.AppState.md) check when they walk a response, with `error` carried as
-an [Errors](NewgroundsIO.Errors.md)-coded `Error` model.
+[HttpResponseHelper](NewgroundsIO.HttpResponseHelper), [Core](NewgroundsIO.Core) and
+[AppState](NewgroundsIO.AppState) check when they walk a response, with `error` carried as
+an [Errors](NewgroundsIO.Errors)-coded `Error` model.
 
 Build order: step 3, alongside `BaseComponent` — order between the two does not matter. See
-[Home → Recommended Build Order](Home.md#recommended-build-order). Extends `BaseObject`; uses
+[Home → Recommended Build Order](Home#recommended-build-order). Extends `BaseObject`; uses
 `Errors`.
 
 ---
@@ -58,7 +58,7 @@ These properties are inherited from BaseObject and must be defined by classes th
 - **Description**: The identifier name of the result, which is **exactly the component path that produced it** (e.g., "Medal.unlock", "App.checkSession", "ScoreBoard.postScore")
 - **Required**
 - **Notes**: Must be unique per result within the "result" objectType.
-- **It matches the *component's* `objectName`, and that is deliberate.** A result and the component that produced it share one identifier string on purpose: the gateway echoes the component path back with every result, [Core](NewgroundsIO.Core.md) splits that string to build the matching result model, and [AppState](NewgroundsIO.AppState.md) dispatches on it to pick which cached value to update. The string is what ties an outgoing call to the answer that comes back.
+- **It matches the *component's* `objectName`, and that is deliberate.** A result and the component that produced it share one identifier string on purpose: the gateway echoes the component path back with every result, [Core](NewgroundsIO.Core) splits that string to build the matching result model, and [AppState](NewgroundsIO.AppState) dispatches on it to pick which cached value to update. The string is what ties an outgoing call to the answer that comes back.
 - **It does not match the class name.** The generated result class carries a `Result` suffix — `unlockResult`, not `unlock` — purely so it does not collide with the `unlock` *component* class sitting in the same namespace. That suffix belongs to the class and its file, not to the model's identity. Use whatever class name your language needs to keep the two apart; `objectName` still returns the bare `"Medal.unlock"`.
 - **Why this matters:** `AppState.setValueFromResult()` dispatches on this string to decide which cached state a result updates. Return the suffixed class name here and every branch silently stops matching — no error, the app just quietly never updates its medals, scoreboards or save slots.
 
@@ -125,7 +125,7 @@ These properties are common to all result models.
   - If false, the `error` property should contain error details
   - Some components may return `success=true` with limited data if partial success occurred
   - This value is always set by the server response; the default is only used during initialization
-  - **`importFromObject()` resets this to `false` when the payload has no `success` key**, rather than leaving whatever the instance previously held. This follows [BaseObject](NewgroundsIO.BaseObject.md)'s "full replace, not a patch" contract — a second import on a reused instance must not keep a stale `success` from the first one.
+  - **`importFromObject()` resets this to `false` when the payload has no `success` key**, rather than leaving whatever the instance previously held. This follows [BaseObject](NewgroundsIO.BaseObject)'s "full replace, not a patch" contract — a second import on a reused instance must not keep a stale `success` from the first one.
 
 ### error
 - **Type**: `NewgroundsIO.models.objects.Error` or null

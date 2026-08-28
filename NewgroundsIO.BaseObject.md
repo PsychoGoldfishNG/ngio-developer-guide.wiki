@@ -17,7 +17,7 @@ The **BaseObject** class is the parent class for all model objects in the Newgro
 
 All object, component, and result models extend this class to inherit shared functionality for property management, validation, and JSON serialization.
 
-See the [Model Generation](Model-Generation.md) guide for more information about creating specific object models.
+See the [Model Generation](Model-Generation) guide for more information about creating specific object models.
 
 This document describes **what the class does and why**, not how it is written in any specific programming language.
 
@@ -42,13 +42,13 @@ It is intended for:
 ## Where it sits
 
 `BaseObject` is the root every model extends — directly for objects like `User` and `Medal`,
-and through [BaseComponent](NewgroundsIO.BaseComponent.md) /
-[BaseResult](NewgroundsIO.BaseResult.md) for the rest. It supplies import, type-casting and
+and through [BaseComponent](NewgroundsIO.BaseComponent) /
+[BaseResult](NewgroundsIO.BaseResult) for the rest. It supplies import, type-casting and
 validation: the casting machinery calls the
-[object factory](Model-Generation.md#object-factory-pattern) to build nested models, and
-validation raises [Errors](NewgroundsIO.Errors.md) codes.
+[object factory](Model-Generation#object-factory-pattern) to build nested models, and
+validation raises [Errors](NewgroundsIO.Errors) codes.
 
-Build order: step 2 — see [Home → Recommended Build Order](Home.md#recommended-build-order).
+Build order: step 2 — see [Home → Recommended Build Order](Home#recommended-build-order).
 Depends only on `Errors`. The factory it casts through does not exist until step 4, but — as
 with `Errors` — the class is written first and those call sites resolve once the generator has
 run.
@@ -264,9 +264,9 @@ Nothing.
 
 Importing from decoded JSON is the common case. Accepting an instance of the *same* model class is the deliberate one: it is how a cached object is refreshed **in place** rather than replaced.
 
-[AppState](NewgroundsIO.AppState.md) holds long-lived instances — the cached medals, scoreboards and save slots, and the session — that a game's UI binds to and observes. As results arrive, `setValueFromResult()` finds the cached instance whose `id` matches an incoming, already-typed one and calls `cached.importFromObject(incoming)` instead of swapping `cached` out. The instance identity survives, so every reference and observer the game holds stays live; only the field values change.
+[AppState](NewgroundsIO.AppState) holds long-lived instances — the cached medals, scoreboards and save slots, and the session — that a game's UI binds to and observes. As results arrive, `setValueFromResult()` finds the cached instance whose `id` matches an incoming, already-typed one and calls `cached.importFromObject(incoming)` instead of swapping `cached` out. The instance identity survives, so every reference and observer the game holds stays live; only the field values change.
 
-That is the reason for the same-type branch, and for still routing every value through `castToExpectedType()` when the source is already a model. [Object identity and reference stability](#object-identity-and-reference-stability) below covers which objects get this and how matching works; [AppState → setValueFromResult](NewgroundsIO.AppState.md#setvaluefromresultresultobject) is the full mechanism.
+That is the reason for the same-type branch, and for still routing every value through `castToExpectedType()` when the source is already a model. [Object identity and reference stability](#object-identity-and-reference-stability) below covers which objects get this and how matching works; [AppState → setValueFromResult](NewgroundsIO.AppState#setvaluefromresultresultobject) is the full mechanism.
 
 Because this is one of the first classes you build, the payoff is not visible yet — but designing `importFromObject()` to merge into an existing instance now is what lets the observer/cache layer be added later without revisiting it.
 
@@ -332,7 +332,7 @@ None.
 
 #### Notes:
 - **A simple, portable way to test that two models are the same type** — used for the `importFromObject` type check, and handy in logs and error messages. For a plain same-type test it is not the only way: a language with dependable runtime type information can compare classes directly (`instanceof`, `is`, `getClass()`, `getQualifiedClassName()`, …), which is equally correct and often the more idiomatic choice. The model classes are one-to-one with these names, so the two approaches agree — pick whichever suits the platform. Even in a log line, the concrete class name may carry more detail than this string.
-- **Where the name earns its keep is across `objectType`.** `component.Medal.unlock` and `result.Medal.unlock` are separate, unrelated classes, but they share the `objectName` `"Medal.unlock"` — which is how [Core](NewgroundsIO.Core.md) pairs a component with the result that comes back for it, and how it builds a preflight failure's result from the component that was refused. A class comparison cannot express that a result "belongs to" a component; the `objectType` / `objectName` split can.
+- **Where the name earns its keep is across `objectType`.** `component.Medal.unlock` and `result.Medal.unlock` are separate, unrelated classes, but they share the `objectName` `"Medal.unlock"` — which is how [Core](NewgroundsIO.Core) pairs a component with the result that comes back for it, and how it builds a preflight failure's result from the component that was refused. A class comparison cannot express that a result "belongs to" a component; the `objectType` / `objectName` split can.
 - The format should be consistent across all implementations (recommend "objectType.objectName").
 - **This is a type identity, not a location.** The same class reports the same name wherever it sits. For where a model sits in a tree, see [getObjectPath()](#getobjectpath).
 
@@ -526,9 +526,9 @@ None.
 - **Type**: `NewgroundsIO.models.objects.Error` or null
 
 #### Notes:
-- **`Core` calls this before sending**, so a component that cannot possibly succeed is refused without spending a network round trip. See [Core](NewgroundsIO.Core.md) and [BaseComponent](NewgroundsIO.BaseComponent.md).
+- **`Core` calls this before sending**, so a component that cannot possibly succeed is refused without spending a network round trip. See [Core](NewgroundsIO.Core) and [BaseComponent](NewgroundsIO.BaseComponent).
 - A boolean is not enough for that job. When the refusal arrives *instead of* a server response, the caller needs what the server would have given it: a real error object with a code it can branch on.
-- **What it returns is an instance of the generated `Error` model** — the same class results carry in their `error` property, not a string or a language-native exception. Most languages reserve `Error`, so that class is usually generated under another name (for example `NgioError`); if you built your models first you already know what yours is called. Build it through [Errors.getError()](NewgroundsIO.Errors.md#geterrorerrorcode-errormessage-appendmessage) rather than constructing it directly — that routes through the object factory, which owns the schema-name-to-class mapping.
+- **What it returns is an instance of the generated `Error` model** — the same class results carry in their `error` property, not a string or a language-native exception. Most languages reserve `Error`, so that class is usually generated under another name (for example `NgioError`); if you built your models first you already know what yours is called. Build it through [Errors.getError()](NewgroundsIO.Errors#geterrorerrorcode-errormessage-appendmessage) rather than constructing it directly — that routes through the object factory, which owns the schema-name-to-class mapping.
 - **Use the code the gateway would have used** — `MISSING_PARAMETER` (102) for an absent required property. A locally-refused call should be indistinguishable from a server-refused one apart from its speed.
 - Not the same as [getValidationErrors()](#getvalidationerrors), despite the names. That one lists *every* missing property as a plain string, for a developer reading a report; this returns the *first* problem as a real error model, for a caller reading a refusal. If those names are too close in your language, rename this one — but keep both behaviors.
 
@@ -710,7 +710,7 @@ The same object `prepareForJson()` returns.
 A few places in this library test for a capability rather than assuming it:
 
 - **Is this property value one of our models?** `toObject()` and `prepareForJson()` need this when they recurse — call `toObject()` on a nested model, copy anything else as-is.
-- **Does the session model provide `clearSessionData()`?** It is optional; [AppState → clearSession()](NewgroundsIO.AppState.md#clearsession) calls it only when it is there.
+- **Does the session model provide `clearSessionData()`?** It is optional; [AppState → clearSession()](NewgroundsIO.AppState#clearsession) calls it only when it is there.
 - **Does the platform's JSON encoder call a hook on the object?** [toJSON()](#tojson) is only worth adding when it does.
 
 **Prefer a type or interface check.** Every model here extends `BaseObject`, so "is this one of our models" is best asked as `value is BaseObject` (or the equivalent interface test) — that is what the `toObject()` behavior above assumes. Only when there is no shared type to test against — a lone optional method that belongs to no interface — fall back to your language's test for whether *the name is callable*: a function-type test, `callable(...)`, `respondsTo`, reflection, whatever your platform provides.

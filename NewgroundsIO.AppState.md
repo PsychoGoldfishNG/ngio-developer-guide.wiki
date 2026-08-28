@@ -26,15 +26,15 @@ It is intended for:
 
 ## Where it sits
 
-`AppState` is [Core](NewgroundsIO.Core.md)'s local cache of server data — medals, scoreboards,
+`AppState` is [Core](NewgroundsIO.Core)'s local cache of server data — medals, scoreboards,
 save slots, the session, gateway metadata. `Core` creates one in its constructor and calls
 `setValueFromResult()` as responses arrive;
-[HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md) routes result data through it;
-[NGIO](NGIO.md)'s `get…` / `load…` methods read and refresh it. It produces
-[SessionStatus](NewgroundsIO.SessionStatus.md) snapshots and raises
-[Errors](NewgroundsIO.Errors.md) codes.
+[HttpResponseHelper](NewgroundsIO.HttpResponseHelper) routes result data through it;
+[NGIO](NGIO)'s `get…` / `load…` methods read and refresh it. It produces
+[SessionStatus](NewgroundsIO.SessionStatus) snapshots and raises
+[Errors](NewgroundsIO.Errors) codes.
 
-Build order: step 8 — see [Home → Recommended Build Order](Home.md#recommended-build-order).
+Build order: step 8 — see [Home → Recommended Build Order](Home#recommended-build-order).
 Depends on `Core`, the object factory, `Errors` and `SessionStatus`. Mutually referential with
 `Core` (its constructor builds one), so neither lands strictly before the other.
 
@@ -249,7 +249,7 @@ Nothing. Results are delivered through the callback.
 
   - Set an `error` value to null.
 
-  - **A request can fail at three independent levels, and all three have to be checked.** Checking only one of them reports a failed load as a successful empty one. Every `error` you set below is a **`NewgroundsIO.models.objects.Error`** model — the same type the gateway sends, and the same type [`NewgroundsIO.Errors.getError()`](NewgroundsIO.Errors.md) returns. It is never a bare string or an ad-hoc object. Two of its fields matter here: `code` (an integer, one of the `NewgroundsIO.Errors` constants) and `message` (a string); `getError(code)` fills both in from the code table for you.
+  - **A request can fail at three independent levels, and all three have to be checked.** Checking only one of them reports a failed load as a successful empty one. Every `error` you set below is a **`NewgroundsIO.models.objects.Error`** model — the same type the gateway sends, and the same type [`NewgroundsIO.Errors.getError()`](NewgroundsIO.Errors) returns. It is never a bare string or an ad-hoc object. Two of its fields matter here: `code` (an integer, one of the `NewgroundsIO.Errors` constants) and `message` (a string); `getError(code)` fills both in from the code table for you.
 
     - **Transport** — no response object at all. Nothing reached the gateway, or nothing came back.
       - Set the `error` value to a fresh `NewgroundsIO.Errors.getError(NewgroundsIO.Errors.INVALID_RESPONSE)`.
@@ -623,7 +623,7 @@ Nothing.
    button not working.
  - Test for `clearSessionData()` with a **callability check**, not a test for whether a member
    by that name exists. See [BaseObject → Testing whether a value is a model, or has an optional
-   method](NewgroundsIO.BaseObject.md#testing-whether-a-value-is-a-model-or-has-an-optional-method).
+   method](NewgroundsIO.BaseObject#testing-whether-a-value-is-a-model-or-has-an-optional-method).
 
 ---
 

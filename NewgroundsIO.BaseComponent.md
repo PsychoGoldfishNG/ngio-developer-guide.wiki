@@ -14,7 +14,7 @@ As a subclass of BaseObject, all component models have:
 
 This class adds component-specific properties and overrides methods for security and redirect handling.
 
-See the [Model Generation](Model-Generation.md) guide for more information about creating specific component models.
+See the [Model Generation](Model-Generation) guide for more information about creating specific component models.
 
 This document describes **what the class does and why**, not how it is written in any specific programming language.
 
@@ -37,15 +37,15 @@ It is intended for:
 
 ## Where it sits
 
-`BaseComponent` sits directly on [BaseObject](NewgroundsIO.BaseObject.md) and is the parent of
+`BaseComponent` sits directly on [BaseObject](NewgroundsIO.BaseObject) and is the parent of
 every generated component model (`Medal.unlock`, `ScoreBoard.postScore`, `App.checkSession`, …)
-— the *outgoing* half of an API call. It adds the flags [Core](NewgroundsIO.Core.md) and
-[HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md) read at send time (encryption required,
+— the *outgoing* half of an API call. It adds the flags [Core](NewgroundsIO.Core) and
+[HttpRequestHelper](NewgroundsIO.HttpRequestHelper) read at send time (encryption required,
 session required, login required, opens a browser window) and the preflight check that rejects
-a component before it goes on the wire, using [Errors](NewgroundsIO.Errors.md) codes.
+a component before it goes on the wire, using [Errors](NewgroundsIO.Errors) codes.
 
 Build order: step 3, alongside `BaseResult` — order between the two does not matter. See
-[Home → Recommended Build Order](Home.md#recommended-build-order). Extends `BaseObject`; uses
+[Home → Recommended Build Order](Home#recommended-build-order). Extends `BaseObject`; uses
 `Errors`.
 
 ---
@@ -156,7 +156,7 @@ None.
 - Then adds the two component-specific checks, `requiresSession` and `requiresLogin`
 - **`Core` calls this before sending**, so a component that cannot possibly succeed is refused without spending a network round trip
 - Return the code the **gateway** would have returned for the same condition, so callers cannot tell a local refusal from a server one except by how fast it arrives
-- Every "return a `MISSING_PARAMETER` error" below means an instance of the generated `Error` model (often renamed, e.g. `NgioError`), built through [Errors.getError()](NewgroundsIO.Errors.md#geterrorerrorcode-errormessage-appendmessage) — see [BaseObject → getPreflightError()](NewgroundsIO.BaseObject.md#getpreflighterror)
+- Every "return a `MISSING_PARAMETER` error" below means an instance of the generated `Error` model (often renamed, e.g. `NgioError`), built through [Errors.getError()](NewgroundsIO.Errors#geterrorerrorcode-errormessage-appendmessage) — see [BaseObject → getPreflightError()](NewgroundsIO.BaseObject#getpreflighterror)
 
 | Condition | Code |
 |---|---|

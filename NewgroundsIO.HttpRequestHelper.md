@@ -32,17 +32,17 @@ It is intended for:
   here, so there is one file to change when the protocol changes rather than several models to
   keep agreeing with each other.
 - **Keep `Core`'s secrets out of the models** - Request building needs the app id, the debug
-  flag, the session id and the encryption key. All of those live on [Core](NewgroundsIO.Core.md).
+  flag, the session id and the encryption key. All of those live on [Core](NewgroundsIO.Core).
   A model that reached for them would have to know `Core`'s internals.
 - **Encrypt at send time, never at queue time** - Secure components are recorded, not enciphered,
   when they are built or queued. Encryption happens here, during serialization. See
-  [Model Generation](Model-Generation.md#encryption-happens-at-send-time-not-at-queue-time).
+  [Model Generation](Model-Generation#encryption-happens-at-send-time-not-at-queue-time).
 
 ---
 
 ## Where it sits
 
-[Core](NewgroundsIO.Core.md#sendrequesttoexecute-openinbrowser-callback-thisarg) calls this
+[Core](NewgroundsIO.Core#sendrequesttoexecute-openinbrowser-callback-thisarg) calls this
 helper from `sendRequest()`, immediately before JSON-encoding the request:
 
 ```
@@ -51,9 +51,9 @@ CREATE requestString AS JSON_ENCODE(plainObject)
 ```
 
 Build order: step 6, alongside `Core` — see
-[Home → Recommended Build Order](Home.md#recommended-build-order). It depends on the generated
-`Request` and `Execute` models, the [object factory](Model-Generation.md#object-factory-pattern),
-and — for encryption — [Core](NewgroundsIO.Core.md), with which it is mutually referential, so
+[Home → Recommended Build Order](Home#recommended-build-order). It depends on the generated
+`Request` and `Execute` models, the [object factory](Model-Generation#object-factory-pattern),
+and — for encryption — [Core](NewgroundsIO.Core), with which it is mutually referential, so
 build it alongside `Core` rather than strictly before.
 
 ---
@@ -116,7 +116,7 @@ omitted `debug` behave identically; `session_id: null`, omitted, and `""` all pr
 
 For the full picture of what a real request looks like on the wire, including captured
 debug and non-debug payloads, see
-[Core → Request payload inclusion rules](NewgroundsIO.Core.md#request-payload-inclusion-rules).
+[Core → Request payload inclusion rules](NewgroundsIO.Core#request-payload-inclusion-rules).
 
 ---
 
@@ -155,8 +155,8 @@ Either a plain execute object `{ component, parameters }`, or `{ secure: "<encry
 > when the component was created or queued. `setComponent()` records the component and its
 > parameters; anything that changes between queueing and sending must still take effect, which it
 > cannot if the `secure` blob was frozen early. See
-> [Execute Model](Model-Generation.md#execute-model) and
-> [Core → encryptData](NewgroundsIO.Core.md#encryptdatatext) for the byte layout and test
+> [Execute Model](Model-Generation#execute-model) and
+> [Core → encryptData](NewgroundsIO.Core#encryptdatatext) for the byte layout and test
 > vectors.
 
 ---
@@ -175,4 +175,4 @@ The signature above is the canonical one. Two deviations are both fine, as long 
   as a `HttpRequestHelper` class with static methods. Either is idiomatic.
 
 What must **not** vary: this logic never moves onto `Request` or `Execute` as a serialization
-override. See [Model Generation → Where serialization lives](Model-Generation.md#where-serialization-lives).
+override. See [Model Generation → Where serialization lives](Model-Generation#where-serialization-lives).

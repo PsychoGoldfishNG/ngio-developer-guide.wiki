@@ -25,13 +25,13 @@ It is intended for:
 Before diving into model generation, understand that all generated models must extend one of three base classes. Each base class provides core functionality and requires specific properties to be set.
 
 For detailed documentation of each base class, see:
-- **[BaseObject](NewgroundsIO.BaseObject.md)**
-- **[BaseComponent](NewgroundsIO.BaseComponent.md)**
-- **[BaseResult](NewgroundsIO.BaseResult.md)**
+- **[BaseObject](NewgroundsIO.BaseObject)**
+- **[BaseComponent](NewgroundsIO.BaseComponent)**
+- **[BaseResult](NewgroundsIO.BaseResult)**
 
 ### Extending BaseObject
 
-Object models (User, Medal, Session, etc.) should extend **[BaseObject](NewgroundsIO.BaseObject.md)** and:
+Object models (User, Medal, Session, etc.) should extend **[BaseObject](NewgroundsIO.BaseObject)** and:
 - Set `objectType` to "object"
 - Set `objectName` to the model name (e.g., "User", "Medal")
 - Define `propertyNames` array or list with all property names
@@ -41,7 +41,7 @@ Object models (User, Medal, Session, etc.) should extend **[BaseObject](Newgroun
 
 ### Extending BaseComponent
 
-Component models should extend **[BaseComponent](NewgroundsIO.BaseComponent.md)** and:
+Component models should extend **[BaseComponent](NewgroundsIO.BaseComponent)** and:
 - Set `objectType` to "component"
 - Set `objectName` to the full component path (e.g., "Medal.unlock")
 - Set `isSecure` appropriately (typically true for components that modify user data)
@@ -52,11 +52,11 @@ Component models should extend **[BaseComponent](NewgroundsIO.BaseComponent.md)*
 
 ### Extending BaseResult
 
-Result models should extend **[BaseResult](NewgroundsIO.BaseResult.md)** and:
+Result models should extend **[BaseResult](NewgroundsIO.BaseResult)** and:
 - Set `objectType` to "result"
 - Set `objectName` to match the corresponding component (e.g., "Medal.unlock")
 - Define all result-specific properties
-- Inherit `success` and `error` properties from [BaseResult](NewgroundsIO.BaseResult.md)
+- Inherit `success` and `error` properties from [BaseResult](NewgroundsIO.BaseResult)
 
 ---
 
@@ -78,7 +78,7 @@ We have a NodeJS application you can install into your library project at [https
 
 The tool automates the creation of your entire Newgrounds.io library by:
 
-1. **Generating Skeleton Files** - Creates generic template files (not tied to any specific programming language) for all core classes ([Core](NewgroundsIO.Core.md), [AppState](NewgroundsIO.AppState.md), [Errors](NewgroundsIO.Errors.md), [SessionStatus](NewgroundsIO.SessionStatus.md), and the three base classes) structured similarly to the .md documentation files in this guide. The [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md) and [HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md) serialization helpers are included at the end of the `Core` skeleton; split them into their own files if that is more idiomatic for your language.
+1. **Generating Skeleton Files** - Creates generic template files (not tied to any specific programming language) for all core classes ([Core](NewgroundsIO.Core), [AppState](NewgroundsIO.AppState), [Errors](NewgroundsIO.Errors), [SessionStatus](NewgroundsIO.SessionStatus), and the three base classes) structured similarly to the .md documentation files in this guide. The [HttpRequestHelper](NewgroundsIO.HttpRequestHelper) and [HttpResponseHelper](NewgroundsIO.HttpResponseHelper) serialization helpers are included at the end of the `Core` skeleton; split them into their own files if that is more idiomatic for your language.
 
 2. **Creating Template Skeletons** - Generates skeleton template files for model generation that you can customize for your target language.
 
@@ -302,7 +302,7 @@ For the **NewgroundsIO.models.objects.Request** model's `execute` property (whic
 - Setters: `setExecute(value)` and `setExecuteList(values)`
 - Helpers: `executeIsList()`, `getExecute()`, `getExecuteList()`
 
-`Request` is the exception to step 4: it needs **no** serialization override at all. Its payload is assembled by [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md), which reads these accessors directly — see [Where serialization lives](#where-serialization-lives). Implement the properties, setters and helpers; stop there.
+`Request` is the exception to step 4: it needs **no** serialization override at all. Its payload is assembled by [HttpRequestHelper](NewgroundsIO.HttpRequestHelper), which reads these accessors directly — see [Where serialization lives](#where-serialization-lives). Implement the properties, setters and helpers; stop there.
 
 This pattern ensures type safety in strongly-typed languages while maintaining flexibility for the API's mixed-type requirements.
 
@@ -356,7 +356,7 @@ Each method object inside `methods` contains:
 `require_login`
 - **Type**: Boolean
 - **Optional**
-- **Description**: Indicates a **validated login** is required, not merely a session ID. A guest session satisfies `require_session` and is still refused with 110 by these. It is *not* a parameter — nothing asks the caller to pass a user object, which is why the flag is not called `require_user`. Treat an absent flag as false, and never infer it from `require_session` — see [BaseComponent](NewgroundsIO.BaseComponent.md#getpreflighterror).
+- **Description**: Indicates a **validated login** is required, not merely a session ID. A guest session satisfies `require_session` and is still refused with 110 by these. It is *not* a parameter — nothing asks the caller to pass a user object, which is why the flag is not called `require_user`. Treat an absent flag as false, and never infer it from `require_session` — see [BaseComponent](NewgroundsIO.BaseComponent#getpreflighterror).
 
 `redirect`
 - **Type**: Boolean
@@ -373,7 +373,7 @@ Each method object inside `methods` contains:
 - Result models mirror component structure (e.g., `NewgroundsIO.models.results.Medal.unlockResult` for the Medal.unlock component)
 - Set `objectName` to match the corresponding component (e.g., "Medal.unlock" for the Medal.unlock result)
 - Properties from `return` become properties of the result model
-- All result models extend [BaseResult](NewgroundsIO.BaseResult.md) which provides `success` and `error` properties
+- All result models extend [BaseResult](NewgroundsIO.BaseResult) which provides `success` and `error` properties
 
 ---
 
@@ -411,7 +411,7 @@ The `core` parameter is what makes this work, so every factory method takes it a
 
 > **`data` and `core` are optional, and default to null.** In a language with required parameters, declare them that way rather than forcing callers to invent values.
 >
-> The case that needs this is [Errors](NewgroundsIO.Errors.md)`.getError()`, which builds an `Error` model as `CreateObject("Error", null, null)`. `Errors` is a **static** class — it has no instance and no way to obtain a `core`. That is fine, because an `Error` model has no nested objects, so it never needs one to build children. It is the one deliberate exception to "every caller passes it"; do not thread a `core` into a static class to satisfy the rule.
+> The case that needs this is [Errors](NewgroundsIO.Errors)`.getError()`, which builds an `Error` model as `CreateObject("Error", null, null)`. `Errors` is a **static** class — it has no instance and no way to obtain a `core`. That is fine, because an `Error` model has no nested objects, so it never needs one to build children. It is the one deliberate exception to "every caller passes it"; do not thread a `core` into a static class to satisfy the rule.
 
 ### Match on the schema name, case-insensitively
 
@@ -425,13 +425,13 @@ Two rules that are easy to miss:
 - `castToExpectedType` builds every nested object and every `array-of-X` element
 - `Core.callComponent` builds a component from a `"Scope.method"` string
 - `importFromObject` builds a throwaway default instance to read absent-property defaults from
-- [AppState](NewgroundsIO.AppState.md) builds the components it queues for `loadData`
+- [AppState](NewgroundsIO.AppState) builds the components it queues for `loadData`
 
 ---
 
 ## Special Objects
 
-These **object** models require special handling beyond the standard [BaseObject](NewgroundsIO.BaseObject.md) implementation:
+These **object** models require special handling beyond the standard [BaseObject](NewgroundsIO.BaseObject) implementation:
 
 ### Execute Model
 
@@ -440,7 +440,7 @@ The Execute object is used to format any component data being sent to the server
 #### Special Properties
 `componentModel`
 - **Description**: Reference to the component this Execute wraps
-- **Type**: Any [BaseComponent](NewgroundsIO.BaseComponent.md) model
+- **Type**: Any [BaseComponent](NewgroundsIO.BaseComponent) model
 - **Notes**: Internal. Held so the component can be read again at send time — see the encryption timing note below.
 
 `component`
@@ -467,7 +467,7 @@ The Execute object is used to format any component data being sent to the server
 **Parameters**:
 `componentModel`
 - **Description**: A component model instance with all required properties set
-- **Type**: Any [BaseComponent](NewgroundsIO.BaseComponent.md) model
+- **Type**: Any [BaseComponent](NewgroundsIO.BaseComponent) model
 - **Required**
 
 **Returns**: Nothing.
@@ -486,7 +486,7 @@ Components can be **queued**. `queueComponent()` wraps a component in an Execute
 
 So: `setComponent()` records the component and its parameters. The request serializer encrypts, reading the component again at that point. This also keeps `Execute` from needing an encryption dependency at all.
 
-It has a second benefit worth knowing about if your platform's crypto is **asynchronous** — a browser's `crypto.subtle`, for instance. Because encryption is confined to the send path, and the send path is already async, an async cipher fits without restructuring anything. `setComponent()` stays synchronous and nothing waits on a promise. See [Core](NewgroundsIO.Core.md#encryptdatatext).
+It has a second benefit worth knowing about if your platform's crypto is **asynchronous** — a browser's `crypto.subtle`, for instance. Because encryption is confined to the send path, and the send path is already async, an async cipher fits without restructuring anything. `setComponent()` stays synchronous and nothing waits on a promise. See [Core](NewgroundsIO.Core#encryptdatatext).
 
 ---
 
@@ -494,7 +494,7 @@ It has a second benefit worth knowing about if your platform's crypto is **async
 
 While the JSON schema includes a generic Result model definition, it's not intended to be instantiated directly. Instead, use the specific result model that corresponds to each component (e.g., `Medal.unlock` returns `NewgroundsIO.models.results.Medal.unlockResult`).
 
-All result models extend [BaseResult](NewgroundsIO.BaseResult.md) and inherit the `success` and `error` properties.
+All result models extend [BaseResult](NewgroundsIO.BaseResult) and inherit the `success` and `error` properties.
 
 Do not generate this model. **BaseResult** already serves its purpose.
 
@@ -517,17 +517,17 @@ The Response object contains results from executed components and must handle mi
 The `result` property can hold either a single value or an array or list of them. Follow the Mixed Type Handling pattern:
 
 **Properties to create**:
-- `result` - Stores a single [BaseResult](NewgroundsIO.BaseResult.md) instance
-- `resultList` - Stores an array or list of [BaseResult](NewgroundsIO.BaseResult.md) instances
+- `result` - Stores a single [BaseResult](NewgroundsIO.BaseResult) instance
+- `resultList` - Stores an array or list of [BaseResult](NewgroundsIO.BaseResult) instances
 
 **Setters**:
 
 `setResult(value)`
-- Set `result` to the provided [BaseResult](NewgroundsIO.BaseResult.md) instance
+- Set `result` to the provided [BaseResult](NewgroundsIO.BaseResult) instance
 - Set `resultList` to null/empty
 
 `setResultList(values)`
-- Set `resultList` to the provided array or list of [BaseResult](NewgroundsIO.BaseResult.md) instances
+- Set `resultList` to the provided array or list of [BaseResult](NewgroundsIO.BaseResult) instances
 - Set `result` to null
 
 **Helpers**:
@@ -537,14 +537,14 @@ The `result` property can hold either a single value or an array or list of them
 - Behavior: Check if `resultList` is not null/empty
 
 `getResult()`
-- Returns: Single [BaseResult](NewgroundsIO.BaseResult.md) instance or null
+- Returns: Single [BaseResult](NewgroundsIO.BaseResult) instance or null
 
 `getResultList()`
-- Returns: Array or list of [BaseResult](NewgroundsIO.BaseResult.md) instances, or null
+- Returns: Array or list of [BaseResult](NewgroundsIO.BaseResult) instances, or null
 
 #### Response parsing lives outside the model
 
-Turning a raw server response into a populated Response is **not** an `importFromObject()` override. It is a distinct job with a required order of operations, and it belongs in [HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md) — see [Where serialization lives](#where-serialization-lives) below.
+Turning a raw server response into a populated Response is **not** an `importFromObject()` override. It is a distinct job with a required order of operations, and it belongs in [HttpResponseHelper](NewgroundsIO.HttpResponseHelper) — see [Where serialization lives](#where-serialization-lives) below.
 
 The order matters, so it is worth stating as a sequence:
 
@@ -585,9 +585,9 @@ Models are declarative: properties, identity members, validation. **They do not 
 
 | Job | Where it lives |
 |---|---|
-| Building the gateway request object | [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md) |
-| Serializing an Execute, including encryption | [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md) |
-| Parsing a raw response into typed results | [HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md) |
+| Building the gateway request object | [HttpRequestHelper](NewgroundsIO.HttpRequestHelper) |
+| Serializing an Execute, including encryption | [HttpRequestHelper](NewgroundsIO.HttpRequestHelper) |
+| Parsing a raw response into typed results | [HttpResponseHelper](NewgroundsIO.HttpResponseHelper) |
 | Selecting the output shape for a mixed-type property | the model (`Response.toObject()`) |
 
 So `Execute`, `Request` and `Response` have **no** `prepareForJson()` or `importFromObject()` overrides. They carry only genuine model methods — `setComponent`, `setExecute`/`getExecute`/`executeIsList`, `setResult`/`getResult`/`resultIsList`. Each helper's page gives the full behavioral spec — its method signatures, the payload inclusion table, the load-bearing four-step response order, and the port-by-port variations.
@@ -634,7 +634,7 @@ This property allows your code to distinguish between a session that exists loca
 
 **Why it exists:** when a game is embedded on Newgrounds, the page hands it a session for an already-signed-in player. That session should not prompt for login, and it should not be discarded on sign-out the way an app-created session is. Keeping the original id in a second property is what makes that distinguishable later — `id` changes over a session's life, so comparing against it would not work.
 
-Make both properties **public**. Session state is read and written from outside the model: [AppState](NewgroundsIO.AppState.md) sets `verified` from a successful `App.checkSession` / `App.startSession` result, and reads both when deciding session status.
+Make both properties **public**. Session state is read and written from outside the model: [AppState](NewgroundsIO.AppState) sets `verified` from a successful `App.checkSession` / `App.startSession` result, and reads both when deciding session status.
 
 #### isPreauthenticated()
 
@@ -665,7 +665,7 @@ This is used to decide whether to show a login prompt at all — a preauthentica
 - Set `verified` to false
 - Set `preauthenticatedId` to `""`
 
-**Notes**: This method is called by **[AppState](NewgroundsIO.AppState.md)**`.getSessionStatus()` when a session expires or is cancelled, and by **[AppState](NewgroundsIO.AppState.md)**`.clearSession()` when logging out. It does NOT delete the session - it just clears the user authentication data while keeping the session structure intact.
+**Notes**: This method is called by **[AppState](NewgroundsIO.AppState)**`.getSessionStatus()` when a session expires or is cancelled, and by **[AppState](NewgroundsIO.AppState)**`.clearSession()` when logging out. It does NOT delete the session - it just clears the user authentication data while keeping the session structure intact.
 
 ---
 
@@ -674,7 +674,7 @@ This is used to decide whether to show a login prompt at all — a preauthentica
 All of the wrapper methods below (`Medal.unlock()`, `SaveSlot.clear()`, `SaveSlot.setData()`,
 `ScoreBoard.getScores()`, `ScoreBoard.postScore()`) share one shape. Rather than building a
 component model directly, they go through
-**[core](NewgroundsIO.Core.md)**`.callComponent(componentPath, componentParams, handler, thisArg, callbackParams)`:
+**[core](NewgroundsIO.Core)**`.callComponent(componentPath, componentParams, handler, thisArg, callbackParams)`:
 
 ```
 methodName(callback, thisArg):
@@ -780,7 +780,7 @@ series of games is one of the main things cross-app reads are for.
 
 **Behavior**:
 - Box the caller's `callback` and `thisArg` into a `callbackParams` object
-- If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("Medal.unlock", {id: this.id}, this.onUnlock, this, callbackParams)`
+- If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("Medal.unlock", {id: this.id}, this.onUnlock, this, callbackParams)`
 - In the private `onUnlock(response, callbackParams)` handler:
   - Determine whether the unlock actually succeeded — see **Detecting a failed unlock** below
   - Set this medal's `unlocked` to true **only if there was no error**
@@ -833,7 +833,7 @@ error otherwise, and a freshly created error if neither carries detail.
 **Behavior**:
 - Set `unlocked` to false
 
-**Notes**: This method is called by **[AppState](NewgroundsIO.AppState.md)**`.onSessionCleared()` when the user's session expires or is cleared. It resets the medal to reflect only server-defined state, not user-specific unlock status.
+**Notes**: This method is called by **[AppState](NewgroundsIO.AppState)**`.onSessionCleared()` when the user's session expires or is cleared. It resets the medal to reflect only server-defined state, not user-specific unlock status.
 
 ---
 
@@ -875,7 +875,7 @@ error otherwise, and a freshly created error if neither carries detail.
 
 **Behavior**:
 - Box the caller's `callback` and `thisArg` into a `callbackParams` object
-- If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("CloudSave.clearSlot", {id: this.id}, handler, this, callbackParams)`
+- If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("CloudSave.clearSlot", {id: this.id}, handler, this, callbackParams)`
 - In the handler, update this slot from `response.getResult()`, then invoke the developer's callback
 
 **Debug mode**: `CloudSave.clearSlot` never deletes in debug mode. The returned slot describes the
@@ -977,7 +977,7 @@ and url if it had one, not the empty shape a real clear would have produced.
 
 **Behavior**:
 - Box the caller's `callback` and `thisArg` into a `callbackParams` object
-- If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("CloudSave.setData", {id: this.id, data: data}, handler, this, callbackParams)`
+- If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("CloudSave.setData", {id: this.id, data: data}, handler, this, callbackParams)`
 - In the handler, update this slot from `response.getResult()`, then invoke the developer's callback
 
 **Debug mode**: `CloudSave.setData` validates the payload but never writes it. The returned slot
@@ -1034,7 +1034,7 @@ length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`,
 - Set `size` to 0
 - Set `url` to null
 
-**Notes**: This method is called by **[AppState](NewgroundsIO.AppState.md)**`.onSessionCleared()` when the user's session expires or is cleared. It clears user-specific save slot data while keeping the slot structure intact.
+**Notes**: This method is called by **[AppState](NewgroundsIO.AppState)**`.onSessionCleared()` when the user's session expires or is cleared. It clears user-specific save slot data while keeping the slot structure intact.
 
 ---
 
@@ -1106,7 +1106,7 @@ length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`,
 - Apply the filter rules above, in the order listed, to fill it
 - Add this scoreboard's `id` to `componentParams`
 - Box the caller's `callback` and `thisArg` into a `callbackParams` object
-- If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("ScoreBoard.getScores", componentParams, this.onScoresLoaded, this, callbackParams)`
+- If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("ScoreBoard.getScores", componentParams, this.onScoresLoaded, this, callbackParams)`
 - In `onScoresLoaded(response, callbackParams)`, read the scores from `response.getResult()`, then invoke the developer's callback as `callback(scores, error)`
 
 Note that the component instance is built by `callComponent` from the name — you do not construct one here.
@@ -1241,5 +1241,5 @@ rely on case to distinguish two tags.
 - Create an empty `componentParams` object or dictionary, then add this scoreboard's `id` and the provided `value` to it
 - If tag provided: add `tag` to `componentParams`
 - Box the caller's `callback` and `thisArg` into a `callbackParams` object
-- If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("ScoreBoard.postScore", componentParams, this.onPostScore, this, callbackParams)`
+- If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("ScoreBoard.postScore", componentParams, this.onPostScore, this, callbackParams)`
 - In `onPostScore(response, callbackParams)`, read the posted score from `response.getResult()`, then invoke the developer's callback

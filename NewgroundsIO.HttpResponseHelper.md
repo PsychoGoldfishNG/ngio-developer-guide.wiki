@@ -7,7 +7,7 @@
 
 **HttpResponseHelper** turns a raw, decoded gateway reply into a populated `Response` model:
 the response's own fields, plus one fully-typed result model per component in the reply, plus a
-sync into [AppState](NewgroundsIO.AppState.md) so cached medals, scoreboards and save slots stay
+sync into [AppState](NewgroundsIO.AppState) so cached medals, scoreboards and save slots stay
 current.
 
 It exists because that job **cannot** live in an `importFromObject()` override on `Response`.
@@ -18,7 +18,7 @@ the sequencing belongs in a separate helper.
 That is why `Response` has no `importFromObject()` override. It has no `prepareForJson()`
 override either: its one serialization concern — emitting `result` in the right shape — is
 handled by a `toObject()` override on the model itself (see
-[Response Model](Model-Generation.md#response-model)).
+[Response Model](Model-Generation#response-model)).
 
 It is intended to be used as a static class (or a free function — see below); it holds no state.
 
@@ -35,11 +35,11 @@ It is intended for:
 ---
 
 ## Design Goals
-- **One place for response parsing** - The mirror of [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md).
+- **One place for response parsing** - The mirror of [HttpRequestHelper](NewgroundsIO.HttpRequestHelper).
   Everything that reads the wire format on the response side lives here.
 - **Typed results, never raw dictionaries** - Every entry in `jsonObject.result` becomes a
   concrete result model (a `Medal.unlockResult`, a `ScoreBoard.getScoresResult`), built through
-  the [object factory](Model-Generation.md#object-factory-pattern).
+  the [object factory](Model-Generation#object-factory-pattern).
 - **Keep the cache in sync automatically** - Pushing every typed result through
   `appState.setValueFromResult()` is *the* "automatic updates" mechanism. It is not a model
   override — it happens here.
@@ -48,7 +48,7 @@ It is intended for:
 
 ## Where it sits
 
-[Core](NewgroundsIO.Core.md#sendrequesttoexecute-openinbrowser-callback-thisarg) calls this
+[Core](NewgroundsIO.Core#sendrequesttoexecute-openinbrowser-callback-thisarg) calls this
 helper from its HTTP-response handler, once the reply has been confirmed as a 2xx and decoded to
 `jsonObject`:
 
@@ -63,15 +63,15 @@ END TRY
 ```
 
 HTTP-status handling and JSON decoding happen in `Core` **before** this helper is called — see
-[Core → Turning an HTTP status into an error](NewgroundsIO.Core.md#turning-an-http-status-into-an-error)
-and [Core → Decoding requirements](NewgroundsIO.Core.md#decoding-requirements). This helper only
+[Core → Turning an HTTP status into an error](NewgroundsIO.Core#turning-an-http-status-into-an-error)
+and [Core → Decoding requirements](NewgroundsIO.Core#decoding-requirements). This helper only
 runs on a decoded object.
 
 Build order: step 6, alongside `Core` — see
-[Home → Recommended Build Order](Home.md#recommended-build-order). It depends on the generated
+[Home → Recommended Build Order](Home#recommended-build-order). It depends on the generated
 `Response` model, every generated result model, the
-[object factory](Model-Generation.md#object-factory-pattern), [Errors](NewgroundsIO.Errors.md),
-and [AppState](NewgroundsIO.AppState.md), and is mutually referential with `Core`, so build it
+[object factory](Model-Generation#object-factory-pattern), [Errors](NewgroundsIO.Errors),
+and [AppState](NewgroundsIO.AppState), and is mutually referential with `Core`, so build it
 alongside `Core` rather than strictly before.
 
 ---
@@ -169,7 +169,7 @@ wraps the call in a try/catch that does exactly this.
 
 ## Relationship to the three failure layers
 
-This helper is what makes the [three-layer failure check](NGIO.md#reading-a-components-outcome-the-three-failure-layers)
+This helper is what makes the [three-layer failure check](NGIO#reading-a-components-outcome-the-three-failure-layers)
 work downstream. After it runs:
 
 - **Transport / envelope** failures are on `responseModel.error` (and, thanks to step 4, copied
@@ -177,7 +177,7 @@ work downstream. After it runs:
 - **Component** failures are on each result's own `success` / `error`, imported from `data`.
 
 A synthesized local refusal from
-[Core → Refusing a component before it is sent](NewgroundsIO.Core.md#refusing-a-component-before-it-is-sent)
+[Core → Refusing a component before it is sent](NewgroundsIO.Core#refusing-a-component-before-it-is-sent)
 is built to be indistinguishable from what this helper produces for a server refusal, so callers
 need only one code path.
 
@@ -200,4 +200,4 @@ The signature above is the canonical one. Deviations are fine, as long as the re
 
 What must **not** vary: this never becomes an `importFromObject()` override on `Response`, and
 step 1 always runs before the base import while step 4 always runs after it. See
-[Model Generation → Where serialization lives](Model-Generation.md#where-serialization-lives).
+[Model Generation → Where serialization lives](Model-Generation#where-serialization-lives).

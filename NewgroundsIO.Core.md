@@ -32,15 +32,15 @@ It is intended for:
 ## Where it sits
 
 `Core` is the hub: it owns the component queue, the network call, encryption, and the
-app-state update that follows a response. [NGIO](NGIO.md) delegates almost everything to it,
-and [AppState](NewgroundsIO.AppState.md) uses it to queue and execute. It hands request
-building to [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md) and response parsing to
-[HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md), builds every model through the
-[object factory](Model-Generation.md#object-factory-pattern), and reports failures with
-[Errors](NewgroundsIO.Errors.md) codes.
+app-state update that follows a response. [NGIO](NGIO) delegates almost everything to it,
+and [AppState](NewgroundsIO.AppState) uses it to queue and execute. It hands request
+building to [HttpRequestHelper](NewgroundsIO.HttpRequestHelper) and response parsing to
+[HttpResponseHelper](NewgroundsIO.HttpResponseHelper), builds every model through the
+[object factory](Model-Generation#object-factory-pattern), and reports failures with
+[Errors](NewgroundsIO.Errors) codes.
 
 Build order: step 7 — *not* first, despite being the class most developers open first. See
-[Home → Recommended Build Order](Home.md#recommended-build-order). It needs the object factory,
+[Home → Recommended Build Order](Home#recommended-build-order). It needs the object factory,
 the generated models and both serialization helpers, none of which exist early. Its constructor
 also creates an `AppState`, so the two are mutually referential; expect a forward declaration
 rather than a clean split.
@@ -78,7 +78,7 @@ These are properties other scripts can access but not modify.
 - **Description**: The version number of the app at build time. Should use XX.XX.XXXX style version number formatting.
 - **Type**: String
 - **Default Value**: null
-- **Notes**: Always implement this property and its constructor parameter. Whether a *value* is supplied is up to the developer using the library: it is only consumed by the `App.getCurrentVersion`/`clientDeprecated` update-check system (see [loadClientDeprecated](NGIO.md#loadclientdeprecatedcallback-thisarg)), and has no other effect on Core's behavior. The developer should leave it null unless they have defined a version in their Newgrounds project's "Version Control" settings — the server compares this value against that setting, so passing a build version while the project has none can make `App.getCurrentVersion` report the client as deprecated for no reason.
+- **Notes**: Always implement this property and its constructor parameter. Whether a *value* is supplied is up to the developer using the library: it is only consumed by the `App.getCurrentVersion`/`clientDeprecated` update-check system (see [loadClientDeprecated](NGIO#loadclientdeprecatedcallback-thisarg)), and has no other effect on Core's behavior. The developer should leave it null unless they have defined a version in their Newgrounds project's "Version Control" settings — the server compares this value against that setting, so passing a build version while the project has none can make `App.getCurrentVersion` report the client as deprecated for no reason.
 
 ### appState
 - **Description**: An object containing the state of application data loaded from the server.
@@ -190,7 +190,7 @@ Used when restoring a session from persistent storage or from a launch parameter
 
 - Set `appState` to a new `NewgroundsIO.AppState` instance using this **Core** instance.
 
-**Note**: If your encryption implementation uses binary keys, convert the `encryptionKey` string to binary before saving it, decoding it with whichever encoding your project uses — Base64 by default, or Hex if you've configured the project for Hex (see [Home](Home.md#encryption)). The key's encoding always matches the project's encoding setting, so don't decode it as Base64 while treating ciphertext as Hex, or vice versa.
+**Note**: If your encryption implementation uses binary keys, convert the `encryptionKey` string to binary before saving it, decoding it with whichever encoding your project uses — Base64 by default, or Hex if you've configured the project for Hex (see [Home](Home#encryption)). The key's encoding always matches the project's encoding setting, so don't decode it as Base64 while treating ciphertext as Hex, or vice versa.
 
 ---
 
@@ -222,7 +222,7 @@ Nothing.
 
 **Queue the wrapper, not the component.** Wrapping at queue time rather than at send time means the queue holds one uniform type, and `executeQueue()` becomes a straight batch-and-send instead of a loop that has to build things. It also fixes the identity of each entry at the moment it was queued, which is what makes ordering predictable when components are queued from several places.
 
-This does **not** mean the parameters are frozen — `setComponent()` records the component and reads it again at send time, which is why encryption happens during serialization rather than here. See [Model Generation](Model-Generation.md#special-methods).
+This does **not** mean the parameters are frozen — `setComponent()` records the component and reads it again at send time, which is why encryption happens during serialization rather than here. See [Model Generation](Model-Generation#special-methods).
 
 ---
 
@@ -238,7 +238,7 @@ Passes one or more components to the server for execution and sends back the res
 - **Optional**
 
 `thisArg`
-- **Description**: Context to invoke `callback` in. Optional in languages with closures - see [Home](Home.md#asynchronous-design-callbacks-promises-and-binding).
+- **Description**: Context to invoke `callback` in. Optional in languages with closures - see [Home](Home#asynchronous-design-callbacks-promises-and-binding).
 - **Type**: Any
 - **Optional**
 - **Default Value**: null
@@ -253,7 +253,7 @@ Nothing. Response will be passed to `callback`.
 
 - **Partition first.** Walk `componentQueue` once and sort each entry into one of three groups, without modifying the queue:
   - Entries whose wrapped component has `redirect` set to true → the redirect list
-  - Entries whose component returns an error from [getPreflightError()](NewgroundsIO.BaseComponent.md#getpreflighterror) → the refused list, paired with its error
+  - Entries whose component returns an error from [getPreflightError()](NewgroundsIO.BaseComponent#getpreflighterror) → the refused list, paired with its error
   - Everything else → `toExecute`
 
 - **Clear `componentQueue`** now that the walk is finished, so nothing can execute twice.
@@ -310,7 +310,7 @@ Executes a single component on the server and sends back the results.
 - **Optional**
 
 `thisArg`
-- **Description**: Context to invoke `callback` in. Optional in languages with closures - see [Home](Home.md#asynchronous-design-callbacks-promises-and-binding).
+- **Description**: Context to invoke `callback` in. Optional in languages with closures - see [Home](Home#asynchronous-design-callbacks-promises-and-binding).
 - **Type**: Any
 - **Optional**
 - **Default Value**: null
@@ -328,7 +328,7 @@ Nothing. Response will be passed to `callback`.
 
 #### Refusing a component before it is sent
 
-Call [getPreflightError()](NewgroundsIO.BaseComponent.md#getpreflighterror) first. If it returns an
+Call [getPreflightError()](NewgroundsIO.BaseComponent#getpreflighterror) first. If it returns an
 error, the component cannot possibly succeed, so do not spend a request on it.
 
 **Redirects are exempt.** They navigate the browser rather than exchanging JSON, so there is no
@@ -345,8 +345,8 @@ that could never succeed, leaving less room for the ones that could.
 >
 > A locally-refused call must be **indistinguishable from a server-refused one except by how fast it
 > arrives**: same `Response` shape, same result shape, same error codes. Then nothing downstream
-> needs a special case, and the [three-level check](NewgroundsIO.AppState.md) in `loadData` and the
-> [NGIO wrappers](NGIO.md#reading-a-components-outcome-the-three-failure-layers) read a synthesized
+> needs a special case, and the [three-level check](NewgroundsIO.AppState) in `loadData` and the
+> [NGIO wrappers](NGIO#reading-a-components-outcome-the-three-failure-layers) read a synthesized
 > refusal exactly as they read a real one.
 >
 > A local error that arrived in a different shape would mean every caller needs two code paths for
@@ -478,7 +478,7 @@ This method is public so that Execute models can use it when handling secure com
 > waiting on the result.
 >
 > That timing rule exists for a different reason (see
-> [Model Generation](Model-Generation.md#encryption-happens-at-send-time-not-at-queue-time)
+> [Model Generation](Model-Generation#encryption-happens-at-send-time-not-at-queue-time)
 > — encrypting at queue time freezes parameters and ships stale data). Keeping to it also
 > means an async cipher costs you nothing. Prefer your platform's native crypto over
 > bundling a synchronous implementation to avoid the await.
@@ -506,7 +506,7 @@ the failures are indistinguishable. Get them from here rather than guessing.
 
 **The key is encoded, not raw text.** Decode `encryptionKey` to bytes before use — as Base64
 under the default project setting (the test vectors below assume this), or as Hex if your
-project is configured for Hex encoding (see [Home](Home.md#encryption); the key and the
+project is configured for Hex encoding (see [Home](Home#encryption); the key and the
 ciphertext always use the same one). For AES-128 the decoded key is exactly **16 bytes** —
 `qsqKxz5dJouIkUNe3NBppQ==` decodes to 16, which is the giveaway. Using the ASCII bytes of the
 key *string* is the obvious wrong turn and fails with `201`.
@@ -632,7 +632,7 @@ Handles the communication between the client and server. Sends requests, and pro
 - **Optional**
 
 `thisArg`
-- **Description**: Context to invoke `callback` in. Optional in languages with closures - see [Home](Home.md#asynchronous-design-callbacks-promises-and-binding).
+- **Description**: Context to invoke `callback` in. Optional in languages with closures - see [Home](Home#asynchronous-design-callbacks-promises-and-binding).
 - **Type**: Any
 - **Optional**
 - **Default Value**: null
@@ -663,9 +663,9 @@ Nothing. Response will be passed to `callback`.
   - Use your JSON encoder to convert the object to `requestString`
 
 > **Where this logic belongs.** Building the payload is serialization, not model behavior, so
-> it lives in [HttpRequestHelper](NewgroundsIO.HttpRequestHelper.md) rather than on the `Request`
+> it lives in [HttpRequestHelper](NewgroundsIO.HttpRequestHelper) rather than on the `Request`
 > model itself — `Request` and `Execute` carry no serialization overrides. See
-> [Model-Generation → Where serialization lives](Model-Generation.md#where-serialization-lives)
+> [Model-Generation → Where serialization lives](Model-Generation#where-serialization-lives)
 > for the rationale. The call is
 > `HttpRequestHelper.buildGatewayRequestObject(requestModel)`.
 
@@ -808,7 +808,7 @@ component was) — never a raw object or dictionary.
 
 That happens in four steps, all mutating `responseModel`, and the order **must be followed** —
 each step sets up something the next one needs. Like request building, this lives in
-[HttpResponseHelper](NewgroundsIO.HttpResponseHelper.md) rather than on the `Response` model
+[HttpResponseHelper](NewgroundsIO.HttpResponseHelper) rather than on the `Response` model
 itself — the call is
 `HttpResponseHelper.importResponseObject(responseModel, jsonObject)`. The steps below are the
 summary; that page is the full specification.

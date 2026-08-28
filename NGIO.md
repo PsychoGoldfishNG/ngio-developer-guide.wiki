@@ -34,13 +34,13 @@ It is intended for:
 ## Where it sits
 
 `NGIO` is the top-level wrapper — the surface a game is expected to use. It holds a single
-[Core](NewgroundsIO.Core.md) and forwards to it: session flow through
-[AppState](NewgroundsIO.AppState.md) and [SessionStatus](NewgroundsIO.SessionStatus.md), data
+[Core](NewgroundsIO.Core) and forwards to it: session flow through
+[AppState](NewgroundsIO.AppState) and [SessionStatus](NewgroundsIO.SessionStatus), data
 loads through `Core` plus `AppState`, component calls through `Core`'s queue. It adds no wire
 logic of its own; it packages what the classes below it already do.
 
 Build order: step 9, last — see
-[Home → Recommended Build Order](Home.md#recommended-build-order). It is the only class that
+[Home → Recommended Build Order](Home#recommended-build-order). It is the only class that
 touches all of the others, so there is nothing to gain from writing it earlier.
 
 ---
@@ -761,7 +761,7 @@ None.
 - **Description**: True if the local build version differs from the server's current version.
 - **Type**: Boolean
 - **Required**
-- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState.md) defaults `clientDeprecated` to `false`, and this getter only returns that property — it has nowhere to introduce a null. Use `hasLoaded('currentVersion')` to distinguish "not loaded yet" from "loaded and false". See the note under [getMedalScore](#getmedalscore) on which of these getters are genuinely nullable.
+- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState) defaults `clientDeprecated` to `false`, and this getter only returns that property — it has nowhere to introduce a null. Use `hasLoaded('currentVersion')` to distinguish "not loaded yet" from "loaded and false". See the note under [getMedalScore](#getmedalscore) on which of these getters are genuinely nullable.
 
 #### Behavior:
 - If `core` is not set, throw an error.
@@ -824,7 +824,7 @@ None.
 - **Description**: True if the current hostname is approved to run this app.
 - **Type**: Boolean
 - **Required**
-- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState.md) defaults `hostApproved` to `true` — "assume approved until the server says otherwise" — and this getter only returns that property. Use `hasLoaded('hostApproved')` to distinguish "not loaded yet" from "loaded and approved". See the note under [getMedalScore](#getmedalscore).
+- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState) defaults `hostApproved` to `true` — "assume approved until the server says otherwise" — and this getter only returns that property. Use `hasLoaded('hostApproved')` to distinguish "not loaded yet" from "loaded and approved". See the note under [getMedalScore](#getmedalscore).
 
 #### Behavior:
 - If `core` is not set, throw an error.
@@ -956,7 +956,7 @@ None.
 - **Description**: The user's total medal score.
 - **Type**: Integer
 - **Required**
-- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState.md) defaults `medalScore` to `0`, and this getter only returns that property. Use `hasLoaded('medalScore')` to distinguish "not loaded yet" from "loaded and zero".
+- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState) defaults `medalScore` to `0`, and this getter only returns that property. Use `hasLoaded('medalScore')` to distinguish "not loaded yet" from "loaded and zero".
 
 #### Behavior:
 - If `core` is not set, throw an error.
@@ -1365,7 +1365,7 @@ Nothing. Results arrive via the callback and are **not** cached.
 - Create a new `NewgroundsIO.models.components.ScoreBoard.getScores` component, set its
   `app_id` to `appId` and its `id` to `boardId`.
 - Apply `filters` exactly as `ScoreBoard.getScores` validates them (see
-  [Model Generation](Model-Generation.md)): `period` defaults to `'D'`; `limit` must be
+  [Model Generation](Model-Generation)): `period` defaults to `'D'`; `limit` must be
   between 1 and 100 or the call throws; `skip` passes through unchanged; `social` is only
   honored with an active session; `tag` passes through; `user_id`/`user_name`/`user` collapse
   onto a single `user` parameter by that priority order.

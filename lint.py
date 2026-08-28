@@ -24,14 +24,25 @@ def lineno(text, pos):
     return text.count("\n", 0, pos) + 1
 
 
-# 1. Internal links: target must exist, with exactly matching case.
+# 1. Internal links: bare wiki page names (no .md), target must exist with matching case.
+# GitHub's wiki renderer 302-redirects `/wiki/Page.md` to raw.githubusercontent.com, so an
+# internal link that keeps the .md extension lands the reader on unrendered markdown.
 for f, s in docs.items():
-    for m in re.finditer(r"\[[^\]]*\]\(([^)#]+\.md)(#[^)]*)?\)", s):
+    for m in re.finditer(r"\[[^\]]*\]\(([^)]+?)(#[^)]*)?\)", s):
         target = m.group(1)
-        if target not in on_disk.values():
-            hit = on_disk.get(target.lower())
+        if not target or target.startswith(("http://", "https://", "mailto:", "#", "/")):
+            continue
+        if "/" in target:
+            continue  # relative asset/image path, not a wiki page link
+        if target.endswith(".md"):
+            add("link-md-extension", f, lineno(s, m.start()),
+                "%s -> drop the .md (GitHub wiki serves Page.md as raw markdown)" % target)
+            target = target[:-3]
+        candidate = target + ".md"
+        if candidate not in on_disk.values():
+            hit = on_disk.get(candidate.lower())
             if hit:
-                add("link-case", f, lineno(s, m.start()), "%s -> should be %s" % (target, hit))
+                add("link-case", f, lineno(s, m.start()), "%s -> should be %s" % (target, hit[:-3]))
             else:
                 add("link-missing", f, lineno(s, m.start()), target)
 
