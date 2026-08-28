@@ -671,7 +671,7 @@ This is what decides whether to show a login prompt at all, since a preauthentic
 
 ### How the object-model wrapper methods call the API
 
-All of the wrapper methods below (`Medal.unlock()`, `SaveSlot.clear()`, `SaveSlot.setData()`,
+All of the wrapper methods below (`Medal.unlock()`, `SaveSlot.clearData()`, `SaveSlot.saveData()`,
 `ScoreBoard.getScores()`, `ScoreBoard.postScore()`) share one shape. Rather than building a
 component model directly, they go through
 **[core](NewgroundsIO.Core)**`.callComponent(componentPath, componentParams, handler, thisArg, callbackParams)`:
@@ -726,7 +726,7 @@ that writes accepts an `app_id`, so every write method starts by calling
 | `SaveSlot.saveData` | **Yes** | See below. This one succeeds |
 | `SaveSlot.saveDataRaw` | **Yes** | Same, at the level below `saveData` |
 | `SaveSlot.clearData` | **Yes** | Same, destructively |
-| `SaveSlot.loadDataRaw` | No | Reads an absolute URL, so it needs no app context |
+| `SaveSlot.loadDataRaw` | No | Reads an absolute URL or the local copy, so it needs no app context |
 | `ScoreBoard.getScores` | No | Forwards `app_id` instead, covered below |
 
 Guard at the **top** of each method, before any work happens and before anything is sent, so the
@@ -780,12 +780,20 @@ of games is one of the main things cross-app reads are for.
 - **Required**
 
 **Behavior**:
-- Box the caller's `callback` and `thisArg` into a `callbackParams` object
-- If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("Medal.unlock", {id: this.id}, this.onUnlock, this, callbackParams)`
-- In the private `onUnlock(response, callbackParams)` handler:
+- Guard with `assertNotForeign()` (see **Every write method refuses foreign objects** above)
+- If `core` is set, hand this medal's id to the core's
+  [MedalUnlockQueue](NewgroundsIO.MedalUnlockQueue) `unlock()` method
+- When the queue reports the outcome:
   - Work out whether the unlock actually succeeded, using **Detecting a failed unlock** below
   - Set this medal's `unlocked` to true **only if there was no error**
   - Invoke the developer's callback as `callback(medal, error)`, where `error` is null on success
+
+> **Send it through the queue, not straight to the component.** The queue records the id before
+> the request goes out and keeps it until the gateway rules on it, so an unlock survives a dropped
+> connection or a tab closed mid-request. Calling `CloudSave`-style straight through
+> **[core](NewgroundsIO.Core)**`.callComponent("Medal.unlock", ...)` would work, and would lose
+> any unlock whose response never arrived. The queue sends immediately, so nothing is delayed by
+> going through it.
 
 **Do not short-circuit when `unlocked` is already true.** Always call the server, so the callback
 contract stays the same every time: `(medal, error)`, with the same medal instance in the first
@@ -840,20 +848,58 @@ otherwise, and a freshly created error if neither one carries any detail.
 
 ### SaveSlot Model
 
+#### Custom Property: source
+
+**Important**: The `source` property is NOT part of any component result from the server. You must
+add it as a custom property to your SaveSlot model implementation, and it must **stay out of
+`propertyNames`**. That list drives `toObject()`, and a model's `toObject()` output becomes the
+request payload, so listing it there ships it to the gateway as a parameter no component accepts.
+
+**Type**: String, either `"cloud"` or `"local"`
+**Purpose**: Names which of the two copies of this slot you are currently looking at.
+**Default Value**: `"cloud"`
+
+**When to set**:
+- Leave it at `"cloud"`. Slots are cloud-primary, and a slot built from a `CloudSave` result is
+  describing the cloud copy.
+- Set to `"local"` when [AppState](NewgroundsIO.AppState)'s merge finds the locally mirrored copy
+  is the fresher of the two and picks it.
+- Set to `"local"` when a save or clear reaches local storage but not the cloud.
+- Set back to `"cloud"` when a save or clear round-trips to the cloud successfully.
+- **Do not reset it in `clearSessionData()`.** See that method below.
+
+**Why it exists:** a save slot is intended to be stored on the cloud, with a local fallback
+protecting it from network loss and server outages. The cloud copy is the primary one and the
+local copy is a safety net, so at any given moment a slot is describing one or the other, and
+this property is what says which. A game reads it to show players whether a save has made it to
+the cloud yet. Make it **public**: [AppState](NewgroundsIO.AppState) writes it during the merge,
+and the game reads it.
+
+**This is a requirement, not an optional nicety.** A port that leaves it out has no way to tell a
+cloud-backed save from a local-only one, and the failure is silent: every slot looks cloud-backed,
+including the ones that are not, and nobody notices until a player loses a save they thought was
+safe. The merge itself is specified in [AppState](NewgroundsIO.AppState), under
+**Save slot local fallback**.
+
 #### hasData()
 
 **Purpose**: Checks if this save slot contains any saved data.
 
-**Returns**: Boolean - false if `url` property is empty or null, true otherwise
+**Returns**: Boolean
 
 **Behavior**:
-- Return false if `url` is null, undefined, or empty string
-- Return true otherwise
+- If `source` is `"local"`, return true when `size` is greater than zero, false otherwise
+- Otherwise return false if `url` is null, undefined, or empty string, and true otherwise
+
+> **Why `url` alone is not the answer.** `url` describes the cloud copy, and a local-only slot has
+> none, because there is nothing to fetch. Checking `url` by itself would report a save made while
+> offline as an empty slot. When the slot is describing the local copy, its recorded size is what
+> says whether data is there.
 
 ---
 
-#### clear(callback, thisArg)
-**Purpose**: Clears all data from this save slot.
+#### clearData(callback, thisArg)
+**Purpose**: Clears all data from this save slot, local copy first and then the cloud.
 
 **Parameters**:
 `callback`
@@ -875,9 +921,12 @@ otherwise, and a freshly created error if neither one carries any detail.
 - **Required**
 
 **Behavior**:
-- Box the caller's `callback` and `thisArg` into a `callbackParams` object
+- Guard with `assertNotForeign()` (see **Every write method refuses foreign objects** above)
+- Clear the local copy first, through [AppState](NewgroundsIO.AppState) `clearLocalSlotData()`, and remember whether that leg succeeded
+- Box the caller's `callback`, `thisArg`, and that local result into a `callbackParams` object
 - If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("CloudSave.clearSlot", {id: this.id}, handler, this, callbackParams)`
-- In the handler, update this slot from `response.getResult()`, then invoke the developer's callback
+- In the handler, update this slot from `response.getResult()`, resolve the outcome as described under `saveDataRaw()`, then invoke the developer's callback
+- If `core` is not set there is nothing to send, so the local leg decides the outcome on its own
 
 **Debug mode**: `CloudSave.clearSlot` never deletes anything in debug mode. The returned slot
 describes the slot **as it actually stands on the server**, so it's still holding its existing
@@ -886,8 +935,8 @@ have produced.
 
 ---
 
-#### loadRaw(callback, thisArg)
-**Purpose**: Downloads raw data from this save slot's URL.
+#### loadDataRaw(callback, thisArg)
+**Purpose**: Downloads this slot's raw save data, from whichever copy the merge chose.
 
 **Parameters**:
 `callback`
@@ -909,16 +958,30 @@ have produced.
 - **Required**
 
 **Behavior**:
+- If `source` is `"local"`, read the local copy through [AppState](NewgroundsIO.AppState) `readLocalSlotData()`. If there is one, call the callback with (localData, null) and return
 - Check if `hasData()` is false
   - If yes: Create error object indicating no data available
   - Call callback with (null, errorObject) and return
 - Make HTTP GET request to the `url` property
-- On success: Call callback with (responseText, null)
-- On failure: Call callback with (null, errorObject)
+- On success:
+  - Write the data through to the local copy with `writeLocalSlotData()`, **stamped with this slot's own `datetime`** rather than the current time
+  - Call callback with (responseText, null)
+- On failure:
+  - If a local copy exists, call the callback with (localData, null). The cloud was the fresher copy, but the fetch itself failed, so degrade to what is on hand rather than failing the whole load
+  - Otherwise call callback with (null, errorObject)
+
+> **Consult `source`, do not work freshness out again here.** `source` is the record of which copy
+> won the merge, and it is the same property a game reads to draw its cloud badge. Recomputing
+> freshness independently is how a row ends up showing a cloud badge while loading quietly reads
+> the local copy.
+
+> **Stamp the write-through cache with the cloud's datetime.** Stamp it with the current time and
+> the cached copy looks newer than the cloud copy it was just taken from, so the next merge flips
+> the slot to local for no reason at all.
 
 ---
 
-#### load(callback, thisArg)
+#### loadData(callback, thisArg)
 **Purpose**: Downloads and decodes data from this save slot.
 
 **Parameters**:
@@ -941,7 +1004,7 @@ have produced.
 - **Required**
 
 **Behavior**:
-- Call `loadRaw()` with internal callback
+- Call `loadDataRaw()` with internal callback
 - On success:
   - Try to decode raw data (JSON.parse or platform equivalent)
   - Call callback with (decodedData, null)
@@ -950,8 +1013,8 @@ have produced.
 
 ---
 
-#### setDataRaw(data, callback, thisArg)
-**Purpose**: Saves raw string data to this save slot.
+#### saveDataRaw(data, callback, thisArg)
+**Purpose**: Saves raw string data to this save slot, local copy first and then the cloud.
 
 **Parameters**:
 `data`
@@ -978,20 +1041,37 @@ have produced.
 - **Required**
 
 **Behavior**:
-- Box the caller's `callback` and `thisArg` into a `callbackParams` object
+- Guard with `assertNotForeign()` (see **Every write method refuses foreign objects** above)
+- Write the local copy first, through [AppState](NewgroundsIO.AppState) `writeLocalSlotData()`, and remember whether that leg succeeded
+- Box the caller's `callback`, `thisArg`, and that local result into a `callbackParams` object
 - If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("CloudSave.setData", {id: this.id, data: data}, handler, this, callbackParams)`
-- In the handler, update this slot from `response.getResult()`, then invoke the developer's callback
+- In the handler:
+  - Update this slot from `response.getResult()`
+  - Work out whether the write actually succeeded. It can fail at either of two levels, and both have to be checked: the request failed (no response, or the response's `success` is not true), or the request succeeded while the *result's* `success` is false. The gateway returns HTTP success for a component that failed, so trusting the outer flag alone reports every rejected write as a success
+  - If it succeeded, set `source` to `"cloud"`. The cloud copy is canonical again
+  - If it failed **but the local leg succeeded**, set `source` to `"local"` and report success anyway
+  - Invoke the developer's callback
+- If `core` is not set there is nothing to send, so the local leg decides the outcome on its own
+
+> **A save that only reached local storage is still a save.** Reporting it as a failure tells the
+> player their progress was lost when it is sitting right there on their machine, and it will
+> reach the cloud on their next explicit save. Fail only when neither leg landed. Flagging it
+> through `source` is what lets a game show that the save is not cloud-backed yet without
+> pretending it does not exist.
+
+> **Never push a fresher local copy to the cloud on its own.** Sync is passive. A local copy
+> reaches the cloud on the player's next explicit save, and nowhere else.
 
 **Debug mode**: `CloudSave.setData` validates the payload but never writes it. The returned slot
 describes the slot **as it actually stands on the server**: the real size, datetime, and url of an
 earlier save if one exists there, or the empty shape if the slot has never been saved to. It does
 **not** describe the data you just sent, so don't expect the returned size to match the length of
-`data`. See `clear()` below for the same rule applied to `CloudSave.clearSlot`, and `postScore()`
+`data`. See `clearData()` above for the same rule applied to `CloudSave.clearSlot`, and `postScore()`
 under ScoreBoard for a component with the opposite debug contract.
 
 ---
 
-#### setData(dataObject, callback, thisArg)
+#### saveData(dataObject, callback, thisArg)
 **Purpose**: Encodes and saves structured data to this save slot.
 
 **Parameters**:
@@ -1019,8 +1099,9 @@ under ScoreBoard for a component with the opposite debug contract.
 - **Required**
 
 **Behavior**:
+- Guard with `assertNotForeign()`, so the error names the method the caller actually used and a large object is not encoded before the call fails
 - Convert dataObject to JSON string (or platform equivalent)
-- Call `setDataRaw(jsonString, callback)`
+- Call `saveDataRaw(jsonString, callback)`
 
 ---
 
@@ -1035,8 +1116,15 @@ under ScoreBoard for a component with the opposite debug contract.
 - Set `timestamp` to 0
 - Set `size` to 0
 - Set `url` to null
+- **Leave `source` alone**
 
 **Notes**: This method is called by **[AppState](NewgroundsIO.AppState)**`.onSessionCleared()` when the user's session expires or is cleared. It clears user-specific save slot data while keeping the slot structure intact.
+
+> **Why `source` is not reset here.** Everything this method clears is cloud state, owned by the
+> server and meaningless once the session ends. The local copy is not session-scoped: it survives
+> sign-out, which is much of the point of having it. Resetting `source` to `"cloud"` would also
+> claim the slot is describing a cloud copy that was just wiped, which is the opposite of the
+> truth when the local mirror is the only copy left. The next merge works it out again anyway.
 
 ---
 
@@ -1162,7 +1250,7 @@ Note that `callComponent` builds the component instance from the name, so you do
 board isn't flagged as used. But the returned `Score` carries the **hypothetical** value the post
 *would* have scored, which on an incremental board is the running total the player would have
 ended up with. It is not the board's actual current state. That's the opposite of `CloudSave`'s
-debug contract above, where `setData` and `clear()` mirror real current state rather than a
+debug contract above, where `saveData()` and `clearData()` mirror real current state rather than a
 hypothetical result, so don't assume the two components behave the same way under debug mode.
 
 ---

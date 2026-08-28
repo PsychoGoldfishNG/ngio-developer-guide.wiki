@@ -150,20 +150,9 @@ A compact horizontal banner, with the native asset at roughly 340x66. It's usual
 | 7 | Tween white tint from 0% to 100% | ~10 frames | Ease in |
 | 8 | Tween width from 100% to collapsed (~22px) | ~10 frames | Ease in |
 
-**Missed-unlock recovery (local-storage fallback):** a medal the player already earned shouldn't silently disappear just because the request never got confirmed. That happens when they're offline, when the connection drops mid-request, or when the tab closes before the response arrives.
+**Missed-unlock recovery:** a medal the player already earned shouldn't silently disappear just because the request never got confirmed. That happens when they're offline, when the connection drops mid-request, or when the tab closes before the response arrives.
 
-The pattern below works in any engine. See [Where local-storage resilience belongs](#where-local-storage-resilience-belongs) for which layer of your library should own it.
-
-- Keep a durable "pending" buffer of medal ids that have been *requested* but not yet *confirmed*. An in-memory queue isn't enough, since the whole point is surviving a dropped connection or a closed tab.
-- Record the ids **before** the request goes out, not after it settles, so a crash or a reload mid-request still leaves them behind for a later retry.
-- Drop an id from the buffer as soon as the gateway has **adjudicated** that specific medal, whether it said yes or no. The buffer is there to survive connectivity failures, and nothing else. Once a response comes back that actually reached the server, retrying cannot change the answer. Decide this per id rather than per request, since a batch can partially succeed.
-- Missed-unlock recovery is **active**, unlike the save-manager's passive sync below. Poll the buffer in the background, roughly every 30s, and retry whatever's still there, regardless of what the player is doing. No single unlock ever waits on that poll: a fresh request always sends immediately, and the background pass exists only to recover requests a *previous* attempt never got confirmation for.
-- Track which ids are currently out on a live request, whether that's a foreground call or an earlier retry pass, and skip those in the retry pass. Otherwise the background poll fires duplicates for medals that are already in flight.
-- A failed retry pass, because the player is still offline or the server is still down, should never surface as an error to the host game, and should never be allowed to kill the timer. Swallow it and let the next scheduled pass try again.
-
-Retain an id only while the medal's fate is still unknown: no response came back at all, the whole request was rejected before any component ran, or the call was blocked on the session with error `102`, `104`, `110`, or `111`. That last group matters more than it looks. `Medal.unlock` requires a login, so an unlock attempted while signed out is refused before it's ever sent, and a player who earns a medal as a guest and signs in later should still get it.
-
-Everything else gets dropped. An id that came back rejected on its own merits, `202` (`INVALID_MEDAL_ID`) most of all, has been looked at and turned down, so retrying it forever accomplishes nothing. With that rule you don't need a retry cap, an attempt counter, or a maximum age, because the only thing that can retry indefinitely is a genuine connectivity failure, which is exactly what should.
+The library provides this, so the popup does not have to. Unlocks are buffered and retried by [MedalUnlockQueue](NewgroundsIO.MedalUnlockQueue), which [NGIO](NGIO) drives on a timer. The popup just unlocks medals normally and shows the ones that come back.
 
 ---
 
@@ -223,50 +212,9 @@ Games get 3 save slots by default. Newgrounds supporters can unlock more, up to 
 
 **Local-storage fallback:** the save manager should always render and function off local storage, whether or not the player is logged in or currently online. Never show a blocking "sign in" screen in place of the slot list. A game developer adopting this component reasonably expects saving and loading to keep working even when the player drops offline mid-session.
 
-The pattern below works in any engine. See [Where local-storage resilience belongs](#where-local-storage-resilience-belongs) for which layer of your library should own it.
-
-*Storing it*
-
-- Keep two things per slot: a small **registry** of metadata (`size`, `datetime`, and whether the slot has data) and the **payload** itself. Store them under separate keys, one payload key per slot. That mirrors the gateway's own split between `CloudSave.loadSlots`, which returns metadata for every slot, and `CloudSave.loadSlot`, which fetches one slot's data, and it means updating one slot's payload never rewrites every other slot's metadata.
-- **Scope every key by App ID**, exactly like the session storage key described in [AppState](NewgroundsIO.AppState). Apps hosted on the same domain share a storage space, so an unscoped key means every game using your library writes over the same saves.
-- Write the **payload before the registry**. If the payload write fails, usually because it's the larger of the two and hit a quota limit, the registry is left untouched rather than claiming a slot has data that was never actually stored.
-- Treat unreadable stored data as absent, not as an error. If the registry won't parse, return an empty one and carry on. Corrupt local state should degrade to "no local copy", never crash the save manager.
-- Local writes fail for real reasons: quota exceeded, private browsing, storage disabled by the user. Handle that as "the local leg failed" and keep going, rather than letting it throw out of the save.
-
-*Merging cloud and local*
-
-- Stamp every local write with a valid ISO 8601 `datetime`, mirroring the cloud API's own `datetime` field. That's the only thing making local and cloud freshness comparable.
-- When a slot has both copies, compare `datetime` and use whichever is newer for display and for Load. On an exact tie, prefer the cloud copy, since a round-tripped save is the more complete state.
-- Build the list across your **full slot id range**, not just the ids the cloud returned. A slot that only exists locally still needs a row, and a contiguous id-ordered list is much easier for the UI to work with than a sparse one.
-- **Record which copy won, at the moment you build the list, and have Load consult that record** instead of recomputing freshness on its own. If the two calculations ever disagree, the row shows a cloud badge while Load quietly reads the local copy, or the reverse, and that's a genuinely confusing bug to chase.
-
-*Reading and writing*
-
-- Sync is **passive only**. Never auto-push a fresher local save to the cloud in the background. The freshest copy is simply used for display and Load, and it only reaches the cloud on the player's next explicit Save for that slot. No retry or conflict-resolution machinery required.
-- On Save, write locally first, then try the cloud write. If the cloud write fails, because the player is offline, not logged in, or hit a transient error, but the local write succeeded, still report success to the host game and flag it as local-only (see the cloud-icon badge below, and the required-hook note above). Only report an outright failure when *both* legs failed.
-- On Load, fetch whichever copy the merge selected. If that fetch then fails unexpectedly, because the network dropped between listing and loading, fall back to the other copy if one exists rather than failing the whole Load.
-- When a Load does come from the cloud, write the payload to local storage on the way through, as a write-through cache. A player who goes offline later then still has their last save available.
-- Clearing a slot follows the same dual-write shape as Save: clear locally, clear on the cloud, and only report failure if both legs failed.
+The library provides this, so the component does not have to. Slots are merged against a local copy by [AppState](NewgroundsIO.AppState), and each slot's `source` says which copy is being shown. Read that to decide whether to draw the badge below.
 
 **Cloud-backed indicator:** show a small cloud icon ([cloud_save_icon.svg](assets/icons/cloud_save_icon.svg)) in the upper-right corner of a slot row, inset about 8px from the row's top and right edges, whenever the version currently being shown for that slot is cloud-backed. Leave the icon off entirely when the slot is local-only or genuinely empty, with no placeholder or greyed-out state. The absence of the icon is itself the "local-only" signal, so there's no need for a separate empty-state treatment.
-
----
-
-## Where local-storage resilience belongs
-
-The two patterns above, missed-unlock recovery and the save-slot local fallback, are described in this guide because the prefabs are what makes them visible to a player. They are not really component concerns, though, and building them into a prefab is the wrong call. Two prefabs that each keep their own local save cache will disagree with each other, and a game that uses your library without the prefabs gets none of the resilience at all.
-
-Both belong in the library. Here's how the layers divide up:
-
-**Not Core, and not the models.** Core has one job: turn a Request into a Response that reflects what the gateway actually said. Give it a branch that answers from local storage instead of sending, and a `Response` no longer means "this is what the server told us", which is the property everything downstream is built on. The models are declarative in the same way. Keep both specialized.
-
-**Medal unlock retries belong on [NGIO](NGIO).** It already owns the only background timer in the library, the `KEEP_ALIVE_TIME` ping that [`startKeepAliveTimer()`](NGIO#startkeepalivetimer) drives, so periodic maintenance work already lives there and needs no new machinery. It already exposes the unlock entry point that would be retried. And it needs no change to any model: the pending buffer is a list of ids, which nothing else has to know about. This one is a clean fit.
-
-**Save-slot caching and merging belong on [AppState](NewgroundsIO.AppState).** That's already the cache for save slots, and `setValueFromResult()` is already the merge point, matching incoming slots to cached ones by `id` and updating them in place. Reconciling against a locally-persisted copy is the same operation with one more source. Putting it anywhere else means a second cache that has to be kept honest against the first.
-
-This one does come with a cost worth going in with your eyes open. The `SaveSlot` model describes a *cloud* slot: its `size`, `datetime`, and `url` are the server's. Once a locally-saved copy can win the merge, a `SaveSlot` handed back by `getSaveSlots()` may describe data that has never been to the server, and its `url` will be empty because there's nothing to fetch. So the model needs to say which copy it's describing, whether that's a `source` of cloud or local, or an `isLocalOnly` flag. The prefab needs that value anyway to decide whether to draw the cloud badge, so it isn't overhead invented for the library's benefit. Just be aware it's a change to a generated model, not a free addition.
-
-**Both need somewhere to put bytes.** Sessions already solved this: [AppState](NewgroundsIO.AppState) persists a session id, and a library that doesn't reach for browser APIs directly does it through a small injected storage interface. Generalize that same interface to hold arbitrary keyed data rather than adding a second, separate storage path.
 
 ---
 

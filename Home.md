@@ -212,6 +212,12 @@ Use namespaces or prefixes to avoid naming conflicts. This guide uses dot syntax
 - Uses observer patterns (via `importFromObject()`) to keep data up-to-date without replacing object references
 - Lives at `NewgroundsIO.AppState`
 
+**MedalUnlockQueue**
+- Keeps a durable record of medal unlocks that were requested but never confirmed, and retries them in the background.
+- Records each id before its request goes out, so an unlock survives a dropped connection or a tab closed mid-request.
+- Clears an id once the gateway has ruled on it, whether the answer was yes or no, so only a genuine connectivity failure retries.
+- Lives at `NewgroundsIO.MedalUnlockQueue`
+
 **SessionStatus**
 - Helper class for simplifying the status of a client session.
 - Provides a consistent response model for the `NGIO.checkSession()` method.
@@ -337,11 +343,14 @@ Build from the bottom up instead:
    helper also touches AppState. Both of these reference Core and are referenced by it (they need
    Core for encryption, Core needs them to send and receive), so build them alongside Core rather
    than strictly before it.
-7. **Core** - Depends on ObjectFactory, the generated models, and the serialization helpers for
-   nearly everything. Its constructor also creates an `AppState`, so those two reference each other
-   as well. Most languages handle that fine with a forward declaration or an interface, but don't
-   expect a clean one-then-the-other split between them.
-8. **AppState** - Depends on Core, ObjectFactory, Errors, and SessionStatus.
+7. **Core** and **MedalUnlockQueue** - Core depends on ObjectFactory, the generated models, and the
+   serialization helpers for nearly everything. Its constructor also creates an `AppState`, so those
+   two reference each other as well. Most languages handle that fine with a forward declaration or
+   an interface, but don't expect a clean one-then-the-other split between them. The queue needs the
+   generated models, Errors, and Core, and Core's constructor creates it, so build it here rather
+   than giving it a step of its own.
+8. **AppState** - Depends on Core, ObjectFactory, Errors, and SessionStatus. It also owns the
+   private local save-slot store backing the save slot local fallback, described on its own page.
 9. **NGIO** - The top-level wrapper, and the only class that touches all of the above. Write it last.
 
 ### Class Guides:
@@ -349,6 +358,7 @@ Build from the bottom up instead:
 - **[NewgroundsIO.Core](NewgroundsIO.Core)**
 - **[NewgroundsIO.Errors](NewgroundsIO.Errors)**
 - **[NewgroundsIO.AppState](NewgroundsIO.AppState)**
+- **[NewgroundsIO.MedalUnlockQueue](NewgroundsIO.MedalUnlockQueue)**
 - **[NewgroundsIO.SessionStatus](NewgroundsIO.SessionStatus)**
 - **[NewgroundsIO.HttpRequestHelper](NewgroundsIO.HttpRequestHelper)**
 - **[NewgroundsIO.HttpResponseHelper](NewgroundsIO.HttpResponseHelper)**

@@ -150,6 +150,11 @@ These are properties only used internally by this object.
 - **Type**: Array or List
 - **Default Value**: Empty array or list
 
+### localSaveSlots
+- **Description**: The local mirror of this app's save slots. See **Save slot local fallback** below. Nothing outside this object reaches it: the SaveSlot model goes through `readLocalSlotData()`, `writeLocalSlotData()`, and `clearLocalSlotData()` instead, which keeps the merge in one place.
+- **Type**: A `LocalSaveSlotStore` instance.
+- **Default Value**: A new store, scoped to this app's App ID.
+
 ---
 
 ## Constructor(core)
@@ -170,6 +175,7 @@ Initializes the AppState object and attaches a reference to the related **Core**
 - Set `sessionStorageKey` to a unique value, using the App ID, for example:
   'ngio-saved-session-id-for-<`core.appId`>'
   - **Note**: It is very important for storage keys to contain the App ID! Apps hosted on the same host as other public uploads all tend to write local values to the same space. If you simply called it 'ngio-saved-session-id', every single game using your library would write to the same value, breaking saved sessions across other games.
+- Create the `localSaveSlots` store, scoped by the same App ID for the same reason. See **Save slot local fallback** below.
 
 - Using `sessionStorageKey`, check to see if a session ID has been saved.
   - If so:
@@ -497,16 +503,27 @@ Nothing.
 > changed or a new medal being added, and that calls for re-initializing.
 
 - If the name is "CloudSave.loadSlots":
-  - **If `resultObject` has no `slots` value, stop here.** The call failed. Caching nothing
-    and marking the property loaded anyway would have `hasLoaded('saveSlots')` answering
-    true for data that never arrived.
+  - Reconcile `resultObject`'s `slots` against the local mirror, as described in
+    **Save slot local fallback** below. That step produces the slot list, sets each slot's
+    `source`, and handles a missing `slots` value on its own: a rejected call is the offline
+    or signed-out case the fallback exists for, so it is reconciled like any other rather
+    than dropped.
+  - If reconciling produced no slots at all, stop here. Nothing arrived from either copy, so
+    caching nothing and marking the property loaded anyway would have `hasLoaded('saveSlots')`
+    answering true for data that never came.
   - If the `saveSlots` property hasn't been set yet:
-    - Set the `saveSlots` property to `resultObject`'s `slots` value.
+    - Set the `saveSlots` property to the reconciled list.
     - Call `markLoaded('saveSlots')`.
 
   - Otherwise (see the snapshot note above):
-    - For every slot in `resultObject`'s `slots`, find the cached **SaveSlot** with the same
-      `id` and update it with `importFromObject()`. Do not replace the `saveSlots` array or list.
+    - For every reconciled slot, find the cached **SaveSlot** with the same `id` and update it
+      with `importFromObject()`. Do not replace the `saveSlots` array or list.
+    - Add any reconciled slot whose `id` the cache has never seen, then sort the list by `id`.
+      A first listing made while offline holds only the ids that exist locally, so the cloud's
+      ids arrive later and must not be dropped.
+    - Copy each reconciled slot's `source` onto its cached slot. `source` is not a schema
+      property, so `importFromObject()` does not carry it across, and without this step the
+      cached slot keeps a badge from the previous listing.
 
 - If the name is "CloudSave.loadSlot", "CloudSave.setData" **or** "CloudSave.clearSlot":
 
@@ -658,6 +675,150 @@ Nothing.
    describing a session that no longer exists.
  - Once this has run, `hasSession()` is false, so the next `checkSession()` starts a new session
    on its own rather than retrying the dead one.
+
+---
+
+## Save slot local fallback
+
+A save slot is intended to be stored on the cloud, with a local fallback protecting it from
+network loss and server outages. The cloud copy is the primary one, the local copy is a safety
+net, and each slot's `source` property says which of the two you are currently looking at.
+
+This object already caches save slots and already merges incoming ones by `id`, so deciding
+which of two copies wins is that same job with one more source. It belongs here rather than in
+a UI component: build it into a component and two components each keep their own cache and can
+disagree, while a game that uses the library without those components gets no resilience at all.
+
+**There is no setting to turn this on or off.** Choosing the newer of two copies is safe on its
+own, and a flag would mean most games never get the protection, which is the whole point of
+having it in the library.
+
+### LocalSaveSlotStore
+
+The store owns the local copy and nothing else: keys, App ID scoping, the registry and payload
+split, serialization, corrupt data handling, and datetime stamping. It knows nothing about the
+cloud, about merging, or about which copy is newer. It is private to this object, which is its
+only caller.
+
+Mirror the cloud API's **data** shape, not its transport. The store reads and writes slot data
+synchronously and returns plain slot data rather than model instances: building models goes
+through the object factory and needs `core`, which is this object's job, not the store's. Do not
+give it fake response envelopes or callbacks to make it look more like a gateway call than it is.
+The parallel breaks down in exactly one place, and it is worth knowing about: a cloud slot has a
+`url` to fetch from, and a local-only slot has none, because there is nothing to fetch. A store
+that invented one would send `loadDataRaw()` after a file that does not exist.
+
+Storage rules, all of them load-bearing:
+
+- **Keep the registry and the payloads under separate keys**, one payload key per slot. This
+  mirrors the gateway's own split between `CloudSave.loadSlots`, which returns metadata for every
+  slot, and `CloudSave.loadSlot`, which returns one slot's data. It means writing one slot's
+  payload never rewrites every other slot's metadata.
+- **Scope every key by App ID**, exactly as `sessionStorageKey` does, and for the identical
+  reason: apps on the same host share a storage space, so an unqualified key collides across
+  every game using the library there.
+- **Write the payload before the registry.** If the payload write fails, usually on quota, the
+  registry is not left claiming a slot holds data that was never stored.
+- **Treat unparseable stored data as absent, not fatal.** Return an empty registry and carry on
+  against the cloud.
+- **Report a failed write, do not throw.** Quota limits, private browsing, and storage disabled
+  by the user are all real, and a failed local write is a leg the caller weighs against the cloud
+  leg rather than an error.
+- **Stamp each entry with a `datetime`**, defaulting to now. A fresh save wants that; a
+  write-through cache of a cloud load passes the cloud's own datetime instead, so caching a slot
+  never makes the local copy look newer than the copy it came from.
+
+### The merge
+
+Run this whenever a `CloudSave.loadSlots` result arrives:
+
+- **Build the list across the full slot id range**, meaning every id the cloud returned plus
+  every id present locally, sorted by id. A slot saved while offline exists locally and nowhere
+  else, and still belongs in the list.
+- **Compare the two copies by their ISO 8601 `datetime`, and take the newer one.** The cloud
+  wins ties, since a save that round-tripped is the more complete state, and it wins an
+  unparseable local datetime too.
+- **Record the decision on the slot's `source`,** as `"cloud"` or `"local"`.
+- **Have loading consult that record** rather than working freshness out again for itself. This
+  is the most valuable detail here. If the two calculations ever disagree, a row shows a cloud
+  badge while loading quietly reads the local copy. Since `source` is the same property the UI
+  reads for its badge, there is only one answer and the two cannot drift apart.
+
+### Reading and writing
+
+- **Sync is passive.** Never push a fresher local copy to the cloud on its own. It gets there on
+  the player's next explicit save, and nowhere else.
+- **Dual-write on save and on clear**, local first and then the cloud. If the cloud leg fails
+  while the local leg succeeded, that is still a success, reported with `source` set to
+  `"local"`. Fail only when both legs fail. A player must never be told a save they still have
+  was lost.
+- **Write through to the local copy on a cloud load,** so the same data is there next time the
+  cloud is not.
+
+These three are carried out by the SaveSlot model's own methods. See
+[Model-Generation](Model-Generation), SaveSlot Model.
+
+### readLocalSlotData(id)
+
+#### Purpose:
+Reads one slot's locally mirrored save data.
+
+#### Parameters:
+`id`
+- **Description**: The slot number.
+- **Type**: Number
+- **Required**
+
+#### Returns:
+The stored data as a string, or null if this slot has no local copy.
+
+#### Behavior:
+- Return the store's payload for `id`.
+
+### writeLocalSlotData(id, data, datetime)
+
+#### Purpose:
+Mirrors one slot's save data locally. Used for the local leg of a dual write, and for the
+write-through cache after a cloud load.
+
+#### Parameters:
+`id`
+- **Description**: The slot number.
+- **Type**: Number
+- **Required**
+
+`data`
+- **Description**: The raw save data to store.
+- **Type**: String
+- **Required**
+
+`datetime`
+- **Description**: The ISO 8601 datetime to stamp this copy with. Defaults to now. Pass the cloud's own datetime when caching a cloud load.
+- **Type**: String
+- **Optional**
+
+#### Returns:
+True if the write landed, false if it did not.
+
+#### Behavior:
+- Write the entry through the store and return whether it succeeded.
+
+### clearLocalSlotData(id)
+
+#### Purpose:
+Drops one slot's local copy.
+
+#### Parameters:
+`id`
+- **Description**: The slot number.
+- **Type**: Number
+- **Required**
+
+#### Returns:
+True if the local copy was dropped, false if the write failed.
+
+#### Behavior:
+- Delete the entry through the store and return whether it succeeded.
 
 ---
 

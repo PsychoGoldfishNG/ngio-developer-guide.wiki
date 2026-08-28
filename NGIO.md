@@ -58,6 +58,11 @@ These are set once and never change.
 - **Type**: Integer
 - **Value**: 300
 
+### MEDAL_UNLOCK_RETRY_TIME
+- **Description**: The `retryPendingMedalUnlocks()` function will run once every 30 seconds to re-send medal unlocks that were never confirmed.
+- **Type**: Integer
+- **Value**: 30
+
 ---
 
 ## Read-Only Static Properties
@@ -181,6 +186,7 @@ Nothing.
 - Set its `host` property to `core.appState.host`, or `"N/A"` if that is empty.
 - Call `core.executeComponent(component, null)` to automatically log a new view event.
 - Call `startKeepAliveTimer()` if it has been implemented.
+- Call `startMedalUnlockRetryTimer()` if it has been implemented.
 
 #### Notes:
 - **Re-initializing does nothing, and isn't an error.** Throwing would make `init()` unsafe to call defensively, and drop-in UI components count on being able to call it without knowing whether the host app already did. Warn, so the redundant call shows up in a debug console, then carry on with the existing `core`.
@@ -314,6 +320,32 @@ Nothing.
     - otherwise update `lastKeepAliveTime` to the current date/timestamp.
 
 - Call `sendPing()` to ping the server and keep the session alive.
+
+---
+
+### retryPendingMedalUnlocks()
+**Asynchronous**: No
+
+#### Purpose:
+Re-sends any medal unlock that was requested but never confirmed.
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Call `retryPending()` on the core's medal unlock queue.
+
+#### Notes:
+- That one call is the whole method. All of the behavior lives in
+  [MedalUnlockQueue](NewgroundsIO.MedalUnlockQueue), which decides what is still pending, what is
+  already in flight, and what the gateway has ruled on. This class owns the cadence and nothing
+  else.
+- This mirrors [`keepAlive()`](#keepalive) exactly, including how it is driven.
+  [`startMedalUnlockRetryTimer()`](#startmedalunlockretrytimer) runs it on a timer where the
+  platform has one, and where it does not, developers can call this from their main loop the same
+  way they call `keepAlive()`. It is also safe to call by hand, for instance on an
+  application-level "back online" event.
 
 ---
 
@@ -2183,3 +2215,24 @@ Nothing.
 #### Notes:
 - When this is implemented, the timer is the only thing spacing the pings, so `keepAlive()` needs no throttle of its own and [`lastKeepAliveTime`](#lastkeepalivetime) is unused. Implement one or the other, not both.
 - `init()` calls this automatically when it's present. If you leave it out, tell developers to call `keepAlive()` from their main loop. `keepAlive()` throttles itself using `lastKeepAliveTime`, so calling it every frame is fine.
+
+---
+
+### startMedalUnlockRetryTimer()
+
+#### Purpose:
+Calls `retryPendingMedalUnlocks()` once every `MEDAL_UNLOCK_RETRY_TIME` seconds, so an unlock that
+never reached the gateway is recovered without the game having to ask again. Same shape as
+[`startKeepAliveTimer()`](#startkeepalivetimer) above, and the same platform caveat: if your
+platform has no timers, leave this out and have developers call `retryPendingMedalUnlocks()` from
+their game loop. This should only be called once!
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If a previous retry timer exists, return.
+- Otherwise, create a new timer that executes `retryPendingMedalUnlocks()` every `MEDAL_UNLOCK_RETRY_TIME` seconds.
+
+#### Notes:
+- `init()` calls this automatically when it's present.

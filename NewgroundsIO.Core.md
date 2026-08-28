@@ -378,7 +378,7 @@ takes a component path as a **string** instead of requiring the caller to know t
 which is what lets object models call the API without importing their own component classes.
 
 Every wrapper method on the object models routes through this: `Medal.unlock()`,
-`ScoreBoard.getScores()`, `ScoreBoard.postScore()`, `SaveSlot.setData()`, and `SaveSlot.clear()`.
+`ScoreBoard.getScores()`, `ScoreBoard.postScore()`, `SaveSlot.saveData()`, and `SaveSlot.clearData()`.
 
 #### Parameters:
 `componentPath`
