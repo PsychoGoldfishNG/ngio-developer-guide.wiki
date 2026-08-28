@@ -11,9 +11,9 @@ This guide is intended for:
 - Design and planning discussions
 - Encouraging consistent design across different platforms
 
-## Implementation Goals
+## What This Guide Covers
 
-This guide focuses on **library architecture and design patterns** for implementing Newgrounds.io across different platforms. For API-specific details (component parameters, response formats, encryption algorithms), always refer to the official documentation linked above.
+This guide is about **library architecture and design patterns**: how to structure a Newgrounds.io library so it behaves like the other ones. It is not an API reference. For API-specific details like component parameters, response formats, and encryption algorithms, always refer to the [official Newgrounds.io documentation](https://www.newgrounds.io/help/).
 
 ---
 
@@ -26,35 +26,35 @@ Before you begin, familiarize yourself with these core **Newgrounds.io** concept
 ### Components
 Server-side functions that handle all API operations (medals, scoreboards, cloud saves, etc.). Components are named with two parts: a scope (e.g., `Medal`) and a method (e.g., `unlock`), written as `Medal.unlock`.
 
-**[→ View the complete component list](https://www.newgrounds.io/help/components/)**
+**[View the complete component list](https://www.newgrounds.io/help/components/)**
 
 ### Communication & Request Objects
 All API calls are POST requests sent to the Newgrounds.io gateway. Requests must be formatted as JSON and wrapped in a **Request** object containing your `app_id`, optional `session_id`, and the components to `execute`.
 
-**[→ Learn about communicating with the server](https://www.newgrounds.io/help/communicating-with-the-server/)**
+**[Learn about communicating with the server](https://www.newgrounds.io/help/communicating-with-the-server/)**
 
 ### Object Models
 The API uses structured objects for data exchange including **Request**, **Response**, **Result**, **Session**, **User**, **Medal**, **ScoreBoard**, **SaveSlot**, and **Error** objects.
 
-**[→ View all object model definitions](https://www.newgrounds.io/help/objects/)**
+**[View all object model definitions](https://www.newgrounds.io/help/objects/)**
 
 ### Encryption
-Encryption obfuscates components that modify user accounts (unlocking medals, posting scores, etc.) to prevent cheating. Newgrounds.io supports **AES-128** and **RC4** ciphers with **Base64** or **Hex** encoding.
+Encryption obfuscates components that modify user accounts (unlocking medals, posting scores, etc.) to prevent cheating. Newgrounds.io supports **AES-128** and **RC4** ciphers, with **Base64** or **Hex** encoding.
 
-**Prefer AES-128 with Base64.** It's the stronger cipher, it's natively available on virtually every modern platform (see the JS/TS note below), and it's what new libraries should default to. RC4 is supported only as a fallback for platforms where AES is genuinely unreachable — no crypto library, no acceptable dependency footprint for this one feature — not as an equally-good alternative to reach for by default. (ActionScript 2 is the notable platform that actually needs it — it has no usable AES option.) The obfuscation is there to raise the cost of casual tampering, not to protect secrets; the server validates everything regardless.
+**Use AES-128 with Base64 unless your platform forces your hand.** AES-128 is the stronger cipher, and it comes built into just about every modern platform. RC4 is only there for the rare case where AES genuinely isn't available: no crypto library, and no dependency you're willing to take on for this one feature. ActionScript 2 is the one platform in our own set that really lands in that bucket.
 
-**Platform note for JS/TS/web-facing ports specifically:** RC4 is not part of the WebCrypto spec (`crypto.subtle`) — no browser exposes it — and Node's default OpenSSL 3 provider disables it as a legacy cipher, so `node:crypto` can't reach it either. AES-128-CBC, by contrast, is natively available everywhere via `crypto.subtle`/`node:crypto`'s WebCrypto surface. A web-facing port that wants RC4 anyway has to bundle its own stream-cipher implementation rather than reaching a platform API for it — another reason AES should be the default here, not just the fallback-of-last-resort case.
+If you're targeting JavaScript, TypeScript, or anything else web-facing, the choice is already made for you. RC4 isn't part of the WebCrypto spec (`crypto.subtle`), so no browser exposes it, and Node's OpenSSL 3 provider disables it as a legacy cipher. AES-128-CBC is available natively in both. Using RC4 on those platforms would mean bundling your own implementation of it.
 
-**Prefer Base64 encoding of the encrypted bytes; Hex is a configurable fallback.** Base64 is the standard — more compact, and every platform capable of running a cipher in the first place already has a Base64 encoder. Encoding isn't purely a client-side choice, though: the server has to know which one your app is using to decode what it receives, so switching to Hex means updating that app's encoding setting in your Newgrounds.io project, not just changing a line of client code. Reach for Hex only if your platform genuinely can't produce/consume Base64 cleanly; otherwise, stick with the default.
+Base64 is the default encoding, and Hex is the fallback. Base64 is more compact, and any platform that can run a cipher in the first place already has a Base64 encoder. This isn't purely a client-side decision, though: the server has to know which encoding your app uses so it can decode what you send it. Switching to Hex means updating that setting in your Newgrounds.io project, not just changing a line of your code.
 
-The `encryptionKey` string from your project's API Tools page is itself encoded binary, in whatever encoding that project is set to. Under the Base64 default, decode the key as Base64 before use. If you've switched the project to Hex, the key you're given is Hex-encoded too — decode it as Hex, not Base64. The two settings move together: don't mix a Base64 key with Hex ciphertext encoding or vice versa.
+That same project setting applies to the `encryptionKey` string on your API Tools page. The key is encoded binary, in whatever encoding the project is set to, so decode it as Base64 under the default, or as Hex if you've switched. Don't mix the two.
 
-**[→ Learn about implementing encryption](https://www.newgrounds.io/help/encryption/)**
+**[Learn about implementing encryption](https://www.newgrounds.io/help/encryption/)**
 
 ### Passport & Sessions
 Session IDs link users to the API. The **Newgrounds Passport** system handles user authentication through browser windows, with support for "remember me" functionality that extends sessions from hours to 30 days. Session expirations get reset with every API request containing a valid session ID.
 
-**[→ Learn about Passport authentication](https://www.newgrounds.io/help/passport/)**
+**[Learn about Passport authentication](https://www.newgrounds.io/help/passport/)**
 
 ### Host Domains and Host Sessions
 All of the Event and Referral components log actions by the domain hosting an app.
@@ -86,9 +86,9 @@ unlock(callback, thisArg)
 
 It means: invoke the callback so that its `this` / `self` is `thisArg` (e.g. `callback.call(thisArg, ...)` in JavaScript).
 
-**This guide's examples use `thisArg` because that's what a language like ActionScript 2 (which has no `Function.prototype.bind`) needs to carry scope into a callback.** If your target language has proper scoping — closures, arrow functions, bound method references — and you don't need `thisArg`, there's no obligation to carry the parameter forward just to match the signature shown here. Drop it, or keep it as an optional trailing parameter for callers who still want it; either is fine. The point of documenting the convention is so you recognize it when you see it in the guide's examples, not so every port is bound to reproduce it.
+The examples here use `thisArg` because a language like ActionScript 2 has no other way to carry scope into a callback... no closures, no `Function.prototype.bind`, nothing. If your language handles scope on its own with closures, arrow functions, or bound method references, there's no obligation to carry the parameter forward just to match the signatures shown here. Drop it, or leave it in as an optional trailing parameter for callers who still want it. Either is fine. It's documented so you recognize it when you see it in the examples, not because every port has to reproduce it.
 
-It goes on the **method**, never in the callback's own parameter list. Callback signatures are `(value, error)` — see below.
+The parameter goes on the **method**, never in the callback's own parameter list. Callback signatures are `(value, error)`, covered next.
 
 **Callback shape**
 
@@ -98,9 +98,9 @@ Most callbacks receive `(value, error)`, with `error` null on success:
 unlock(function(medal, error) { ... }, this)
 ```
 
-Check `error` first when it is present. Most methods hand back a value on both paths — `Medal.unlock` returns the medal whether or not the server accepted it — so the value being non-null is **not** a success signal. `error` is the reliable one on those methods.
+Always check `error` first. Most methods hand back a value on both paths (`Medal.unlock` gives you the medal whether or not the server accepted it), so getting a non-null value back does **not** mean the call succeeded. `error` is the reliable signal.
 
-A few methods intentionally use different callback shapes (for example `(error)`-only or a single status object). Those are called out on their own pages and should be followed as documented.
+A few methods intentionally use a different callback shape, like `(error)` on its own, or a single status object. Those are called out on their own pages, and you should follow them as documented.
 
 **A worked example**
 
@@ -128,11 +128,11 @@ MedalToast.prototype.onAwarded = function (medal, error) {
 };
 ```
 
-Call `medal.unlock(this.onAwarded)` without the second argument and `onAwarded` runs with no `this` — `this.hud` throws. In a language with no closures and no `bind` (such as ActionScript 2), `thisArg` is the only way to get the instance back into the callback. That is the entire reason the parameter exists.
+Call `medal.unlock(this.onAwarded)` without that second argument and `onAwarded` runs with no `this` at all, so `this.hud` throws. In a language with no closures and no `bind`, `thisArg` is the only way to get the instance back into the callback. That's the entire reason the parameter exists.
 
 **Promises**
 
-If your platform's standard async pattern is **Promises**, have the wrapper return one instead of taking `(callback, thisArg)`. The `thisArg` parameter disappears — `async` methods and arrow functions close over `this` for free:
+If your platform's standard async pattern is **Promises**, have the wrapper return one instead of taking `(callback, thisArg)`. The `thisArg` parameter disappears, since `async` methods and arrow functions close over `this` for free:
 
 ```js
 class MedalToast {
@@ -144,7 +144,7 @@ class MedalToast {
     async award(medal) {
         try {
             await medal.unlock();          // resolves with the medal
-            this.shown.push(medal.id);     // `this` via closure — no thisArg
+            this.shown.push(medal.id);     // `this` via closure, no thisArg
             this.hud.popToast(`${medal.name} unlocked!`);
         } catch (error) {
             this.hud.log(`Couldn't unlock ${medal.name}: ${error.message}`);
@@ -159,21 +159,21 @@ Translating the callback contract to a Promise:
 |---|---|
 | `callback(value, null)` on success | `resolve(value)` |
 | `callback(value, error)` on failure | `reject(error)` |
-| trailing `thisArg` | drop it — closures carry scope |
+| trailing `thisArg` | drop it, closures carry scope |
 | method returns nothing | method returns `Promise<value>` |
 
-One wrinkle to decide deliberately: several methods (`Medal.unlock()`, `ScoreBoard.postScore()`) hand back a **value on the failure path too** — the same medal instance, with `unlocked` still `false`. A Promise port has to pick one rule and apply it everywhere:
+There's one decision you'll want to make up front. Several methods (`Medal.unlock()`, `ScoreBoard.postScore()`) hand back a value on the failure path too: the same medal instance, with `unlocked` still `false`. A Promise only carries one of those, so pick a rule and apply it everywhere:
 
-- **Reject on error (recommended).** Idiomatic, and `try/catch` stays readable. If a caller needs the partial value from a failed call, attach it to the rejection — `const e = new Error(error.message); e.medal = medal; reject(e);`
-- **Always resolve with `{ value, error }`.** Keeps both, but now every caller branches on `error` by hand — the exact ergonomic cost Promises exist to remove. Only do this if you have a specific reason.
+- **Reject on error (recommended).** This is the idiomatic choice, and it keeps `try/catch` readable. If a caller needs the partial value from a failed call, attach it to the rejection: `const e = new Error(error.message); e.medal = medal; reject(e);`
+- **Always resolve with `{ value, error }`.** You keep both, but now every caller has to branch on `error` by hand, which is the exact chore Promises exist to remove. Only do this if you have a specific reason.
 
-Whichever you choose, make every method in the library follow it, so callers learn the rule once.
+Whichever you choose, make every method in the library follow it, so callers only have to learn the rule once.
 
 ---
 
 ## Library Architecture
 
-This guide follows a recommended structure to ensure consistency across implementations, making it easier for developers to transition between platforms.
+This guide follows a recommended structure, so implementations stay consistent and developers can move between platforms without relearning everything.
 
 ### Namespacing
 Use namespaces or prefixes to avoid naming conflicts. This guide uses dot syntax with a top-level `NewgroundsIO` namespace:
@@ -182,13 +182,13 @@ Use namespaces or prefixes to avoid naming conflicts. This guide uses dot syntax
 - **NewgroundsIO.models.components** - Component definitions organized by scope (e.g., `NewgroundsIO.models.components.Medal.unlock`)
 - **NewgroundsIO.models.results** - Result objects matching component structure (e.g., `NewgroundsIO.models.results.Medal.unlockResult`)
 
-**The `Result` suffix on result classes is required**, because the component and its result would otherwise be the same symbol in the same scope. The suffix applies to the class and file name only — the model still reports its `objectName` as the bare component path, `"Medal.unlock"`, which is what result dispatch matches on:
+**The `Result` suffix on result classes is required**, because a component and its result would otherwise be the same symbol in the same scope. The suffix applies to the class and file name only. The model still reports its `objectName` as the bare component path, `"Medal.unlock"`, which is what result dispatch matches on:
 
 | | value |
 |---|---|
 | class / file name | `unlockResult` |
 | namespace | `NewgroundsIO.models.results.Medal` |
-| `objectName` | `"Medal.unlock"` — **no** suffix |
+| `objectName` | `"Medal.unlock"`, **no** suffix |
 | `objectType` | `"result"` |
 
 ### Core Classes
@@ -226,12 +226,12 @@ Use namespaces or prefixes to avoid naming conflicts. This guide uses dot syntax
 
 **HttpRequestHelper**
 - Serialization helper that builds the plain gateway request object from a **Request** model, encrypting any secure components at send time.
-- Keeps wire-format and encryption logic out of the `Request` and `Execute` models — neither carries a serialization override.
+- Keeps wire-format and encryption logic out of the `Request` and `Execute` models, so neither one needs a serialization override.
 - Lives at `NewgroundsIO.HttpRequestHelper`
 
 **HttpResponseHelper**
-- Serialization helper that turns a decoded gateway reply into a populated **Response** — its own fields, one typed result model per component, and an `AppState` sync.
-- A four-step job with a load-bearing order that can't be expressed as an `importFromObject()` override, which is why it lives outside the model.
+- Serialization helper that turns a decoded gateway reply into a populated **Response**: its own fields, one typed result model per component, and an `AppState` sync.
+- It's a four-step job, and the steps have to happen in a specific order, which is more than an `importFromObject()` override can express. That's why it lives outside the model.
 - Lives at `NewgroundsIO.HttpResponseHelper`
 
 
@@ -262,14 +262,14 @@ Some models will also require additional methods relating to actions that can be
 **Object Factory**
 - Creates model instances from server response data
 - Simplifies deserialization of JSON responses
-- Not optional in practice: `Core` looks up types by a runtime string (e.g. the `"Medal"` in `castToExpectedType`, or `"Medal.unlock"` in a component call), and the factory is the only thing that turns that string into an instance without hand-maintained lookup tables scattered across every model. See [Model Generation](Model-Generation).
+- Not really optional: `Core` looks up types by a string it only has at runtime (the `"Medal"` in `castToExpectedType`, or the `"Medal.unlock"` in a component call), and the factory is what turns that string into an instance. Skip it and you're hand-maintaining lookup tables scattered across every model. See [Model Generation](Model-Generation).
 
 **Dependencies**
-Ensure your environment supports or provide libraries for:
+Your environment needs to support (or you'll need to provide libraries for):
 - HTTPS network requests, either using Form Data via POST, or using the JavaScript Fetch API
 - JSON encoding/decoding
-- AES-128 or RC4 encryption — prefer AES-128; fall back to RC4 only if AES is genuinely unreachable on your platform. On a JS/TS/web-facing platform, only AES-128 is reachable via native crypto (`crypto.subtle`/`node:crypto`) — RC4 needs a bundled implementation, since it's absent from WebCrypto and disabled by default in modern OpenSSL.
-- Base64 or Hexadecimal encoding — prefer Base64 (see Encryption above); Hex is a fallback that requires a matching project-level setting
+- AES-128 or RC4 encryption. Prefer AES-128, and fall back to RC4 only if AES is genuinely unreachable on your platform. On anything web-facing, only AES-128 is reachable through native crypto (`crypto.subtle`/`node:crypto`); RC4 would need a bundled implementation.
+- Base64 or Hexadecimal encoding. Prefer Base64 (see Encryption above). Hex is a fallback that requires a matching project-level setting.
 
 ---
 
@@ -277,7 +277,7 @@ Ensure your environment supports or provide libraries for:
 
 We have provided guides for how each class should be structured and function. These are written in plain English, which you will need to translate into your chosen language.
 
-In the [NodeJS generator tool](https://github.com/PsychoGoldfishNG/ngio-object-model-generator), there are scripts to generate psuedo-code files that mirror these guides, as well as psuedo-code templates for automatically building all of the **Object**, **Component** and **Result** models.
+In the [NodeJS generator tool](https://github.com/PsychoGoldfishNG/ngio-object-model-generator), there are scripts to generate pseudo-code files that mirror these guides, as well as pseudo-code templates for automatically building all of the **Object**, **Component** and **Result** models.
 
 Whenever possible, class files should be saved in paths matching their namespace. For example, if this was a JavaScript project, and all of my classes were going to be in a `newgrounds-io-js` directory, my file structure would look something like:
 
@@ -300,64 +300,65 @@ Whenever possible, class files should be saved in paths matching their namespace
 
 Note where the base classes sit: **directly under `NewgroundsIO/`, not inside `models/`.**
 
-That split is a working rule, not a taxonomy preference. Everything under `models/`
-is generated output — the generator owns that directory outright and can delete and
-rebuild it without destroying hand-written work. Put a base class in there and that
-guarantee is gone, because now the directory holds some files you must never lose.
-Anything hand-written lives above `models/`.
+That split is a working rule, not a filing preference. Everything under `models/` is generated
+output. The generator owns that directory outright, and it needs to be able to delete and rebuild
+the whole thing without destroying any hand-written work. Put a base class in there and you've
+lost that, because now the directory holds files you can never afford to lose. Anything
+hand-written lives above `models/`.
 
-Note also that the result file is `unlockResult.js`, not `unlock.js` — result classes
-take a `Result` suffix so they don't collide with the component of the same name. The
-suffix is on the class and file name only; the model still reports its `objectName` as
-the bare component path, `"Medal.unlock"`. See [Model Generation](Model-Generation).
+Note also that the result file is `unlockResult.js`, not `unlock.js`. Result classes take a
+`Result` suffix so they don't collide with the component of the same name. The suffix is on the
+class and file name only; the model still reports its `objectName` as the bare component path,
+`"Medal.unlock"`. See [Model Generation](Model-Generation).
 
 Always aim to use the best practices for your target platform, but do your best to stick to the spirit of these conventions.
 
 ### Recommended Build Order
 
-The class guides below are ordered by role — **Core** is the hub, so it reads first — not by
-build order. Implementing them in that order is a dead end: **Core** reaches for `ObjectFactory`
-and the generated models on nearly every method (building `Request`/`Response`/`Execute`,
-dispatching results), none of which exist yet if you start there. Build bottom-up instead:
+The class guides below are listed by role, with **Core** first because it's the hub everything
+else talks to. That's a reading order, not a build order. Start with **Core** and you'll stall
+immediately: nearly every one of its methods reaches for `ObjectFactory` and the generated models
+to build `Request`/`Response`/`Execute` objects and dispatch results, and none of that exists yet.
+Build from the bottom up instead:
 
-1. **Errors** — no dependencies. Every other class below calls into it for error codes and messages.
-2. **BaseObject** — the foundation every model extends; depends only on Errors.
-3. **BaseComponent** and **BaseResult** — extend BaseObject and use Errors for session/validation
-   failures. Order between these two doesn't matter.
+1. **Errors** - No dependencies. Every other class below calls into it for error codes and messages.
+2. **BaseObject** - The foundation every model extends. Depends only on Errors.
+3. **BaseComponent** and **BaseResult** - Both extend BaseObject and use Errors for session and
+   validation failures. The order between these two doesn't matter.
 4. **Generated models** (`models/objects`, `models/components`, `models/results`) and
-   **ObjectFactory** — run the [model generator](Model-Generation) against the schema once the
-   base classes exist; it produces these together. Translating by hand instead? Write ObjectFactory
-   first, as three lookup switches over the schema, rather than scattering direct constructor calls
-   through fifty model files.
-5. **SessionStatus** — a small, standalone helper, but its `user` and `error` properties are typed
+   **ObjectFactory** - Run the [model generator](Model-Generation) against the schema once the
+   base classes exist, and it produces all of these together. If you're translating by hand
+   instead, write ObjectFactory first, as three lookup switches over the schema. The alternative
+   is scattering direct constructor calls through fifty model files.
+5. **SessionStatus** - A small, standalone helper, but its `user` and `error` properties are typed
    against the generated `User` and `Error` models, so it needs step 4 done first.
-6. **HttpRequestHelper** and **HttpResponseHelper** — the serialization helpers. They need the
+6. **HttpRequestHelper** and **HttpResponseHelper** - The serialization helpers. They need the
    generated `Request`/`Execute`/`Response` models, the object factory, and Errors. The response
-   helper also touches AppState, and both are mutually referential with Core (they need Core for
-   encryption; Core needs them to send and receive), so build them alongside Core rather than
-   strictly before it.
-7. **Core** — depends on ObjectFactory, the generated models, and the serialization helpers for
-   nearly everything. Its constructor also creates an `AppState`, so the two are mutually
-   referential; most languages handle that fine via a forward declaration or interface, but don't
+   helper also touches AppState. Both of these reference Core and are referenced by it (they need
+   Core for encryption, Core needs them to send and receive), so build them alongside Core rather
+   than strictly before it.
+7. **Core** - Depends on ObjectFactory, the generated models, and the serialization helpers for
+   nearly everything. Its constructor also creates an `AppState`, so those two reference each other
+   as well. Most languages handle that fine with a forward declaration or an interface, but don't
    expect a clean one-then-the-other split between them.
-8. **AppState** — depends on Core, ObjectFactory, Errors, and SessionStatus.
-9. **NGIO** — the top-level wrapper, and the only class that touches all of the above. Write it last.
+8. **AppState** - Depends on Core, ObjectFactory, Errors, and SessionStatus.
+9. **NGIO** - The top-level wrapper, and the only class that touches all of the above. Write it last.
 
 ### Class Guides:
 
-- **[NewgroundsIO.Core](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.Core)**
-- **[NewgroundsIO.Errors](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.Errors)**
-- **[NewgroundsIO.AppState](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.AppState)**
-- **[NewgroundsIO.SessionStatus](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.SessionStatus)**
-- **[NewgroundsIO.HttpRequestHelper](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.HttpRequestHelper)**
-- **[NewgroundsIO.HttpResponseHelper](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.HttpResponseHelper)**
-- **[NewgroundsIO.BaseObject](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.BaseObject)**
-- **[NewgroundsIO.BaseComponent](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.BaseComponent)**
-- **[NewgroundsIO.BaseResult](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NewgroundsIO.BaseResult)**
-- **[NGIO](https://github.com/PsychoGoldfishNG/ngio-developer-guide/wiki/NGIO)**
+- **[NewgroundsIO.Core](NewgroundsIO.Core)**
+- **[NewgroundsIO.Errors](NewgroundsIO.Errors)**
+- **[NewgroundsIO.AppState](NewgroundsIO.AppState)**
+- **[NewgroundsIO.SessionStatus](NewgroundsIO.SessionStatus)**
+- **[NewgroundsIO.HttpRequestHelper](NewgroundsIO.HttpRequestHelper)**
+- **[NewgroundsIO.HttpResponseHelper](NewgroundsIO.HttpResponseHelper)**
+- **[NewgroundsIO.BaseObject](NewgroundsIO.BaseObject)**
+- **[NewgroundsIO.BaseComponent](NewgroundsIO.BaseComponent)**
+- **[NewgroundsIO.BaseResult](NewgroundsIO.BaseResult)**
+- **[NGIO](NGIO)**
 
 For information about generating individual **Object**, **Component** and **Result** models, see [Model Generation](Model-Generation)
 
 ### Design Guides
 
-- **[Component Design Guide](Component-Design-Guide)** — visual guidance, colors, fonts, and assets for building medal popups, scoreboards, save managers, and other UI prefabs in the Classic and Modern styles.
+- **[Component Design Guide](Component-Design-Guide)** - Visual guidance, colors, fonts, and assets for building medal popups, scoreboards, save managers, and other UI prefabs in the Classic and Modern styles.

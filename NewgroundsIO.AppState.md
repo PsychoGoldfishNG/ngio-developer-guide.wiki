@@ -26,17 +26,17 @@ It is intended for:
 
 ## Where it sits
 
-`AppState` is [Core](NewgroundsIO.Core)'s local cache of server data — medals, scoreboards,
-save slots, the session, gateway metadata. `Core` creates one in its constructor and calls
-`setValueFromResult()` as responses arrive;
-[HttpResponseHelper](NewgroundsIO.HttpResponseHelper) routes result data through it;
-[NGIO](NGIO)'s `get…` / `load…` methods read and refresh it. It produces
+`AppState` is [Core](NewgroundsIO.Core)'s local cache of server data: medals, scoreboards,
+save slots, the session, and gateway metadata. `Core` creates one in its constructor and calls
+`setValueFromResult()` as responses arrive.
+[HttpResponseHelper](NewgroundsIO.HttpResponseHelper) routes result data through it, and
+[NGIO](NGIO)'s `get` and `load` methods read and refresh it. It also produces
 [SessionStatus](NewgroundsIO.SessionStatus) snapshots and raises
 [Errors](NewgroundsIO.Errors) codes.
 
-Build order: step 8 — see [Home → Recommended Build Order](Home#recommended-build-order).
-Depends on `Core`, the object factory, `Errors` and `SessionStatus`. Mutually referential with
-`Core` (its constructor builds one), so neither lands strictly before the other.
+Build order: step 8. See [Home: Recommended Build Order](Home#recommended-build-order).
+It depends on `Core`, the object factory, `Errors`, and `SessionStatus`. `Core`'s constructor
+builds one of these, so the two reference each other and neither lands strictly before the other.
 
 ---
 
@@ -74,11 +74,11 @@ These properties can be read and modified by other scripts.
 ## Read-only Properties
 These are properties other scripts can access but should not modify directly. They are populated from server results via `setValueFromResult()`.
 
-> **`session` is the exception.** It is genuinely mutable, and the library writes to it from
-> several places: `Core`'s session-id setter assigns `session.id`, `clearSession()` and
-> `invalidateSession()` reset it, and a successful `App.checkSession` / `App.startSession` result
-> sets `session.verified` (through `setValueFromResult()`). Treat the rest of the list as
-> read-only; treat `session` as shared state that several parts of the library update.
+> **`session` is the exception.** It really is mutable, and the library writes to it from several
+> places. `Core`'s session-id setter assigns `session.id`, `clearSession()` and
+> `invalidateSession()` both reset it, and a successful `App.checkSession` or `App.startSession`
+> result sets `session.verified` (by way of `setValueFromResult()`). Treat the rest of the list
+> as read-only, and treat `session` as shared state that several parts of the library update.
 
 ### host
 - **Description**: The domain hosting this app if it is running in a web browser, or "N/A" if unknown.
@@ -113,7 +113,7 @@ These are properties other scripts can access but should not modify directly. Th
 - **Description**: Is set to true if the local version sent to the server doesn't match the version set in the Newgrounds project.
 - **Type**: Boolean
 - **Default Value**: false
-- **Note**: This flag only carries meaning once the developer using the library has both defined a version in their Newgrounds project's "Version Control" settings *and* passed that build to `core.buildVersion`. If the project has no version configured, `core.buildVersion` should be left null — the server compares the two, and sending a build version with nothing to compare it against can set this flag to `true` for a deprecation that isn't real.
+- **Note**: This flag only means anything once the developer using the library has both defined a version in their Newgrounds project's "Version Control" settings *and* passed that build to `core.buildVersion`. If the project has no version configured, leave `core.buildVersion` null. The server compares the two values, and sending a build version with nothing to compare it against can set this flag to `true` for a deprecation that isn't real.
 
 ### hostApproved
 - **Description**: Is set to false if the site hosting this app isn't allowed in the Newgrounds project settings.
@@ -178,7 +178,7 @@ Initializes the AppState object and attaches a reference to the related **Core**
     - Check if this app is hosted on the web. If so:
       - Attempt to extract the `ngio_session_id` parameter in the hosted URL's query string. If this value exists:
         - Save it to the `id` property of our `session` model.
-        - **Also** save it to the `preauthenticatedId` property of the same model. Both are set — they are not alternatives. `isPreauthenticated()` compares them, and that comparison is what distinguishes a session handed to the app by its host page (a player already signed in on Newgrounds, who should not be shown a login prompt) from one the app started itself. Set only `id` and the app prompts a player who is already logged in.
+        - **Also** save it to the `preauthenticatedId` property of the same model. You set both of them; they aren't alternatives. `isPreauthenticated()` compares the two, and that comparison is what tells apart a session handed to the app by its host page (a player already signed in on Newgrounds, who shouldn't be shown a login prompt) from one the app started for itself. Set only `id` and the app ends up prompting a player who is already logged in.
 
 - Check if this app is running in a web browser. If so:
   - Check the URL to see how this is hosted. (The host URL will start with **http** for web hosted, and **file** if running locally).
@@ -197,7 +197,7 @@ These are methods other scripts can access.
 #### Purpose:
 Loads requested state data from the server in a single request.
 
-**Note**: `saveSlots` and `medalScore` are session-gated. Called before obtaining a session with an attached user, the gateway *refuses those components individually* while the request around them succeeds — so the callback receives an `error` (code 102 with no session at all, code 110 with a guest session), not an empty result. `medals` still loads, but without unlock status. See the Behavior section: reporting this as "no saves" rather than "not signed in" is the failure mode the three-level check exists to prevent.
+**Note**: `saveSlots` and `medalScore` are session-gated. If you call for them before you have a session with a user attached, the gateway refuses those components *individually*, while the request wrapped around them still succeeds. So the callback gets an `error` (code 102 when there's no session at all, code 110 with a guest session), rather than an empty result. `medals` still loads, but with no unlock status on any of them. Reporting that situation as "no saves" instead of "not signed in" is exactly the failure the three-level check in the Behavior section is there to prevent.
 
 #### Parameters:
 `propertyNames`
@@ -249,29 +249,29 @@ Nothing. Results are delivered through the callback.
 
   - Set an `error` value to null.
 
-  - **A request can fail at three independent levels, and all three have to be checked.** Checking only one of them reports a failed load as a successful empty one. Every `error` you set below is a **`NewgroundsIO.models.objects.Error`** model — the same type the gateway sends, and the same type [`NewgroundsIO.Errors.getError()`](NewgroundsIO.Errors) returns. It is never a bare string or an ad-hoc object. Two of its fields matter here: `code` (an integer, one of the `NewgroundsIO.Errors` constants) and `message` (a string); `getError(code)` fills both in from the code table for you.
+  - **A request can fail at three separate levels, and you have to check all three.** Check only one and a failed load gets reported as a successful empty one. Every `error` you set below is a **`NewgroundsIO.models.objects.Error`** model, which is the same type the gateway sends and the same type [`NewgroundsIO.Errors.getError()`](NewgroundsIO.Errors) returns. It's never a bare string or a one-off object. Two of its fields matter here: `code` (an integer, one of the `NewgroundsIO.Errors` constants) and `message` (a string). `getError(code)` fills both in from the code table for you.
 
-    - **Transport** — no response object at all. Nothing reached the gateway, or nothing came back.
+    - **Transport**: no response object at all. Either nothing reached the gateway, or nothing came back.
       - Set the `error` value to a fresh `NewgroundsIO.Errors.getError(NewgroundsIO.Errors.INVALID_RESPONSE)`.
 
-    - **Envelope** — the response has an `error` property, or its `success` is not true. The request as a whole was rejected and no component ran.
-      - Set the `error` value to the response's own `error` property, unchanged. The response parser has already cast it into an `Error` model — pass that model straight through; do not copy its `code`/`message` into a new one. If `success` is not true but `error` is somehow absent, fall back to `getError(NewgroundsIO.Errors.INVALID_RESPONSE)`.
+    - **Envelope**: the response has an `error` property, or its `success` is not true. The request as a whole was rejected, and no component ran.
+      - Set the `error` value to the response's own `error` property, unchanged. The response parser has already cast it into an `Error` model, so pass that model straight through instead of copying its `code` and `message` into a new one. If `success` is not true but `error` is somehow missing, fall back to `getError(NewgroundsIO.Errors.INVALID_RESPONSE)`.
 
-    - **Component** — the response succeeded, but an individual result inside it did not. This is the ordinary shape of "you are not logged in": a request for `saveSlots` or `medalScore` without a session returns `{"success":true,"result":[{"component":"CloudSave.loadSlots","data":{"success":false,"error":{"code":110,...}}}]}`.
-      - Set the `error` value to `firstResultError(response)` (spec below). It returns the first failed component's `error` model, or null if every component succeeded.
+    - **Component**: the response succeeded, but an individual result inside it didn't. This is the ordinary shape of "you are not logged in". A request for `saveSlots` or `medalScore` without a session comes back as `{"success":true,"result":[{"component":"CloudSave.loadSlots","data":{"success":false,"error":{"code":110,...}}}]}`.
+      - Set the `error` value to `firstResultError(response)`, specced below. It returns the first failed component's `error` model, or null if every component succeeded.
 
   - Fire the `callback` using this **AppState** instance, and the `error` value (or null if no value) as parameters.
 
-> **Why `resultList`, and never the scalar `result`, here.** `loadData` builds its request by queuing components and calling `core.executeQueue()`, which always sends the queue as an execute **list** — even when you asked for a single property. The gateway mirrors that shape, so the response in this callback always carries its results as `resultList` (an array or list; a single entry is normal and expected). The scalar `result` shape only comes back from `core.executeComponent()`, which `loadData` never calls.
+> **Why `resultList` here, and never the scalar `result`.** `loadData` builds its request by queuing components and calling `core.executeQueue()`, which always sends the queue as an execute **list**, even when you only asked for a single property. The gateway mirrors that shape back, so the response in this callback always carries its results as `resultList`. That's an array or list, and a single entry in it is normal. The scalar `result` shape only ever comes back from `core.executeComponent()`, which `loadData` never calls.
 
-> **Partial failure is not total failure.** The components that *did* succeed are still cached, so `hasLoaded()` reports which properties actually arrived. `loadData`'s callback carries just one `error` — narrowed down by `firstResultError()` — but `resultErrors()` returns the whole set, one `{component, error}` pair per failed component, for a caller that needs to act on each.
+> **Partial failure is not total failure.** The components that *did* succeed are still cached, so `hasLoaded()` will tell you which properties actually arrived. `loadData`'s callback only carries one `error`, narrowed down by `firstResultError()`, but `resultErrors()` gives you the whole set: one `{component, error}` pair per failed component, for a caller that needs to act on each of them.
 
 ---
 
 ### resultErrors(response)
 
 #### Purpose:
-Lists every component inside an otherwise-successful `response` that reported a failure of its own. One request can carry several components, so "did it work?" is a question *per component* — a caller told only that "something failed" cannot tell whether to retry, prompt for a login, or carry on with the parts that loaded.
+Lists every component inside an otherwise-successful `response` that reported a failure of its own. One request can carry several components, so "did it work?" is really a question *per component*. A caller who's only been told that "something failed" has no way to know whether to retry, prompt for a login, or just carry on with the parts that did load.
 
 Safe to call directly on any `NewgroundsIO.models.objects.Response`, including one returned by `core.executeComponent()`.
 
@@ -282,14 +282,14 @@ Safe to call directly on any `NewgroundsIO.models.objects.Response`, including o
 - **Required**
 
 #### Returns:
-An array or list of `{component, error}` pairs — `component` is the dotted component path (e.g. `"CloudSave.loadSlots"`), `error` is a `NewgroundsIO.models.objects.Error` model. Empty when every component succeeded, **and** when the response never got far enough to carry components (it is null, or its `success` is not true) — transport and envelope failures are the caller's to handle, not this method's.
+An array or list of `{component, error}` pairs. `component` is the dotted component path (e.g. `"CloudSave.loadSlots"`), and `error` is a `NewgroundsIO.models.objects.Error` model. It comes back empty when every component succeeded, **and also** when the response never got far enough to carry components at all (it's null, or its `success` is not true). Transport and envelope failures are the caller's to handle, not this method's.
 
 #### Behavior:
 - Start with an empty array or list.
 - If `response` is null or its `success` is not true, return the empty array or list.
-- Collect the results: use `resultList` if it is set, otherwise the scalar `result` as a one-item array or list, otherwise nothing. `loadData` always produces `resultList`; a single-component response from `executeComponent()` uses `result` — read whichever is populated.
+- Collect the results: use `resultList` if it's set, otherwise the scalar `result` as a one-item array or list, otherwise nothing. `loadData` always produces `resultList`, while a single-component response from `executeComponent()` uses `result`. Read whichever one is populated.
 - For each result, skipping any that are null:
-  - If its `success` is not true, append a `{component, error}` pair — the result's own `error`, or `NewgroundsIO.Errors.getError(NewgroundsIO.Errors.INVALID_RESPONSE)` if it reports failure without one. Test `success`, not `error`: a refused component is not obliged to carry an error object, and testing only `error` lets that case through as a success.
+  - If its `success` is not true, append a `{component, error}` pair. Use the result's own `error`, or `NewgroundsIO.Errors.getError(NewgroundsIO.Errors.INVALID_RESPONSE)` if it reports a failure without one. Test `success`, not `error`. A refused component isn't obliged to carry an error object, so testing only `error` lets that case slip through as a success.
 - Return the array or list.
 
 ---
@@ -297,7 +297,7 @@ An array or list of `{component, error}` pairs — `component` is the dotted com
 ### firstResultError(response)
 
 #### Purpose:
-Returns the first component-level failure in a `response`, or null if every component succeeded. A thin wrapper over `resultErrors()` that lets a `(value, error)` callback — `loadData`'s, and anything built on it — keep that shape instead of having to take an array or list.
+Returns the first component-level failure in a `response`, or null if every component succeeded. It's a thin wrapper over `resultErrors()`, and it exists so that a `(value, error)` callback (`loadData`'s, and anything built on top of it) can keep that shape instead of having to accept an array or list.
 
 #### Parameters:
 `response`
@@ -363,7 +363,7 @@ A `NewgroundsIO.SessionStatus` object.
   - If `session` has an `error` value:
     - If the `code` value of the `error` is `NewgroundsIO.Errors.EXPIRED_SESSION`:
       - Run the `onSessionCleared()`.
-      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.EXPIRED`. (The server rejected this session id outright. Report `EXPIRED` rather than a generic `ERROR`, so the caller can tell "start over" apart from "something broke")
+      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.EXPIRED`. (The server rejected this session id outright. Report `EXPIRED` here rather than a generic `ERROR`, so the caller can tell "start over" apart from "something broke")
       - Return `sessionStatus`.
 
     - If the `code` value of the `error` is `NewgroundsIO.Errors.CANCELLED_SESSION`:
@@ -382,12 +382,12 @@ A `NewgroundsIO.SessionStatus` object.
       - Return `sessionStatus`.
 
   - If `session.isPreauthenticated()` is true:
-      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.SESSION_ID_PROVIDED`. (The id was supplied externally — typically by a Newgrounds.com embed — and hasn't been validated yet)
+      - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.SESSION_ID_PROVIDED`. (The id was supplied externally, usually by a Newgrounds.com embed, and hasn't been validated yet)
       - Return `sessionStatus`.
 
-      > This branch must come **before** the `passport_url` check below. A pre-authenticated
-      > session has no passport URL yet, so without it the app would report `UNVERIFIED` and
-      > prompt an already-authenticated player to log in.
+      > This branch has to come **before** the `passport_url` check below. A pre-authenticated
+      > session doesn't have a passport URL yet, so putting it later means the app reports
+      > `UNVERIFIED` and prompts an already-authenticated player to log in.
 
   - If the `passport_url` value of `session` is not set:
       - Set the `status` value of `sessionStatus` to `NewgroundsIO.SessionStatus.UNVERIFIED`. (We have a session ID, but haven't verified it with `App.checkSession`)
@@ -427,14 +427,14 @@ Nothing.
    - Call `markLoaded('gatewayVersion')`.
     
 - If the name is "App.checkSession" or "App.startSession"
-  - If `resultObject` has no `session` value, stop here. A rejected check/start call still
-    reaches this method with no `session` payload, and the existing cached session (if any)
-    must be left exactly as it was — falling through with no guard would either throw
-    (nothing to update, on a first check) or incorrectly mark a stale, untouched session
-    `verified` based on old state.
+  - If `resultObject` has no `session` value, stop here. A rejected check or start call still
+    reaches this method, just with no `session` payload, and the existing cached session (if
+    there is one) has to be left exactly as it was. Falling through without this guard either
+    throws, because there's nothing to update on a first check, or wrongly marks a stale,
+    untouched session as `verified` based on old state.
   - If the `session` property hasn't been set yet:
     - Set `session` to the `resultObject`'s `session` property.
-    - **Do not call `markLoaded('session')`.** `'session'` is not in `dataProperties`, and `markLoaded` throws on any name outside that list. Session readiness is tracked by the session model's own `verified` flag, not by the loaded-data list.
+    - **Do not call `markLoaded('session')`.** `'session'` isn't in `dataProperties`, and `markLoaded` throws on any name outside that list. Session readiness is tracked by the session model's own `verified` flag, not by the loaded-data list.
   - Otherwise:
     - Use `session`'s `importFromObject()` method with `resultObject`'s `session` property.
   - If the session is not expired and has no error:
@@ -443,62 +443,62 @@ Nothing.
 - If the name is "App.getCurrentVersion":
   - Set the `currentVersion` property to `resultObject`'s `current_version` value.
   - Set the `clientDeprecated` property to `resultObject`'s `client_deprecated` value.
-  - Call `markLoaded('currentVersion')` only. **Not `markLoaded('clientDeprecated')`** — it is not in `dataProperties` and would throw. Both values arrive from the same component, so `currentVersion` being loaded already implies `clientDeprecated` is too.
+  - Call `markLoaded('currentVersion')` only. **Not `markLoaded('clientDeprecated')`**, which isn't in `dataProperties` and would throw. Both values arrive from the same component anyway, so `currentVersion` being loaded already tells you `clientDeprecated` is too.
 
 - If the name is "App.getHostLicense":
   - Set the `hostApproved` property to `resultObject`'s `host_approved` value.
   - Call `markLoaded('hostApproved')`.
 
-> **Results describing another app's data must be rejected outright.** Four components
-> accept an `app_id` parameter, letting an approved app read a *different* app's data:
-> `Medal.getList`, `ScoreBoard.getScores`, `CloudSave.loadSlot` and `CloudSave.loadSlots`.
+> **Results that describe another app's data have to be rejected outright.** Four components
+> accept an `app_id` parameter, which lets an approved app read a *different* app's data:
+> `Medal.getList`, `ScoreBoard.getScores`, `CloudSave.loadSlot`, and `CloudSave.loadSlots`.
 > Their results echo that id back in an `app_id` property, and leave it empty for ordinary
-> local calls — so the server identifies foreign data for you, and no request-to-response
-> correlation is needed.
+> local calls. The server identifies foreign data for you, so you don't need to correlate
+> requests with responses to figure it out.
 >
-> Before applying any branch below, check for that. This object models **one** app: the one
+> Check for that before applying any branch below. This object models **one** app: the one
 > the client is running as. Caching a foreign medal list would replace the local list
 > wholesale and mark it loaded, so `getMedals()` would hand the game somebody else's medals
-> as its own. The same applies to save slots, where the corruption is silent and persists
+> as its own. The same goes for save slots, where the corruption is silent and sticks around
 > for the rest of the session.
 >
-> The caller still receives the foreign result normally — it is only barred from these
-> caches. The session bookkeeping at the end still runs either way, since it concerns who
-> is signed in rather than which app the payload described.
+> The caller still receives the foreign result normally. It's only barred from these caches.
+> The session bookkeeping at the end runs either way, since that's about who is signed in
+> rather than which app the payload described.
 
-> **A failed component still arrives here.** When a call fails, the server returns a
-> result model carrying an error and *no payload* — a rejected `Medal.unlock` has no
-> `medal`, a rejected `Medal.getList` has no `medals`. Every branch below therefore has
-> to check its payload before caching or merging it.
+> **A failed component still arrives here.** When a call fails, the server returns a result
+> model that carries an error and *no payload*. A rejected `Medal.unlock` has no `medal`, and
+> a rejected `Medal.getList` has no `medals`. So every branch below has to check its payload
+> before caching or merging it.
 >
-> This is not defensive padding. Skipping the check produces a null dereference on any
-> rejected medal unlock, and if that exception escapes `setValueFromResult()`, everything
-> after it is skipped too — including the session bookkeeping at the end, and in a batched
-> request, every remaining result. The developer then sees a generic "invalid response
-> from server" instead of the real message the gateway sent.
+> Skip that check and you get a null dereference on any rejected medal unlock. If that
+> exception escapes `setValueFromResult()`, everything after it gets skipped too, including
+> the session bookkeeping at the end, and, in a batched request, every remaining result. The
+> developer then sees a generic "invalid response from server" instead of the real message
+> the gateway actually sent.
 
 > **The three list results are complete snapshots, merged by `id` in place.**
-> `CloudSave.loadSlots`, `Medal.getList` and `ScoreBoard.getBoards` each return the app's
-> *entire* set of that thing on every call — the same `id`s, the same count. An empty save
-> slot is still in the list (a `SaveSlot` with a null `url`), not an omission — so "the
-> lookup loaded two slots with data" means two entries in the full list gained a non-null
-> `url`, not that the response held only two entries.
+> `CloudSave.loadSlots`, `Medal.getList`, and `ScoreBoard.getBoards` each return the app's
+> *entire* set of that thing on every call: same `id`s, same count, every time. An empty save
+> slot is still in the list as a `SaveSlot` with a null `url`, rather than being left out. So
+> "the lookup loaded two slots with data" means two entries in the full list came back with a
+> non-null `url`, not that the response only held two entries.
 >
-> On a refresh (the **Otherwise** branches below) every incoming entry therefore matches a
-> cached one by `id`, and the match loop covers the whole list — there is nothing left
-> unmatched. Each match is applied with `importFromObject()`, which **overwrites every
-> field**: a slot filled or cleared on another device, a newly unlocked medal, changed board
-> metadata all land, and no stale value is carried over. Updating the cached objects in place
-> rather than swapping the array or list keeps any reference the game already holds — `getSaveSlot(2)`,
-> a medal bound to a HUD — pointing at live data.
+> That means on a refresh (the **Otherwise** branches below) every incoming entry matches a
+> cached one by `id`, and the match loop covers the whole list with nothing left over. Apply
+> each match with `importFromObject()`, which **overwrites every field**. A slot filled or
+> cleared on another device, a newly unlocked medal, changed board metadata: all of it lands,
+> and no stale value survives. Updating the cached objects in place, rather than swapping out
+> the array or list, keeps any reference the game is already holding pointed at live data...
+> whatever `getSaveSlot(2)` handed back, a medal bound to a HUD, and so on.
 >
-> An `id` on one side but not the other is outside what this loop does. That only happens
-> when the set itself changes mid-session (e.g. the app's save-slot count is changed, or a
-> medal is added), which warrants re-initialising.
+> An `id` that shows up on one side but not the other is outside what this loop handles. That
+> only happens when the set itself changes mid-session, like the app's save-slot count being
+> changed or a new medal being added, and that calls for re-initializing.
 
 - If the name is "CloudSave.loadSlots":
-  - **If `resultObject` has no `slots` value, stop here.** The call failed; caching
-    nothing and marking the property loaded would make `hasLoaded('saveSlots')` answer
+  - **If `resultObject` has no `slots` value, stop here.** The call failed. Caching nothing
+    and marking the property loaded anyway would have `hasLoaded('saveSlots')` answering
     true for data that never arrived.
   - If the `saveSlots` property hasn't been set yet:
     - Set the `saveSlots` property to `resultObject`'s `slots` value.
@@ -513,8 +513,9 @@ Nothing.
   - Do the following only if the `saveSlots` property has been set (we expect people to load the slot list before saving to it) **and `resultObject` has a `slot` value**:
     - Find the **SaveSlot** that has the same `id` as the `slot` in `resultObject` and use `importFromObject()` to update it with the new values.
 
-  > All three components return the same `slot` payload and are handled identically.
-  > Leaving one out causes stale slot metadata (size/timestamp/url) in cached state.
+  > All three components return the same `slot` payload, and all three are handled the same
+  > way. Leave one out and you end up with stale slot metadata (size, timestamp, url) sitting
+  > in the cache.
 
 - If the name is "Medal.getList":
   - **If `resultObject` has no `medals` value, stop here** (see the note above).
@@ -532,10 +533,10 @@ Nothing.
 
 - If the name is "Medal.unlock", we'll need to update the affected medal in our `medals` list, and store the updated medal score:
 
-  - **If `resultObject` has no `medal` value, stop here.** The unlock was rejected — an
-    unknown medal id, or no session. Reading `medal.id` at that point is the null
-    dereference described above, and `medal_score` will be sitting at its `0` default,
-    so applying it would wipe the cached total.
+  - **If `resultObject` has no `medal` value, stop here.** The unlock was rejected, either
+    for an unknown medal id or for having no session. Reading `medal.id` at that point is
+    the null dereference described above, and `medal_score` will still be sitting at its
+    `0` default, so applying it would wipe out the cached total.
 
   - Set the `medalScore` property to `resultObject`'s `medal_score` value.
   - Call `markLoaded('medalScore')`.
@@ -565,9 +566,9 @@ Nothing.
       - `expired` value of `session` is true (session expired).
       - `session` has a valid `user` value (login process is complete).
 
-    > The chain matters. The first condition is true precisely when there is no
-    > `session` object to interrogate, so testing the other two independently reads
-    > properties off null — which is exactly what happens when a login is cancelled
+    > The chain matters here. The first condition is true exactly when there's no
+    > `session` object to look at, so testing the other two independently means reading
+    > properties off of null. That's precisely what happens when a login gets cancelled
     > while Passport is open.
       
 **Note**: In strictly typed languages, the above cases may need to cast the `resultObject` to a specific result model. For example, if `objectName` is *App.checkSession*, you may need to cast it to a `NewgroundsIO.models.results.App.checkSessionResult` instance to access its specific properties.
@@ -618,11 +619,11 @@ Nothing.
 - Remove the saved session ID from persistent storage, using `sessionStorageKey`.
 
 **Notes:**
- - Removing the stored ID is the part that makes sign-out stick. Without it the next launch
-   restores the old session and silently signs the player back in — which reads as the sign-out
-   button not working.
- - Test for `clearSessionData()` with a **callability check**, not a test for whether a member
-   by that name exists. See [BaseObject → Testing whether a value is a model, or has an optional
+ - Removing the stored ID is the part that makes a sign-out stick. Without it, the next launch
+   restores the old session and silently signs the player back in, which to them looks like the
+   sign-out button is broken.
+ - Test for `clearSessionData()` with a **callability check**, not by testing whether a member
+   of that name exists. See [BaseObject: Testing whether a value is a model, or has an optional
    method](NewgroundsIO.BaseObject#testing-whether-a-value-is-a-model-or-has-an-optional-method).
 
 ---
@@ -630,12 +631,12 @@ Nothing.
 ### invalidateSession()
 
 #### Purpose:
-Discards a session the **server has rejected** — expired, invalid, or cancelled. Called by
-[NGIO](NGIO) `checkSession()` when a component fails with error `104` or `111`.
+Discards a session the **server has rejected**, whether it's expired, invalid, or cancelled.
+Called by [NGIO](NGIO) `checkSession()` when a component fails with error `104` or `111`.
 
-> Not the same as `clearSession()` above. That one is a deliberate sign-out of a session that
-> still exists; this one throws away a session that is already gone server-side, and clears the
-> cached data that described it.
+> Not the same thing as `clearSession()` above. That one is a deliberate sign-out of a session
+> that still exists. This one throws away a session that's already gone on the server side, and
+> clears out the cached data that described it.
 
 #### Returns:
 Nothing.
@@ -650,12 +651,13 @@ Nothing.
 - Remove the saved session ID from persistent storage, using `sessionStorageKey`.
 
 **Notes:**
- - **This is stronger than a logout reset, and the difference matters.** Clearing only the
-   in-memory session leaves the rejected id in storage, so the next app launch restores it and
-   fails identically — the player has no way through. Clearing only storage leaves stale medals,
-   save slots, and `passportIsOpen` describing a session that no longer exists.
- - After this runs, `hasSession()` is false, so the next `checkSession()` naturally starts a new
-   session rather than retrying the dead one.
+ - **This is stronger than a logout reset, and the difference matters.** Clear only the
+   in-memory session and the rejected id stays in storage, so the next app launch restores it
+   and fails in exactly the same way, leaving the player stuck with no way through. Clear only
+   storage and you're left with stale medals, save slots, and a `passportIsOpen` flag all
+   describing a session that no longer exists.
+ - Once this has run, `hasSession()` is false, so the next `checkSession()` starts a new session
+   on its own rather than retrying the dead one.
 
 ---
 

@@ -8,14 +8,14 @@
 The **SessionStatus** object is a model used to represent the current state of a client session. This does NOT model an actual session, merely the results of an `NGIO.checkSession()` call.
 
 The [NGIO](NGIO) `checkSession()` method is itself a wrapper over the API's session machinery.
-There is no single gateway call that reports session state — it is driven by the
-`App.startSession` and `App.checkSession` components together with local flags the client
-tracks (whether the passport window is open, whether the server has verified the current
-session). `checkSession()` runs whichever of those applies, creates or discards sessions as the
-server's responses dictate, throttles repeat polls, and collapses every outcome into one of
-this model's `status` constants. An app that only calls `NGIO.checkSession()` never touches
-those components or reads a raw gateway response — producing that one stable snapshot is what
-both the method and this model exist to do.
+There's no single gateway call that reports session state. It gets pieced together from the
+`App.startSession` and `App.checkSession` components, plus a few flags the client tracks locally,
+like whether the passport window is currently open and whether the server has verified the
+session yet. `checkSession()` runs whichever of those applies, creates or discards sessions
+based on what the server says, throttles repeat polls, and boils every possible outcome down to
+one of this model's `status` constants. That's the whole point of both the method and this
+model: an app that just calls `NGIO.checkSession()` never has to touch those components or read
+a raw gateway response.
 
 This document describes **what the class does and why**, not how it is written in any specific programming language.
 
@@ -35,15 +35,15 @@ It is intended for:
 
 ## Where it sits
 
-`SessionStatus` is a plain data model — three fields and a status constant — with no behaviour
-and no `Core` reference. [AppState](NewgroundsIO.AppState) `getSessionStatus()` and
-[NGIO](NGIO) `checkSession()` build and populate one; nothing consumes it internally, it is
-handed straight to the caller. Its `user` and `error` fields are typed against the generated
-`User` and `Error` models.
+`SessionStatus` is a plain data model: three fields and a status constant, with no behavior of
+its own and no `Core` reference. [AppState](NewgroundsIO.AppState) `getSessionStatus()` and
+[NGIO](NGIO) `checkSession()` build and populate one. Nothing else in the library consumes it,
+since it goes straight back to the caller. Its `user` and `error` fields are typed against the
+generated `User` and `Error` models.
 
-Build order: step 5 — see [Home → Recommended Build Order](Home#recommended-build-order).
-It comes after the generated models (step 4) it depends on for those two field types, but is
-otherwise standalone and well before [Core](NewgroundsIO.Core).
+Build order: step 5. See [Home: Recommended Build Order](Home#recommended-build-order).
+It comes after the generated models in step 4, which it needs for those two field types, but
+it's otherwise standalone and lands well before [Core](NewgroundsIO.Core).
 
 ---
 
@@ -61,14 +61,14 @@ These are set once and never change.
 - **Value**: unverified
 
 ### SESSION_ID_PROVIDED
-- **Description**: Indicates that a session ID was supplied externally — typically passed in the URL by Newgrounds.com when the app is embedded there — and has not been validated with the server yet. Returned by [AppState](NewgroundsIO.AppState) `getSessionStatus()` when the session is pre-authenticated and has no user attached.
+- **Description**: Indicates that a session ID was supplied externally (usually passed in the URL by Newgrounds.com when the app is embedded there) and hasn't been validated with the server yet. Returned by [AppState](NewgroundsIO.AppState) `getSessionStatus()` when the session is pre-authenticated and has no user attached.
 - **Type**: String
 - **Value**: session-id-provided
 
-> This is what lets an app skip the login prompt when it is running directly on Newgrounds: the
-> host already authenticated the player, so there is nothing to ask them. Distinguish it from
-> `UNVERIFIED`, which means *we* created or restored the id and still need the server to confirm
-> it. See `isPreauthenticated()` on the Session model.
+> This is what lets an app skip the login prompt when it's running directly on Newgrounds. The
+> host already authenticated the player, so there's nothing left to ask them. Don't confuse it
+> with `UNVERIFIED`, which means *we* created or restored the id ourselves and still need the
+> server to confirm it. See `isPreauthenticated()` on the Session model.
 
 ### NOT_LOGGED_IN
 - **Description**: Indicates that a session has been created, but is not attached to a user login yet.
@@ -95,19 +95,19 @@ These are set once and never change.
 - **Type**: String
 - **Value**: expired
 
-> **Which condition actually produces this.** The server signals a dead session two different
-> ways, and only one of them yields `EXPIRED`:
+> **Which condition actually produces this.** The server signals a dead session in two different
+> ways, and only one of them gives you `EXPIRED`:
 >
-> - **The session object comes back with `expired: true`.** The server is retiring a session it
->   still recognises. This is the case that maps to `EXPIRED`, and it is what
+> - **The session object comes back with `expired: true`.** The server still recognizes this
+>   session, and is retiring it. That's the case that maps to `EXPIRED`, and it's what
 >   [AppState](NewgroundsIO.AppState) `getSessionStatus()` reports.
-> - **A component fails with error `104`.** The server no longer recognises the id at all
->   (invalid *or* expired). `checkSession()` should **not** surface this as a status — it
->   discards the session and starts a new one, so the caller receives `NOT_LOGGED_IN` for the
->   fresh guest session. See [NGIO](NGIO) `checkSession()`.
+> - **A component fails with error `104`.** The server doesn't recognize the id at all any more,
+>   whether it's invalid or expired. `checkSession()` should **not** surface this as a status.
+>   It discards the session and starts a new one, so the caller ends up with `NOT_LOGGED_IN` for
+>   the fresh guest session. See [NGIO](NGIO) `checkSession()`.
 >
-> Implementing only the first and assuming it covers both leaves `EXPIRED` unreachable in
-> practice, because a rejected id never sets the flag — it returns an error instead.
+> If you implement only the first and assume it covers both, `EXPIRED` becomes unreachable in
+> practice... a rejected id never sets that flag, it just returns an error.
 
 ### ERROR
 - **Description**: Indicates there has been an error in using or obtaining a session.
@@ -173,30 +173,31 @@ The `user` property should be populated based on status:
 **Note**: The `user` property is only meaningful when `status` is LOGGED_IN. In all other states, it should be null.
 
 #### What `user` holds
-A `NewgroundsIO.models.objects.User` **model instance** — never a plain object assembled for
-this snapshot. It is the same `User` already attached to the session
+A `NewgroundsIO.models.objects.User` **model instance**, never a plain object assembled just for
+this snapshot. It's the same `User` already attached to the session
 (`NGIO.appState.session.user`), copied across by reference. Its readable fields:
-- `id` — integer
-- `name` — string
-- `supporter` — boolean
-- `url` — string
+- `id`: integer
+- `name`: string
+- `supporter`: boolean
+- `url`: string
 
 ### Error Property Expectations
 The `error` property should be populated based on status:
 - **null** when status is: UNINITIALIZED, UNVERIFIED, SESSION_ID_PROVIDED, NOT_LOGGED_IN, WAITING_FOR_PASSPORT, LOGGED_IN, LOGIN_CANCELLED, EXPIRED
 - **Error instance** when status is: ERROR
 
-**Note**: `LOGIN_CANCELLED` and `EXPIRED` are *outcomes*, not faults — the status itself already
-says everything the app needs to know, so no error object accompanies them. Reserve `error` for
-`ERROR`, where the status alone doesn't explain what went wrong.
+**Note**: `LOGIN_CANCELLED` and `EXPIRED` are *outcomes*, not faults. The status by itself
+already tells the app everything it needs to know, so no error object comes along with them.
+Save `error` for `ERROR`, where the status alone doesn't explain what went wrong.
 
 #### What `error` holds
-A `NewgroundsIO.models.objects.Error` **model instance** — never a bare string or an object
-literal built here. It is whatever `Error` the failure produced: the one on the server
-response, or one from [`NewgroundsIO.Errors.getError()`](NewgroundsIO.Errors) when the client
-raises the fault itself. Its readable fields:
-- `code` — integer, one of the [`NewgroundsIO.Errors`](NewgroundsIO.Errors) constants
-- `message` — string, a human-readable explanation
+A `NewgroundsIO.models.objects.Error` **model instance**, never a bare string or an object
+literal built on the spot. It's whatever `Error` the failure produced: either the one that came
+back on the server response, or one from
+[`NewgroundsIO.Errors.getError()`](NewgroundsIO.Errors) when the client raises the fault itself.
+Its readable fields:
+- `code`: integer, one of the [`NewgroundsIO.Errors`](NewgroundsIO.Errors) constants
+- `message`: string, a human-readable explanation
 
 ### Thread Safety
 This object is typically returned as a snapshot of session state at a specific moment. It should be treated as **read-only** by consuming code to avoid race conditions with the internal session management.
@@ -206,17 +207,17 @@ This object is typically returned as a snapshot of session state at a specific m
 ## Status Lifecycle
 
 ### Typical Flow
-1. **UNINITIALIZED** → Session not yet created
-2. **UNVERIFIED** → Session created with ID, awaiting server validation
-3. **NOT_LOGGED_IN** → Server validated session, but no user login
-4. **WAITING_FOR_PASSPORT** → Login window opened, awaiting user action
-5. **LOGGED_IN** → User successfully authenticated
+1. **UNINITIALIZED**: Session not yet created
+2. **UNVERIFIED**: Session created with ID, awaiting server validation
+3. **NOT_LOGGED_IN**: Server validated session, but no user login
+4. **WAITING_FOR_PASSPORT**: Login window opened, awaiting user action
+5. **LOGGED_IN**: User successfully authenticated
 
 ### Embedded Flow (app hosted on Newgrounds.com)
-1. **SESSION_ID_PROVIDED** → Session ID arrived in the URL, not yet validated
-2. **LOGGED_IN** → Server validated the supplied ID and attached the user
+1. **SESSION_ID_PROVIDED**: Session ID arrived in the URL, not yet validated
+2. **LOGGED_IN**: Server validated the supplied ID and attached the user
 
-The login prompt is skipped entirely here — the host already authenticated the player.
+The login prompt gets skipped entirely here, since the host already authenticated the player.
 
 ### Alternative Outcomes
 - **LOGIN_CANCELLED** - User explicitly clicked a button/link to cancel the login process
@@ -228,6 +229,6 @@ The login prompt is skipped entirely here — the host already authenticated the
 - **Terminal** (typically final): LOGGED_IN, LOGIN_CANCELLED, EXPIRED, ERROR
 
 **Note**: `LOGIN_CANCELLED` and `EXPIRED` are terminal for the *session that produced them*, not
-for the app. Both leave the session dead on the server, so a correct implementation discards it —
-after which the next `checkSession()` starts a fresh one and the flow resumes from the top. They
-are dead ends only if the rejected session id is kept around and retried.
+for the app. Both leave the session dead on the server, so a correct implementation throws it
+away. The next `checkSession()` then starts a fresh one and the flow picks up from the top.
+These are only dead ends if you hang onto the rejected session id and keep retrying it.

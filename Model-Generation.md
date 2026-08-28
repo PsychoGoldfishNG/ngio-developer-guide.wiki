@@ -22,7 +22,7 @@ It is intended for:
 
 ## Extending Base Classes
 
-Before diving into model generation, understand that all generated models must extend one of three base classes. Each base class provides core functionality and requires specific properties to be set.
+Before we get into model generation, know that every generated model extends one of three base classes. Each base class provides shared functionality and expects certain properties to be set.
 
 For detailed documentation of each base class, see:
 - **[BaseObject](NewgroundsIO.BaseObject)**
@@ -45,7 +45,7 @@ Component models should extend **[BaseComponent](NewgroundsIO.BaseComponent)** a
 - Set `objectType` to "component"
 - Set `objectName` to the full component path (e.g., "Medal.unlock")
 - Set `isSecure` appropriately (typically true for components that modify user data)
-- Set `requiresSession` appropriately (true when a session ID must be sent — **not** the same as needing a signed-in user)
+- Set `requiresSession` appropriately (true when a session ID has to be sent, which is **not** the same thing as needing a signed-in user)
 - Set `requiresLogin` appropriately (true when a validated login is required; absent from the schema means false)
 - Set `redirect` appropriately (typically true for components that launch in a new browser, such as all "Loader" components)
 - Define all component-specific parameters as properties
@@ -78,7 +78,7 @@ We have a NodeJS application you can install into your library project at [https
 
 The tool automates the creation of your entire Newgrounds.io library by:
 
-1. **Generating Skeleton Files** - Creates generic template files (not tied to any specific programming language) for all core classes ([Core](NewgroundsIO.Core), [AppState](NewgroundsIO.AppState), [Errors](NewgroundsIO.Errors), [SessionStatus](NewgroundsIO.SessionStatus), and the three base classes) structured similarly to the .md documentation files in this guide. The [HttpRequestHelper](NewgroundsIO.HttpRequestHelper) and [HttpResponseHelper](NewgroundsIO.HttpResponseHelper) serialization helpers are included at the end of the `Core` skeleton; split them into their own files if that is more idiomatic for your language.
+1. **Generating Skeleton Files** - Creates generic template files, not tied to any specific programming language, for all core classes: [Core](NewgroundsIO.Core), [AppState](NewgroundsIO.AppState), [Errors](NewgroundsIO.Errors), [SessionStatus](NewgroundsIO.SessionStatus), and the three base classes. They're structured similarly to the .md documentation files in this guide. The [HttpRequestHelper](NewgroundsIO.HttpRequestHelper) and [HttpResponseHelper](NewgroundsIO.HttpResponseHelper) serialization helpers come at the end of the `Core` skeleton, so split them into their own files if that's more idiomatic for your language.
 
 2. **Creating Template Skeletons** - Generates skeleton template files for model generation that you can customize for your target language.
 
@@ -137,9 +137,9 @@ If you're working with the JSON schema file directly, you'll need to understand 
 Throughout the JSON schema, any `description` or `notes` values may reference other object models. These references are prefixed with a # (hash) symbol (e.g., "Returns a #User object").
 
 When processing these strings, you can use string replacement functions to format the references to match your library's namespace conventions. For example:
-- `#User` → `NewgroundsIO.models.objects.User`
-- `#Error` → `NewgroundsIO.models.objects.Error`
-- `#Medal` → `NewgroundsIO.models.objects.Medal`
+- `#User` becomes `NewgroundsIO.models.objects.User`
+- `#Error` becomes `NewgroundsIO.models.objects.Error`
+- `#Medal` becomes `NewgroundsIO.models.objects.Medal`
 
 This allows the schema to remain language-agnostic while providing clear references to model types.
 
@@ -191,15 +191,15 @@ Each property definition includes metadata to help you generate proper code, com
 - **Optional**
 - **Description**: Contains the name of another property. When that other property has a value, this property should be excluded from JSON encoding. Currently used by the Execute model for mutually exclusive properties.
 
-**No current generator derives conditional requiredness from either attribute
-automatically.** A model built from a schema that uses `not_required_if`/`not_used_if` still
-needs its `requiredProperties` generated as if the attribute weren't there — which, for
-`Execute`'s `component`/`secure` pair, would be wrong either way (each one individually
-looks required, but neither actually is on its own). The correct fix is a hand-written
-`getPreflightError()` override on the model, added by the model's author, that enforces the
-real rule directly — e.g. for `Execute`: `MISSING_PARAMETER` if neither `component` nor
-`secure` is set, `INVALID_PARAMETER` if both are. Treat that as the canonical worked example
-when a schema property uses either attribute.
+**No current generator works out conditional requiredness from either attribute on its own.**
+A model built from a schema that uses `not_required_if` or `not_used_if` still gets its
+`requiredProperties` generated as though the attribute weren't there. For `Execute`'s
+`component` and `secure` pair, that comes out wrong either way, since each one looks required
+on its own but neither actually is. The fix is a hand-written `getPreflightError()` override
+on the model, added by whoever writes that model, enforcing the real rule directly. For
+`Execute` that means `MISSING_PARAMETER` if neither `component` nor `secure` is set, and
+`INVALID_PARAMETER` if both are. Use that as your worked example any time a schema property
+uses either attribute.
 
 `extract_from`
 - **Type**: String
@@ -272,7 +272,7 @@ When a property can hold either a single value or an array or list of them, impl
    > `propertyNameIsList` here is a placeholder standing in for the real property:
    > `Request.execute` uses `executeIsList()` and `Response.result` uses `resultIsList()`.
 
-4. **Override `toObject()`** — where the model owns its own output format:
+4. **Override `toObject()`**, in the cases where the model owns its own output format:
    - Check which version is set using the is-list helper
    - Include only the appropriate property in the returned object or dictionary
    - Example:
@@ -302,9 +302,9 @@ For the **NewgroundsIO.models.objects.Request** model's `execute` property (whic
 - Setters: `setExecute(value)` and `setExecuteList(values)`
 - Helpers: `executeIsList()`, `getExecute()`, `getExecuteList()`
 
-`Request` is the exception to step 4: it needs **no** serialization override at all. Its payload is assembled by [HttpRequestHelper](NewgroundsIO.HttpRequestHelper), which reads these accessors directly — see [Where serialization lives](#where-serialization-lives). Implement the properties, setters and helpers; stop there.
+`Request` is the exception to step 4, since it needs **no** serialization override at all. Its payload gets assembled by [HttpRequestHelper](NewgroundsIO.HttpRequestHelper), which reads these accessors directly. See [Where serialization lives](#where-serialization-lives). Implement the properties, setters, and helpers, and stop there.
 
-This pattern ensures type safety in strongly-typed languages while maintaining flexibility for the API's mixed-type requirements.
+This pattern keeps you type-safe in strongly-typed languages while still handling the API's mixed-type properties.
 
 ---
 
@@ -351,12 +351,12 @@ Each method object inside `methods` contains:
 `require_session`
 - **Type**: Boolean
 - **Optional**
-- **Description**: Indicates a session ID must be included in the request envelope. Literally that, and nothing more.
+- **Description**: Indicates a session ID has to be included in the request envelope. That's all it means.
 
 `require_login`
 - **Type**: Boolean
 - **Optional**
-- **Description**: Indicates a **validated login** is required, not merely a session ID. A guest session satisfies `require_session` and is still refused with 110 by these. It is *not* a parameter — nothing asks the caller to pass a user object, which is why the flag is not called `require_user`. Treat an absent flag as false, and never infer it from `require_session` — see [BaseComponent](NewgroundsIO.BaseComponent#getpreflighterror).
+- **Description**: Indicates a **validated login** is required, not just a session ID. A guest session satisfies `require_session` and still gets refused with 110 by these. It's *not* a parameter, since nothing asks the caller to pass a user object, which is why the flag isn't called `require_user`. Treat an absent flag as false, and never infer it from `require_session`. See [BaseComponent](NewgroundsIO.BaseComponent#getpreflighterror).
 
 `redirect`
 - **Type**: Boolean
@@ -381,13 +381,13 @@ Each method object inside `methods` contains:
 
 When processing server responses, you'll need to create instances of the correct model classes for result objects. An Object Factory is a centralized helper that maps object/component names to their corresponding model classes, making it easy to create the right type of model from JSON data (plain objects/dictionaries).
 
-The factory is **not optional**, and it is not only for response parsing. It is the single place that turns a type *name* into an instance, and several parts of the library only ever have a name: `castToExpectedType` receives `"Medal"` as a runtime string, `Core.callComponent` receives `"Medal.unlock"` as a runtime string. Without a factory those have nothing to resolve with.
+The factory is **not optional**, and it isn't only for response parsing. It's the single place that turns a type *name* into an instance, and several parts of the library only ever have a name to work with. `castToExpectedType` receives `"Medal"` as a runtime string, and `Core.callComponent` receives `"Medal.unlock"` the same way. Without a factory, those have nothing to resolve with.
 
-Since the factory is generated from the same schema as the models, it always covers exactly the types you built.
+Since the factory gets generated from the same schema as the models, it always covers exactly the types you built.
 
 ### Three methods, not one
 
-Provide **three** entry points rather than a single generic one. Components and results are addressed by scope *and* method, and collapsing them into one dotted string means every caller has to reassemble a name the factory then has to take apart again.
+Provide **three** entry points rather than one generic one. Components and results are addressed by scope *and* method, so collapsing them into a single dotted string means every caller has to assemble a name that the factory then has to take apart again.
 
 | Method | Parameters | Example call |
 |---|---|---|
@@ -395,9 +395,9 @@ Provide **three** entry points rather than a single generic one. Components and 
 | `CreateComponent` | `component, method, data, core` | `CreateComponent("Medal", "unlock", null, core)` |
 | `CreateResult` | `component, method, data, core` | `CreateResult("Medal", "unlock", resultData, core)` |
 
-Each returns the model instance, or **null** if the name doesn't resolve. Callers must handle null — the object-model path in particular passes dotted names that deliberately have no match.
+Each one returns the model instance, or **null** if the name doesn't resolve. Callers have to handle null, since the object-model path in particular passes dotted names that deliberately have no match.
 
-### The construction order is load-bearing
+### The construction order matters
 
 All three follow the same three steps, in this order:
 
@@ -405,20 +405,20 @@ All three follow the same three steps, in this order:
 2. **Assign `core`.**
 3. **Import the data**, if any was given.
 
-Do not accept the data in the constructor. `importFromObject` casts nested values by calling back into the factory, and that nested call needs `core` already set — otherwise the level below can't build *its* nested objects, and secure components can't reach the encryption they need. Constructing with data runs the import before step 2 and breaks both.
+Don't accept the data in the constructor. `importFromObject` casts nested values by calling back into the factory, and that nested call needs `core` to already be set. Otherwise the level below can't build *its* nested objects, and secure components can't reach the encryption they need. Constructing with data runs the import before step 2, which breaks both.
 
-The `core` parameter is what makes this work, so every factory method takes it and every caller that has one passes it.
+The `core` parameter is what makes this work, so every factory method takes one, and every caller that has one passes it.
 
-> **`data` and `core` are optional, and default to null.** In a language with required parameters, declare them that way rather than forcing callers to invent values.
+> **`data` and `core` are optional, and default to null.** In a language with required parameters, declare them as optional rather than forcing callers to invent values.
 >
-> The case that needs this is [Errors](NewgroundsIO.Errors)`.getError()`, which builds an `Error` model as `CreateObject("Error", null, null)`. `Errors` is a **static** class — it has no instance and no way to obtain a `core`. That is fine, because an `Error` model has no nested objects, so it never needs one to build children. It is the one deliberate exception to "every caller passes it"; do not thread a `core` into a static class to satisfy the rule.
+> The case that needs this is [Errors](NewgroundsIO.Errors)`.getError()`, which builds an `Error` model as `CreateObject("Error", null, null)`. `Errors` is a **static** class, so it has no instance and no way to get hold of a `core`. That's fine here, because an `Error` model has no nested objects and never needs one to build children. It's the one deliberate exception to "every caller passes it", so don't thread a `core` into a static class just to satisfy the rule.
 
 ### Match on the schema name, case-insensitively
 
 Two rules that are easy to miss:
 
-- **Look up by the schema name, not the emitted class name.** These differ wherever a schema name collides with something built into your language. The schema type `Error` is emitted under a different class name in most ports (for example, `NgioError`), but it is still requested — and still reports its `objectName` — as `"Error"`.
-- **Normalize case before matching.** Callers pass `"getDateTime"` for a component whose class is `getDatetime`, and both must resolve.
+- **Look up by the schema name, not the emitted class name.** These two differ anywhere a schema name collides with something built into your language. The schema type `Error` gets emitted under a different class name in most ports, like `NgioError`, but it's still requested as `"Error"`, and still reports its `objectName` as `"Error"`.
+- **Normalize case before matching.** Callers pass `"getDateTime"` for a component whose class is `getDatetime`, and both have to resolve.
 
 ### Usage Examples
 - Response parsing builds result models from JSON data
@@ -441,12 +441,12 @@ The Execute object is used to format any component data being sent to the server
 `componentModel`
 - **Description**: Reference to the component this Execute wraps
 - **Type**: Any [BaseComponent](NewgroundsIO.BaseComponent) model
-- **Notes**: Internal. Held so the component can be read again at send time — see the encryption timing note below.
+- **Notes**: Internal. It's held onto so the component can be read again at send time, for reasons covered in the encryption timing note below.
 
 `component`
 - **Description**: The name of the component being executed (e.g., "Medal.unlock")
 - **Type**: String
-- **Derived From**: Set by `setComponent()` from the component's `objectName` — the full "Scope.method" path the gateway routes on
+- **Derived From**: Set by `setComponent()` from the component's `objectName`, which is the full "Scope.method" path the gateway routes on
 
 `parameters`
 - **Description**: The parameters to execute the component with
@@ -480,13 +480,13 @@ The Execute object is used to format any component data being sent to the server
 
 ##### Encryption happens at send time, not at queue time
 
-This is worth being explicit about, because encrypting inside `setComponent()` looks natural and is wrong.
+This one is worth spelling out, because encrypting inside `setComponent()` feels natural and is wrong.
 
-Components can be **queued**. `queueComponent()` wraps a component in an Execute and holds it; `executeQueue()` sends the batch later. Encrypting during `setComponent()` freezes the parameters at the moment of queueing, so any change to the component between queueing and sending is silently discarded — the plaintext `parameters` update, the already-encrypted `secure` blob does not, and the server acts on the stale values.
+Components can be **queued**. `queueComponent()` wraps a component in an Execute and holds onto it, and `executeQueue()` sends the batch later. Encrypting during `setComponent()` freezes the parameters at the moment of queueing, so any change made to the component between queueing and sending gets silently discarded. The plaintext `parameters` update, the already-encrypted `secure` blob doesn't, and the server acts on the stale values.
 
-So: `setComponent()` records the component and its parameters. The request serializer encrypts, reading the component again at that point. This also keeps `Execute` from needing an encryption dependency at all.
+So `setComponent()` records the component and its parameters, and the request serializer does the encrypting, reading the component again at that point. As a bonus, this keeps `Execute` from needing an encryption dependency at all.
 
-It has a second benefit worth knowing about if your platform's crypto is **asynchronous** — a browser's `crypto.subtle`, for instance. Because encryption is confined to the send path, and the send path is already async, an async cipher fits without restructuring anything. `setComponent()` stays synchronous and nothing waits on a promise. See [Core](NewgroundsIO.Core#encryptdatatext).
+There's a second payoff if your platform's crypto is **asynchronous**, as it is with a browser's `crypto.subtle`. Because encryption stays confined to the send path, and the send path is already async, an async cipher drops in without restructuring anything. `setComponent()` stays synchronous, and nothing waits on a promise. See [Core](NewgroundsIO.Core#encryptdatatext).
 
 ---
 
@@ -544,22 +544,22 @@ The `result` property can hold either a single value or an array or list of them
 
 #### Response parsing lives outside the model
 
-Turning a raw server response into a populated Response is **not** an `importFromObject()` override. It is a distinct job with a required order of operations, and it belongs in [HttpResponseHelper](NewgroundsIO.HttpResponseHelper) — see [Where serialization lives](#where-serialization-lives) below.
+Turning a raw server response into a populated Response is **not** an `importFromObject()` override. It's a separate job with a required order of operations, and it belongs in [HttpResponseHelper](NewgroundsIO.HttpResponseHelper). See [Where serialization lives](#where-serialization-lives) below.
 
-The order matters, so it is worth stating as a sequence:
+Since the order matters, here it is as a sequence:
 
 1. **Remove `result` from the input before the base import runs.** The base import would try to cast raw result payloads as ordinary properties and fail on them.
 2. **Run the base import** for the standard properties.
-3. **Build the typed result models.** Start with an empty array or list. For each entry, read its component name, ask the object factory for the matching result model, import the entry into it, hand it to `appState.setValueFromResult()` so cached state stays in sync, and append it. Afterwards call `setResultList()` with the finished array or list — or `setResult()` with the one model when the response carried a single value.
-4. **Propagate a response-level error down into any result that has none.** A transport-level failure produces a response error and results with empty `error` slots; without this step, callers that check only the result see no error at all.
+3. **Build the typed result models.** Start with an empty array or list. For each entry, read its component name, ask the object factory for the matching result model, import the entry into it, hand it to `appState.setValueFromResult()` so cached state stays in sync, and append it. Afterwards, call `setResultList()` with the finished array or list, or `setResult()` with the single model when the response carried just one value.
+4. **Push a response-level error down into any result that doesn't have one.** A transport-level failure produces a response error and results with empty `error` slots. Without this step, callers that only check the result see no error at all.
 
-Step 4 must run **after** step 2, so it copies the typed Error model rather than the raw object or dictionary it came from.
+Step 4 has to run **after** step 2, so that it copies the typed Error model instead of the raw object or dictionary it came from.
 
 If the response can't be imported at all, produce an `INVALID_RESPONSE` error (code 505) rather than returning a half-built model.
 
 **Notes**:
-- Handle an unrecognized component name gracefully — the factory returns null, which is not a crash
-- `appState.setValueFromResult()` is what keeps local cached data synchronized with server responses; skipping it means medals, scoreboards and save slots silently never update
+- Handle an unrecognized component name gracefully. The factory returns null, which isn't a crash
+- `appState.setValueFromResult()` is what keeps local cached data synchronized with server responses. Skip it and medals, scoreboards, and save slots silently never update
 
 #### toObject() Override
 
@@ -573,7 +573,7 @@ Response *does* override one serialization method, and it is `toObject()`, not `
 - Else if `result` is not null, set `result` to the serialized `result`
 - Return the object
 
-**Why `toObject()` and not `prepareForJson()`:** `prepareForJson()` is defined as `toObject(true, true)`. Overriding the outer one leaves the inner one wrong, so anything calling `toObject()` directly — including a parent model serializing this one as a nested value — gets the unfixed shape. Override the method that does the work.
+**Why `toObject()` and not `prepareForJson()`:** `prepareForJson()` is defined as `toObject(true, true)`. Override the outer one and the inner one is still wrong, so anything calling `toObject()` directly gets the unfixed shape. That includes a parent model serializing this one as a nested value. Override the method that does the work.
 
 This is format selection, not serialization logic, which is why it stays on the model.
 
@@ -581,7 +581,7 @@ This is format selection, not serialization logic, which is why it stays on the 
 
 ## Where serialization lives
 
-Models are declarative: properties, identity members, validation. **They do not build requests, encrypt, or parse responses.** That work lives in two dedicated helpers alongside `Core`:
+Models are declarative. They hold properties, identity members, and validation. **They don't build requests, encrypt anything, or parse responses.** That work lives in two dedicated helpers alongside `Core`:
 
 | Job | Where it lives |
 |---|---|
@@ -590,11 +590,11 @@ Models are declarative: properties, identity members, validation. **They do not 
 | Parsing a raw response into typed results | [HttpResponseHelper](NewgroundsIO.HttpResponseHelper) |
 | Selecting the output shape for a mixed-type property | the model (`Response.toObject()`) |
 
-So `Execute`, `Request` and `Response` have **no** `prepareForJson()` or `importFromObject()` overrides. They carry only genuine model methods — `setComponent`, `setExecute`/`getExecute`/`executeIsList`, `setResult`/`getResult`/`resultIsList`. Each helper's page gives the full behavioral spec — its method signatures, the payload inclusion table, the load-bearing four-step response order, and the port-by-port variations.
+So `Execute`, `Request`, and `Response` have **no** `prepareForJson()` or `importFromObject()` overrides. They carry only genuine model methods: `setComponent`, `setExecute`, `getExecute`, `executeIsList`, `setResult`, `getResult`, and `resultIsList`. Each helper's own page has the full behavioral spec, covering its method signatures, the payload inclusion table, the required four-step response order, and the port-by-port variations.
 
-**Why:** request building needs the encryption key, the app id, the debug flag and the session id — all of which live on `Core`. Reaching them from inside a model means every model has to know about `Core`'s internals, and the encryption timing problem described under `setComponent()` becomes much easier to get wrong. Keeping the wire format in one place also means there is one file to look at when the gateway protocol changes, rather than three models to keep agreeing with each other.
+**Why:** request building needs the encryption key, the app id, the debug flag, and the session id, all of which live on `Core`. Reaching for those from inside a model means every model has to know about `Core`'s internals, and it makes the encryption timing problem described under `setComponent()` a lot easier to get wrong. Keeping the wire format in one place also means there's one file to look at when the gateway protocol changes, instead of three models that all have to keep agreeing with each other.
 
-If your platform makes a different structure clearly better, that is a defensible deviation — but make it deliberately, and keep all of it in one place either way.
+If your platform makes a different structure clearly better, that's a defensible deviation. Just make it deliberately, and keep all of it in one place either way.
 
 ---
 
@@ -625,16 +625,16 @@ This property allows your code to distinguish between a session that exists loca
 **Important**: Like `verified`, this is **not** part of any component result. Add it to your Session model implementation.
 
 **Type**: String  
-**Purpose**: Holds a session ID that arrived from outside the app — a URL query parameter, launch argument or FlashVar — rather than from a session this app started.  
-**Default Value**: `""` (empty string, not null — `isPreauthenticated()` reads its length)
+**Purpose**: Holds a session ID that arrived from outside the app, by way of a URL query parameter, a launch argument, or a FlashVar, rather than from a session this app started itself.  
+**Default Value**: `""`, an empty string rather than null, because `isPreauthenticated()` reads its length
 
 **When to set**:
 - Set when a session ID is found in the launch environment, **alongside** setting `id` to the same value. Both are set; they are not alternatives.
 - Reset to `""` when `clearSessionData()` is called
 
-**Why it exists:** when a game is embedded on Newgrounds, the page hands it a session for an already-signed-in player. That session should not prompt for login, and it should not be discarded on sign-out the way an app-created session is. Keeping the original id in a second property is what makes that distinguishable later — `id` changes over a session's life, so comparing against it would not work.
+**Why it exists:** when a game is embedded on Newgrounds, the page hands it a session for a player who is already signed in. That session shouldn't prompt for a login, and it shouldn't be thrown away on sign-out the way an app-created session is. Keeping the original id in a second property is what lets you tell the difference later on. `id` changes over the life of a session, so comparing against it wouldn't work.
 
-Make both properties **public**. Session state is read and written from outside the model: [AppState](NewgroundsIO.AppState) sets `verified` from a successful `App.checkSession` / `App.startSession` result, and reads both when deciding session status.
+Make both properties **public**. Session state gets read and written from outside the model: [AppState](NewgroundsIO.AppState) sets `verified` from a successful `App.checkSession` or `App.startSession` result, and reads both when it decides on a session status.
 
 #### isPreauthenticated()
 
@@ -646,9 +646,9 @@ Make both properties **public**. Session state is read and written from outside 
 - Return true if `preauthenticatedId` is non-empty **and** equals the current `id`
 - Otherwise return false
 
-Comparing the two matters: once the app starts its own session, `id` changes and this correctly stops reporting true, even though `preauthenticatedId` still holds the original value.
+Comparing the two matters. Once the app starts its own session, `id` changes, and this correctly stops reporting true even though `preauthenticatedId` still holds the original value.
 
-This is used to decide whether to show a login prompt at all — a preauthenticated session belongs to a player who is already signed in.
+This is what decides whether to show a login prompt at all, since a preauthenticated session belongs to a player who is already signed in.
 
 #### clearSessionData()
 
@@ -665,7 +665,7 @@ This is used to decide whether to show a login prompt at all — a preauthentica
 - Set `verified` to false
 - Set `preauthenticatedId` to `""`
 
-**Notes**: This method is called by **[AppState](NewgroundsIO.AppState)**`.getSessionStatus()` when a session expires or is cancelled, and by **[AppState](NewgroundsIO.AppState)**`.clearSession()` when logging out. It does NOT delete the session - it just clears the user authentication data while keeping the session structure intact.
+**Notes**: This method is called by **[AppState](NewgroundsIO.AppState)**`.getSessionStatus()` when a session expires or is cancelled, and by **[AppState](NewgroundsIO.AppState)**`.clearSession()` when logging out. It does NOT delete the session. It just clears the user authentication data, and leaves the session structure intact.
 
 ---
 
@@ -684,28 +684,28 @@ methodName(callback, thisArg):
 ```
 
 Both `componentParams` (the `{ ...properties... }` argument) and `callbackParams` are ordinary
-objects or dictionaries that you create empty and then populate — there is no special type
-involved. `componentParams` carries the values the component needs (an `id`, a `data` string, and
-so on); `callbackParams` is just a two-key container holding the developer's `callback` and their
-`thisArg` so the private handler can find them again after the response comes back. Where the steps
-below say "box ... into a `callbackParams` object," they mean exactly `{ callback: callback,
-thisArg: thisArg }`.
+objects or dictionaries that you create empty and then fill in. There's no special type involved.
+`componentParams` carries the values the component needs, like an `id` or a `data` string.
+`callbackParams` is just a two-key container holding the developer's `callback` and their
+`thisArg`, so the private handler can find them again once the response comes back. Where the
+steps below say "box ... into a `callbackParams` object", they mean exactly
+`{ callback: callback, thisArg: thisArg }`.
 
-Three reasons this matters, and why `executeComponent(component, callback)` cannot be
-substituted:
+Three reasons this matters, and why you can't just substitute
+`executeComponent(component, callback)`:
 
 1. **The object models must not import component classes.** Taking the path as a string is what
-   keeps `Medal` from depending on `models.components.Medal.unlock`, which would otherwise make
-   the model layer circular.
+   keeps `Medal` from depending on `models.components.Medal.unlock`, which would make the model
+   layer circular.
 2. **The handler needs its own scope.** These methods hand `callComponent` a *private method of
-   the model* (`this.onUnlock`), which has to run with the model as its scope so it can update
-   `unlocked`, `medal_score`, and so on. That is what `thisArg` provides.
-3. **The developer's callback has to survive the round trip.** It is boxed into
+   the model*, like `this.onUnlock`, which has to run with the model as its scope so it can
+   update `unlocked`, `medal_score`, and so on. That's what `thisArg` provides.
+3. **The developer's callback has to survive the round trip.** It gets boxed into
    `callbackParams` and handed back to the private handler, which unboxes it and invokes it
    once the model has been updated.
 
-A two-argument `executeComponent(component, callback)` has nowhere to put either the scope or
-the developer's callback, so the model could not update itself before notifying the caller.
+A two-argument `executeComponent(component, callback)` has nowhere to put the scope or the
+developer's callback, so the model would have no way to update itself before notifying the caller.
 
 > **The handler receives a `Response`, not a result.** Its signature is
 > `handler(response, callbackParams)`. Get the result via `response.getResult()`.
@@ -715,38 +715,39 @@ the developer's callback, so the model could not update itself before notifying 
 ### Every write method refuses foreign objects
 
 Models returned by a cross-app read carry `foreignAppId` (see
-**[BaseObject](NewgroundsIO.BaseObject)**). Cross-app access is **read-only** — no component
-that writes accepts an `app_id` — so every write method starts by calling
+**[BaseObject](NewgroundsIO.BaseObject)**). Cross-app access is **read-only**, since no component
+that writes accepts an `app_id`, so every write method starts by calling
 `assertNotForeign(action, consequence)`, which throws when the object came from another app.
 
 | Method | Guarded | Why |
 |---|---|---|
-| `Medal.unlock` | **Yes** | Would send a foreign medal id against this app → error 202 |
-| `ScoreBoard.postScore` | **Yes** | Would send a foreign board id against this app → error 203 |
-| `SaveSlot.saveData` | **Yes** | See below — this one succeeds |
+| `Medal.unlock` | **Yes** | Would send a foreign medal id against this app, giving error 202 |
+| `ScoreBoard.postScore` | **Yes** | Would send a foreign board id against this app, giving error 203 |
+| `SaveSlot.saveData` | **Yes** | See below. This one succeeds |
 | `SaveSlot.saveDataRaw` | **Yes** | Same, at the level below `saveData` |
 | `SaveSlot.clearData` | **Yes** | Same, destructively |
-| `SaveSlot.loadDataRaw` | No | Reads an absolute URL; needs no app context |
-| `ScoreBoard.getScores` | No | Forwards `app_id` instead — see below |
+| `SaveSlot.loadDataRaw` | No | Reads an absolute URL, so it needs no app context |
+| `ScoreBoard.getScores` | No | Forwards `app_id` instead, covered below |
 
-Guard at the **top** of each method, before any work and before anything is sent, so the
-mistake surfaces at the call site. `saveData` is guarded as well as `saveDataRaw` so the error
-names the method the caller actually used, and so a large object is not encoded before failing.
+Guard at the **top** of each method, before any work happens and before anything is sent, so the
+mistake surfaces at the call site. `saveData` is guarded as well as `saveDataRaw`, so that the
+error names the method the caller actually used, and so a large object doesn't get encoded before
+the call fails.
 
-> **The `SaveSlot` guards are not optional.** Medal and scoreboard ids are globally unique, so
-> an unguarded write there is merely *rejected* — confusing, but harmless. `SaveSlot.id` is a
-> per-app **slot number**, and every app has a slot 1. An unguarded write through a foreign slot
-> therefore **succeeds**, silently overwriting the player's own save. A port that skips this
-> check has a data-loss bug, not a missing nicety.
+> **The `SaveSlot` guards are not optional.** Medal and scoreboard ids are globally unique, so an
+> unguarded write to one just gets *rejected*: confusing, but harmless. `SaveSlot.id` is a per-app
+> **slot number**, and every app has a slot 1. So an unguarded write through a foreign slot
+> **succeeds**, and quietly overwrites the player's own save. A port that skips this check has a
+> data-loss bug, not a missing nicety.
 
-**`ScoreBoard.getScores` forwards rather than refuses.** A board loaded from another app keeps
+**`ScoreBoard.getScores` forwards instead of refusing.** A board loaded from another app keeps
 reading from that app, so when `isForeign()` is true, set `componentParams.app_id` to
-`foreignAppId`. Without it the gateway looks the board id up against *this* app and rejects it.
+`foreignAppId`. Without that, the gateway looks the board id up against *this* app and rejects it.
 
-Every other filter still applies unchanged, **including `social`** — do not gate that on
+Every other filter still applies unchanged, **including `social`**, so don't gate that one on
 `isForeign()`. The friends list is a site-wide relation rather than a per-app one, so "me and my
-friends" means the same thing on another app's board, and a social leaderboard shared across a
-series of games is one of the main things cross-app reads are for.
+friends" means the same thing on another app's board. A social leaderboard shared across a series
+of games is one of the main things cross-app reads are for.
 
 ---
 
@@ -769,12 +770,12 @@ series of games is one of the main things cross-app reads are for.
 
 **Callback Parameters**:
 `medal`
-- **Description**: This medal, with `unlocked` updated to reflect the server's answer. Always the same instance the method was called on — never null, including on failure.
+- **Description**: This medal, with `unlocked` updated to reflect the server's answer. It's always the same instance the method was called on, and it's never null, including on failure.
 - **Type**: `NewgroundsIO.models.objects.Medal`
 - **Required**
 
 `error`
-- **Description**: Error object if the unlock failed, null if successful. **This is the only reliable success signal** — `medal` is non-null either way.
+- **Description**: An error object if the unlock failed, or null if it succeeded. **This is the only reliable success signal**, since `medal` comes back non-null either way.
 - **Type**: `NewgroundsIO.models.objects.Error` or null
 - **Required**
 
@@ -782,45 +783,45 @@ series of games is one of the main things cross-app reads are for.
 - Box the caller's `callback` and `thisArg` into a `callbackParams` object
 - If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("Medal.unlock", {id: this.id}, this.onUnlock, this, callbackParams)`
 - In the private `onUnlock(response, callbackParams)` handler:
-  - Determine whether the unlock actually succeeded — see **Detecting a failed unlock** below
+  - Work out whether the unlock actually succeeded, using **Detecting a failed unlock** below
   - Set this medal's `unlocked` to true **only if there was no error**
   - Invoke the developer's callback as `callback(medal, error)`, where `error` is null on success
 
+**Do not short-circuit when `unlocked` is already true.** Always call the server, so the callback
+contract stays the same every time: `(medal, error)`, with the same medal instance in the first
+slot on both success and failure.
+
 #### Detecting a failed unlock:
 
-A rejected unlock can surface at **either of two levels**, and both must be checked:
+A rejected unlock can surface at **either of two levels**, and you have to check both:
 
-1. **The request failed** — no response, or the response's `success` is not true. Network
-   failure, a gateway error, a malformed reply.
-2. **The request succeeded but the component did not** — the response's `success` is true while
-   the *result's* `success` is false. Unknown medal ID, no session, medal not owned by this app.
+1. **The request failed.** There's no response, or the response's `success` is not true. That's a
+   network failure, a gateway error, or a malformed reply.
+2. **The request succeeded but the component didn't.** The response's `success` is true while the
+   *result's* `success` is false. That's an unknown medal ID, no session, or a medal that isn't
+   owned by this app.
 
-Checking only the first is the easy mistake, and it is why this needs stating: the gateway
-returns HTTP success for a component that failed, so a library that trusts the outer flag alone
-reports every rejected unlock as a success.
+Checking only the first is the easy mistake to make, which is why it's worth stating outright.
+The gateway returns HTTP success for a component that failed, so a library that trusts the outer
+flag on its own reports every rejected unlock as a success.
 
-Resolve both into a single `error` value — the result's error if it has one, the response's
-error otherwise, and a freshly created error if neither carries detail.
+Resolve both into a single `error` value: the result's error if it has one, the response's error
+otherwise, and a freshly created error if neither one carries any detail.
 
-> ### ⚠️ Do not mark the medal unlocked unless the server accepted it
->
-> It is tempting to set `unlocked = true` as soon as a response arrives. That leaves the medal
-> permanently displaying as earned after a failure, and the local flag never self-corrects —
-> a rejected unlock returns no medal object, so nothing later overwrites it.
+> **Do not mark the medal unlocked unless the server accepted it.** It's tempting to set
+> `unlocked = true` as soon as a response arrives, but that leaves the medal permanently showing
+> as earned after a failure, and the local flag never corrects itself... a rejected unlock returns
+> no medal object, so nothing comes along later to overwrite it.
 >
 > The same reasoning applies to anything downstream. A medal-popup component driven by this
-> callback must not announce an unlock it did not get; guard on `error` before queueing the
+> callback shouldn't announce an unlock it didn't get, so guard on `error` before you queue the
 > notification.
 
-> **Why `error` and not the new point total.** Every wrapper callback in the library is
-> `(value, error)`, and this method is the one that used to break the pattern by passing
-> `medal_score` as its second argument. The point total is not lost: AppState updates it from
-> the very same result, so it is available from `NGIO.getMedalScore()` as soon as the callback
-> fires. A score cannot be reported and an error cannot be, so the error wins the slot.
-
-> **Resolved:** do not short-circuit when `unlocked` is already true. Always call the server and
-> preserve a stable callback contract of `(medal, error)`, with the same medal instance in the
-> first slot on both success and failure.
+> **Why `error` gets the second slot, and not the new point total.** Every wrapper callback in the
+> library is `(value, error)`, and this one has an obvious competing candidate in `medal_score`.
+> The point total isn't lost by leaving it out: AppState updates it from this very same result, so
+> it's available from `NGIO.getMedalScore()` the moment the callback fires. A score can be
+> reported that way and an error can't, so the error takes the slot.
 
 ---
 
@@ -878,9 +879,10 @@ error otherwise, and a freshly created error if neither carries detail.
 - If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("CloudSave.clearSlot", {id: this.id}, handler, this, callbackParams)`
 - In the handler, update this slot from `response.getResult()`, then invoke the developer's callback
 
-**Debug mode**: `CloudSave.clearSlot` never deletes in debug mode. The returned slot describes the
-slot **as it actually stands on the server** — still holding its existing file, size, datetime
-and url if it had one, not the empty shape a real clear would have produced.
+**Debug mode**: `CloudSave.clearSlot` never deletes anything in debug mode. The returned slot
+describes the slot **as it actually stands on the server**, so it's still holding its existing
+file, size, datetime, and url if it had one, rather than the empty shape a real clear would
+have produced.
 
 ---
 
@@ -981,11 +983,11 @@ and url if it had one, not the empty shape a real clear would have produced.
 - In the handler, update this slot from `response.getResult()`, then invoke the developer's callback
 
 **Debug mode**: `CloudSave.setData` validates the payload but never writes it. The returned slot
-describes the slot **as it actually stands on the server** — the real size/datetime/url of an
+describes the slot **as it actually stands on the server**: the real size, datetime, and url of an
 earlier save if one exists there, or the empty shape if the slot has never been saved to. It does
-**not** describe the data you just sent, so don't expect the returned size to match `data`'s
-length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`, and
-`postScore()` under ScoreBoard for a component with the opposite debug contract.)
+**not** describe the data you just sent, so don't expect the returned size to match the length of
+`data`. See `clear()` below for the same rule applied to `CloudSave.clearSlot`, and `postScore()`
+under ScoreBoard for a component with the opposite debug contract.
 
 ---
 
@@ -1067,12 +1069,11 @@ length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`,
 - **Type**: `NewgroundsIO.models.objects.Error` or null
 - **Required**
 
-> The callback receives the **scores**, not the raw result wrapper — callers want
-> the list. It is still `(value, error)` like every other wrapper callback, and
-> `error` is the success signal. Resolve it from both levels before calling back:
-> the request can fail, or it can succeed while the component result reports
-> failure. When it failed, pass `null` for `scores` rather than reaching into a
-> result that isn't there.
+> The callback receives the **scores**, not the raw result wrapper, because the list is what
+> callers actually want. It's still `(value, error)` like every other wrapper callback, and
+> `error` is the success signal. Resolve that from both levels before calling back: the request
+> can fail, or it can succeed while the component result reports a failure. When it did fail,
+> pass `null` for `scores` rather than reaching into a result that isn't there.
 
 **The filters**
 
@@ -1080,26 +1081,29 @@ length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`,
 
 | Filter key | Type | Default | Rule |
 |---|---|---|---|
-| `period` | String | `'D'` | Passed through. `'D'` is daily — apply the default rather than omitting the parameter |
-| `limit` | Number | `10` | **Throws** if below 1 or above 100. The server clamps to that range; the library fails loudly instead — see below |
-| `skip` | Number | `0` | Passed through, for pagination. Not bounded — see below |
+| `period` | String | `'D'` | Passed through. `'D'` means daily, and you apply that default rather than omitting the parameter |
+| `limit` | Number | `10` | **Throws** if below 1 or above 100. The server clamps to that range, and the library fails loudly instead. Covered below |
+| `skip` | Number | `0` | Passed through, for pagination. Not bounded, covered below |
 | `social` | Boolean | *(omitted)* | Only applied when true **and** `core.hasSession()` is true. Silently dropped otherwise |
-| `tag` | String | *(omitted)* | Passed through when non-null, **byte-for-byte** — see [Tags are lookup keys](#tags-are-lookup-keys) |
+| `tag` | String | *(omitted)* | Passed through when non-null, **byte-for-byte**. See [Tags are lookup keys](#tags-are-lookup-keys) |
 | `user_id` | Number | *(omitted)* | Sent as `user`. Throws if not a number |
 | `user_name` | String | *(omitted)* | Sent as `user`. Throws if not a string |
 | `user` | User model or object with `id` | *(omitted)* | Sends its `id` as `user`. Throws otherwise |
 
-**The three user filters collapse onto one parameter.** `user_id`, `user_name` and `user` are three input forms for the same thing — the component takes a single `user` value. Check them in exactly that order and stop at the first one present; do not merge them or let a later one overwrite an earlier one.
+**The three user filters collapse onto one parameter.** `user_id`, `user_name`, and `user` are three input forms for the same thing, since the component takes a single `user` value. Check them in exactly that order and stop at the first one you find. Don't merge them, and don't let a later one overwrite an earlier one.
 
-**Why `social` is conditional:** a friends-only board is meaningless without knowing who "you" are, and sending it unauthenticated is a request the server can't answer. Dropping it quietly is deliberate — it degrades to the global board rather than failing.
+**Why `social` is conditional:** a friends-only board doesn't mean anything without knowing who "you" are, so sending it unauthenticated asks the server a question it can't answer. Dropping it quietly is deliberate, because that degrades to the global board instead of failing.
 
-**Why `limit` throws instead of clamping:** a board can hold far more than 100 scores, so an unchecked request for 500 comes back short with no indication that the rest were never considered — which looks exactly like a board that only has 100 entries. Throwing at the call site turns a wrong result into an immediate, obvious error.
+**Why `limit` throws instead of clamping:** a board can hold far more than 100 scores, so an unchecked request for 500 comes back short with nothing to indicate the rest were never considered. That looks exactly like a board that only has 100 entries in it. Throwing at the call site turns a wrong result into an immediate, obvious error.
 
-> **Measured, not assumed.** Against a board holding more than 100 scores — a smaller board can't show this, since "at most 100" is satisfied trivially either way — `limit: 500` returns exactly 100 rows and reports `limit: 100`; `limit: 0` reports `limit: 1`.
+> On a board holding more than 100 scores, `limit: 500` returns exactly 100 rows and reports back
+> `limit: 100`, while `limit: 0` reports `limit: 1`. (A smaller board can't show you this, since
+> "at most 100" is satisfied either way.)
 
-> **Match the server's bounds, not its behavior.** Use the same 1–100 range the gateway clamps to, but fail instead of clamping. The values agree; the reaction deliberately does not.
+> **Match the server's bounds, but not its behavior.** Use the same 1 to 100 range the gateway
+> clamps to, and fail instead of clamping. The values agree, and the reaction deliberately doesn't.
 
-**`skip` is not bounded and pagination is not capped.** Boards can hold an unbounded number of rows, so `skip: 500` is a legitimate request that returns real scores. Pass `skip` through untouched — the 1–100 rule applies to page *size* only, never to how far into the list you can page.
+**`skip` is not bounded, and pagination is not capped.** Boards can hold an unlimited number of rows, so `skip: 500` is a legitimate request that returns real scores. Pass `skip` through untouched. The 1-to-100 rule applies to page *size* only, and never to how far into the list you can page.
 
 **Behavior**:
 - Start `componentParams` empty
@@ -1109,7 +1113,7 @@ length. (See `clear()` below for the same rule applied to `CloudSave.clearSlot`,
 - If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("ScoreBoard.getScores", componentParams, this.onScoresLoaded, this, callbackParams)`
 - In `onScoresLoaded(response, callbackParams)`, read the scores from `response.getResult()`, then invoke the developer's callback as `callback(scores, error)`
 
-Note that the component instance is built by `callComponent` from the name — you do not construct one here.
+Note that `callComponent` builds the component instance from the name, so you don't construct one here.
 
 ---
 
@@ -1121,13 +1125,13 @@ Note that the component instance is built by `callComponent` from the name — y
 - **Description**: The numeric score value to post
 - **Type**: Number
 - **Required**
-- **The server stores a 32-bit integer** — see [Score values are reshaped, not rejected](#score-values-are-reshaped-not-rejected) below
+- **The server stores a 32-bit integer.** See [Score values are reshaped, not rejected](#score-values-are-reshaped-not-rejected) below
 
 `tag`
 - **Description**: Optional tag for categorizing the score
 - **Type**: String
 - **Optional**
-- **Pass it through byte-for-byte** — see [Tags are lookup keys](#tags-are-lookup-keys) below
+- **Pass it through byte-for-byte.** See [Tags are lookup keys](#tags-are-lookup-keys) below
 
 `callback`
 - **Signature**: `callback(result, error)`
@@ -1136,49 +1140,68 @@ Note that the component instance is built by `callComponent` from the name — y
 
 **Returns**: Nothing (or Promise if using Promise pattern)
 
-**Debug mode**: nothing is written — no score is earned, no personal best archived, the board
-isn't flagged as used — but the returned `Score` carries the **hypothetical** value the post
-*would* have scored (on an incremental board, the running total the player would have ended up
-with), not the board's actual current state. This is the opposite of `CloudSave`'s debug
-contract above (`setData`/`clear()`), which mirrors real current state rather than a
-hypothetical result — don't assume the two components behave the same way under debug mode.
+**Callback Parameters**:
+`result`
+- **Description**: The ScoreBoard.postScore result object
+- **Type**: `NewgroundsIO.models.results.ScoreBoard.postScoreResult` or null
+- **Required**
+
+`error`
+- **Description**: An error object if it failed, or null if it succeeded
+- **Type**: `NewgroundsIO.models.objects.Error` or null
+- **Required**
+
+**Behavior**:
+- Create an empty `componentParams` object or dictionary, then add this scoreboard's `id` and the provided `value` to it
+- If a tag was provided, add `tag` to `componentParams`
+- Box the caller's `callback` and `thisArg` into a `callbackParams` object
+- If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("ScoreBoard.postScore", componentParams, this.onPostScore, this, callbackParams)`
+- In `onPostScore(response, callbackParams)`, read the posted score from `response.getResult()`, then invoke the developer's callback
+
+**Debug mode**: nothing gets written. No score is earned, no personal best is archived, and the
+board isn't flagged as used. But the returned `Score` carries the **hypothetical** value the post
+*would* have scored, which on an incremental board is the running total the player would have
+ended up with. It is not the board's actual current state. That's the opposite of `CloudSave`'s
+debug contract above, where `setData` and `clear()` mirror real current state rather than a
+hypothetical result, so don't assume the two components behave the same way under debug mode.
 
 ---
 
 #### Score values are reshaped, not rejected
 
-The gateway stores a **32-bit integer**. Anything else is adjusted **silently**, and the post still
-succeeds:
+The gateway stores a **32-bit integer**. Anything else gets adjusted **silently**, and the post
+still succeeds:
 
 | You post | The server stores |
 |---|---|
-| `1.9` | `1` — truncated **toward zero**, not rounded and not floored |
-| `-1.9` | `-1` — same rule, so it rounds *up* for negatives |
-| `5000000000` | `2147483647` — clamped to the ceiling |
-| `-5000000000` | `-2147483648` — clamped to the floor |
+| `1.9` | `1`, truncated **toward zero**, so not rounded and not floored |
+| `-1.9` | `-1`, same rule, which means it rounds *up* for negatives |
+| `5000000000` | `2147483647`, clamped to the ceiling |
+| `-5000000000` | `-2147483648`, clamped to the floor |
 
-Nothing surfaces as an error, and the result carries the adjusted value. A game scoring in
-milliseconds, or accumulating a running total across sessions, can cross that ceiling and then find
-**every subsequent score identical** — the scoreboard stops moving and nothing explains why.
+None of that surfaces as an error, and the result carries the adjusted value. A game that scores in
+milliseconds, or accumulates a running total across sessions, can cross that ceiling and then find
+**every subsequent score is identical**. The scoreboard just stops moving, and nothing explains why.
 
-**For port authors — do not round or range-check on the caller's behalf.**
+**If you're writing a port, don't round or range-check on the caller's behalf.**
 
-> Document it; do not enforce it. This is the same reasoning as the tag rule above: the server is
+> Document it, don't enforce it. This is the same reasoning as the tag rule below: the server is
 > the authority on what it stores, and a port that invents its own limits disagrees with every
-> other port *and* with scores those games have already posted. Pass the developer's value through.
+> other port, *and* with scores those games have already posted. Pass the developer's value through.
 >
 > If your language has an integer type, taking this parameter as a float anyway is the honest
-> signature. The truncation belongs to the server, and a local cast moves the surprise earlier
-> without removing it.
+> signature. The truncation belongs to the server, and a local cast just moves the surprise earlier
+> without getting rid of it.
 >
-> Read `value` back off the result when the exact stored number matters — that is the only
+> When the exact stored number matters, read `value` back off the result. That's the only
 > authoritative answer.
 
-**For game developers — round and range-check before posting.**
+**If you're writing a game, round and range-check before posting.**
 
-> `Math.round()` (or your platform's equivalent) if fractional scores are possible, and a ceiling
-> check if the score can grow without bound. Scaling a large score down — centiseconds instead of
-> milliseconds, or thousands instead of units — is usually better than clamping at the top.
+> Use `Math.round()`, or whatever your platform's equivalent is, if fractional scores are possible,
+> and add a ceiling check if the score can grow without bound. Scaling a large score down, using
+> centiseconds instead of milliseconds or thousands instead of units, is usually better than
+> clamping at the top.
 >
 > `Score.value` has the same range on the way back, and `formatted_value` carries the display form
 > configured in your scoreboard settings.
@@ -1187,59 +1210,42 @@ milliseconds, or accumulating a running total across sessions, can cross that ce
 
 #### Tags are lookup keys
 
-A tag is not a display string. Its entire purpose is to be **matched** — you attach one with
-`postScore` and later hand the same string to `getScores` to filter on it. The API description
+A tag is not a display string. Its whole purpose is to be **matched**: you attach one with
+`postScore`, and later hand the same string to `getScores` to filter on it. The API description
 says as much: *"An optional tag that can be used to filter scores via ScoreBoard.getScores."*
 
-That makes it a key, and keys have requirements that display text does not.
+That makes it a key, and keys have requirements that display text doesn't.
 
-**For port authors — pass it through untouched.**
+**If you're writing a port, pass it through untouched.**
 
-> Do **not** validate, reject, normalize, case-fold, trim or transform the tag. Send exactly the
-> string the developer gave you. Games published over many years already use whatever they use,
-> and a library that "helpfully" cleans up a tag would stop those games from matching their own
-> existing scores. There is no enforcement anywhere in the stack, and adding some in one port
-> would make that port silently incompatible with every other one.
+> Do **not** validate, reject, normalize, case-fold, trim, or otherwise transform the tag. Send
+> exactly the string the developer gave you. Games published over many years already use whatever
+> they use, and a library that "helpfully" cleans up a tag would stop those games from matching
+> their own existing scores. There's no enforcement anywhere in the stack, and adding some in one
+> port would make that port silently incompatible with every other one.
 >
-> The only tag handling your library should do is *"omit the parameter if the string is
-> empty."* That is the complete rule.
+> The only tag handling your library should do is *omit the parameter if the string is empty.*
+> That's the whole rule.
 
-**For game developers — keep tags in ASCII.**
+**If you're writing a game, keep tags in ASCII.**
 
-The recommended shape is a slug: `[A-Za-z0-9_.:-]`, e.g. `level-3`, `hard`, `speedrun_any`.
-Nothing stops you using more than that, but matching stops being dependable outside it, and both
-of the ways it breaks are silent — you get an empty result set rather than an error.
+The recommended shape is a slug, drawn from `[A-Za-z0-9_.:-]`. Things like `level-3`, `hard`, or
+`speedrun_any`. Nothing stops you from using more than that, but matching stops being dependable
+outside it, and both of the ways it breaks are silent... you get an empty result set rather than
+an error.
 
 **Two things go wrong outside ASCII.**
 
-*Normalization.* `é` can be the single code point U+00E9, or `e` followed by the combining accent
-U+0301. The two look identical in every editor and are different strings. Tag a score from one
-toolchain, filter for it from another, and it will simply never match. Nothing in the stack
-normalizes on your behalf, so both forms coexist as distinct keys.
+*Normalization.* The character `é` can be the single code point U+00E9, or it can be `e` followed
+by the combining accent U+0301. The two look identical in every editor, and they are different
+strings. Tag a score from one toolchain, filter for it from another, and it will simply never
+match. Nothing in the stack normalizes on your behalf, so both forms live on as distinct keys.
 
 *Collation.* Matching is case-insensitive, and which characters count as "equal" beyond that is
-decided by the collation of the column being compared — and different collations genuinely
-disagree about non-ASCII. Within `[A-Za-z0-9]` every collation in common use agrees exactly, so
+decided by the collation of the column being compared. Different collations genuinely disagree
+about non-ASCII characters. Within `[A-Za-z0-9]`, every collation in common use agrees exactly, so
 an ASCII tag means the same thing everywhere. Outside it, equality becomes a property of the
-storage rather than of your string.
+storage rather than a property of your string.
 
-Note the case-insensitivity regardless of charset: **`Hard` and `hard` are the same tag.** Do not
-rely on case to distinguish two tags.
-
-**Callback Parameters**:
-`result`
-- **Description**: The ScoreBoard.postScore result object
-- **Type**: `NewgroundsIO.models.results.ScoreBoard.postScoreResult` or null
-- **Required**
-
-`error`
-- **Description**: Error object if failed, null if successful
-- **Type**: `NewgroundsIO.models.objects.Error` or null
-- **Required**
-
-**Behavior**:
-- Create an empty `componentParams` object or dictionary, then add this scoreboard's `id` and the provided `value` to it
-- If tag provided: add `tag` to `componentParams`
-- Box the caller's `callback` and `thisArg` into a `callbackParams` object
-- If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("ScoreBoard.postScore", componentParams, this.onPostScore, this, callbackParams)`
-- In `onPostScore(response, callbackParams)`, read the posted score from `response.getResult()`, then invoke the developer's callback
+Note that the case-insensitivity applies no matter the charset: **`Hard` and `hard` are the same
+tag.** Don't rely on case to tell two tags apart.

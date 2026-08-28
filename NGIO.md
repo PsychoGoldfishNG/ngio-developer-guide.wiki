@@ -33,15 +33,15 @@ It is intended for:
 
 ## Where it sits
 
-`NGIO` is the top-level wrapper — the surface a game is expected to use. It holds a single
-[Core](NewgroundsIO.Core) and forwards to it: session flow through
-[AppState](NewgroundsIO.AppState) and [SessionStatus](NewgroundsIO.SessionStatus), data
-loads through `Core` plus `AppState`, component calls through `Core`'s queue. It adds no wire
-logic of its own; it packages what the classes below it already do.
+`NGIO` is the top-level wrapper, and the surface a game is expected to use. It holds a single
+[Core](NewgroundsIO.Core) and forwards everything to it: session flow through
+[AppState](NewgroundsIO.AppState) and [SessionStatus](NewgroundsIO.SessionStatus), data loads
+through `Core` plus `AppState`, and component calls through `Core`'s queue. It adds no wire logic
+of its own. It just packages up what the classes below it already do.
 
-Build order: step 9, last — see
-[Home → Recommended Build Order](Home#recommended-build-order). It is the only class that
-touches all of the others, so there is nothing to gain from writing it earlier.
+Build order: step 9, last. See
+[Home: Recommended Build Order](Home#recommended-build-order). It's the only class that touches
+all of the others, so there's nothing to gain from writing it any earlier.
 
 ---
 
@@ -66,7 +66,7 @@ These are properties other scripts can access but not replace.
 ### `core`
 - **Description**: This object handles all of the complex data validation, network communication and observer-style object updates. (Making this public grants access to advanced use cases outside of this wrapper)
 - **Type**: A `NewgroundsIO.Core` instance.
-- **Notes**: The wrapper methods below drive this instance for you — they are how `core` is meant to be used. It is exposed only for cases this wrapper does not cover; its full method surface is specified in [NewgroundsIO.Core](NewgroundsIO.Core).
+- **Notes**: The wrapper methods below drive this instance for you, and that's how `core` is meant to be used. It's exposed only for the cases this wrapper doesn't cover. Its full method surface is specified in [NewgroundsIO.Core](NewgroundsIO.Core).
 
 ---
 
@@ -84,8 +84,8 @@ These are properties only used internally by this object.
 - **Default Value**: null
 - **Optional Property**
 - **Notes**: Needed only when [`startKeepAliveTimer()`](#startkeepalivetimer) is **not** implemented.
-  - With a timer: `startKeepAliveTimer()` registers `keepAlive()` with a repeating timer or interval that fires it every `KEEP_ALIVE_TIME` seconds on its own. The pings are already correctly spaced, so there is nothing to remember and this field goes unused — leave it out.
-  - Without one: on a platform with no independent timer facility — some older Unity versions, or any runtime that only gives you a per-frame update hook — `keepAlive()` has to be pumped from the game's main loop, which calls it every frame. This field is then the throttle: `keepAlive()` compares the current time against it and returns early until `KEEP_ALIVE_TIME` seconds have elapsed, updating it only when it actually pings. See [`keepAlive()`](#keepalive).
+  - With a timer: `startKeepAliveTimer()` registers `keepAlive()` with a repeating timer or interval that fires it every `KEEP_ALIVE_TIME` seconds on its own. The pings are already spaced correctly, so there's nothing to remember and this field goes unused. Leave it out.
+  - Without one: on a platform that has no independent timer facility, like some older Unity versions or any runtime that only gives you a per-frame update hook, `keepAlive()` has to be pumped from the game's main loop, which calls it every frame. This field then becomes the throttle. `keepAlive()` compares the current time against it and returns early until `KEEP_ALIVE_TIME` seconds have gone by, updating it only when it actually pings. See [`keepAlive()`](#keepalive).
 
 ---
 
@@ -96,10 +96,10 @@ These methods are organized into logical groups that follow a typical developmen
 
 ### Reading a component's outcome: the three failure layers
 
-Every asynchronous method below hands its callback an `error` that is null on success. **That
-error has to be assembled from three independent layers**, and checking one while assuming it
-covers the others is the easiest mistake to make here. It always fails
-the same way: a failed call is reported as a successful empty one.
+Every asynchronous method below hands its callback an `error` that's null on success. **That error
+has to be assembled from three separate layers**, and checking one of them while assuming it covers
+the others is the easiest mistake to make here. It always fails the same way, too: a failed call
+gets reported as a successful empty one.
 
 | Layer | What it looks like | What it means |
 |---|---|---|
@@ -107,33 +107,33 @@ the same way: a failed call is reported as a successful empty one.
 | **Envelope** | `response.success` is not true | The request as a whole was rejected. No component ran |
 | **Component** | `result.success` is not true | *This* component failed; siblings in the same request may have succeeded |
 
-The component layer exists because one request can carry several components, so "did it work?"
-is a question **per component**. It is also the ordinary shape of *"you are not logged in"*: a
-session-gated component is refused individually, inside a perfectly successful envelope.
+The component layer exists because one request can carry several components, which makes "did it
+work?" a question **per component**. It's also the ordinary shape of *"you are not logged in"*: a
+session-gated component gets refused individually, inside a perfectly successful envelope.
 
-Unless a method says otherwise, this is how it resolves its `error`:
+Unless a method says otherwise, here's how each one resolves its `error`:
 
-- If there is no response, **or** `response.success` is not true — use `response.error` if it has
-  one, otherwise a newly created error. **Never leave `error` null on this branch.**
+- If there's no response, **or** `response.success` is not true, use `response.error` if it has
+  one, and otherwise a newly created error. **Never leave `error` null on this branch.**
 - Otherwise take `response.getResult()`:
-  - If it is null, use an `INVALID_RESPONSE` error.
-  - If `result.success` is not true, use `result.error` if it has one, otherwise a newly created
-    error.
+  - If it's null, use an `INVALID_RESPONSE` error.
+  - If `result.success` is not true, use `result.error` if it has one, and otherwise a newly
+    created error.
 
-Two details are easy to get wrong, and both produce a silent failure rather than a visible one:
+Two details here are easy to get wrong, and both produce a silent failure rather than a visible one:
 
-- **Test `result.success`, not `result.error`.** A refused component is not obliged to carry an
-  error object. Testing only `error` lets that case through as a success.
-- **A null response is not a success.** Returning `(null, null)` — no value and no reason — tells
-  the caller the gateway answered with nothing, when in fact nothing answered. It is
-  indistinguishable from a component that legitimately returned nothing.
+- **Test `result.success`, not `result.error`.** A refused component isn't obliged to carry an
+  error object, so testing only `error` lets that case through as a success.
+- **A null response is not a success.** Returning `(null, null)`, with no value and no reason,
+  tells the caller the gateway answered with nothing, when in fact nothing answered at all. It
+  looks exactly like a component that legitimately returned nothing.
 
-**Whenever `error` is not null, the value handed back alongside it must be null.** Returning both
-invites callers to use a value the server never confirmed.
+**Any time `error` is not null, the value handed back alongside it has to be null.** Returning both
+just invites callers to use a value the server never confirmed.
 
 ---
 
-## 🚀 Core Initialization & Session Management
+## Core Initialization & Session Management
 **Purpose**: Essential methods for starting your app and managing user authentication. These are typically called first and used throughout your app's lifecycle.
 
 **When to use**: At app startup (init), during login flows (checkSession, openPassport), and when managing user state.
@@ -162,7 +162,7 @@ Initializes the global **Core** object and starts the keep-alive timer (if timer
 - **Type**: String
 - **Optional**
 - **Default Value**: null
-- **Notes**: Accept this parameter regardless; whether a value is supplied is the choice of the developer using the library. It is only consumed by the `App.getCurrentVersion`/`clientDeprecated` update-check system. They should leave it null unless they have set a version in their Newgrounds project's "Version Control" settings, or `App.getCurrentVersion` can come back flagging the client as deprecated when there is nothing to compare against.
+- **Notes**: Accept this parameter regardless. Whether a value gets supplied is up to the developer using the library, and the only thing that consumes it is the `App.getCurrentVersion` and `clientDeprecated` update-check system. They should leave it null unless they've set a version in their Newgrounds project's "Version Control" settings. Otherwise `App.getCurrentVersion` can come back flagging the client as deprecated when there was nothing to compare it against.
 
 `useDebugMode`
 - **Description**: Set this to true if you want to enable debug mode. This will prevent API calls from actually saving to the server, and will include additional information when handling network input and output.  For example, calling the Medal.unlock component will return the expected server response, but the medal won't actually be unlocked to your account.  The **Core** object may also log additional information to debug consoles if this is true.
@@ -174,7 +174,7 @@ Initializes the global **Core** object and starts the keep-alive timer (if timer
 Nothing.
 
 #### Behavior: 
-- Check if `core` has already been set. If it has, **log a warning and return** — do not throw.
+- Check if `core` has already been set. If it has, **log a warning and return**. Don't throw.
 
 - Create a new `NewgroundsIO.Core` instance (using the provided `appId`, `encryptionKey`, `buildVersion`, and `useDebugMode` parameters) and set it to the `core` property.
 - Build an `App.logView` component through the object factory.
@@ -183,8 +183,8 @@ Nothing.
 - Call `startKeepAliveTimer()` if it has been implemented.
 
 #### Notes:
-- **Re-initializing is a no-op, not an error.** Throwing would make `init()` unsafe to call defensively, and drop-in UI components rely on being able to call it without knowing whether the host app already did. Warn so the redundant call is visible in a debug console, then carry on with the existing `core`.
-- **`host` must be set on the logView component.** It is what tells the server which domain the view came from, and host-approval checks depend on it. Sending the view without it is not an error the server reports — the data is simply wrong.
+- **Re-initializing does nothing, and isn't an error.** Throwing would make `init()` unsafe to call defensively, and drop-in UI components count on being able to call it without knowing whether the host app already did. Warn, so the redundant call shows up in a debug console, then carry on with the existing `core`.
+- **`host` has to be set on the logView component.** It's what tells the server which domain the view came from, and host-approval checks depend on it. Sending the view without it isn't an error the server reports back. The data is just wrong.
 
 ---
 
@@ -377,34 +377,33 @@ Nothing.
       - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`. (We have a verified session but no user)
     - Trigger the callback with the **sessionStatus** object and exit the function.
 
-> ### ⚠️ The `passportIsOpen` check belongs *inside* the throttle branch
->
-> It is tempting to test `passportIsOpen` first and return early whenever it is true, since the
-> user is obviously still logging in. **That deadlocks the login flow.**
+> **The `passportIsOpen` check belongs *inside* the throttle branch.** It's tempting to test
+> `passportIsOpen` first and return early any time it's true, since the user is obviously still
+> logging in. **That deadlocks the login flow.**
 >
 > `passportIsOpen` is only ever cleared by a *server response* (see
-> [AppState](NewgroundsIO.AppState) `setValueFromResult()`). If `checkSession()`
-> returns before contacting the server whenever the flag is set, the flag can never be cleared,
-> so the login can never be observed as complete and the app polls forever.
+> [AppState](NewgroundsIO.AppState) `setValueFromResult()`). So if `checkSession()` returns before
+> contacting the server whenever that flag is set, the flag can never get cleared, the login can
+> never be observed as complete, and the app polls forever.
 >
-> Checking it only inside the throttle branch keeps both behaviors: rapid repeat calls are
+> Checking it only inside the throttle branch keeps both behaviors. Rapid repeat calls get
 > answered locally with `WAITING_FOR_PASSPORT`, while calls that clear the throttle still reach
 > the server and can see the login finish.
 
-> ### ⚠️ Inside the throttle window, `checkSession()` will not start a session
->
-> Every branch above answers from local state and returns. **None of them start a new session**,
-> because starting one requires reaching the server. That is correct for its purpose — throttling
-> repeat polls — but it has a consequence worth stating plainly:
+> **Inside the throttle window, `checkSession()` will not start a session.** Every branch above
+> answers from local state and returns. **None of them start a new session**, because starting one
+> means reaching the server. That's correct for what the throttle is for, which is holding down
+> repeat polls, but it has one consequence worth stating plainly:
 >
 > **A caller that runs `endSession()` and then immediately `checkSession()` gets no session and a
-> misleading `UNVERIFIED`.** The local session was just cleared, the throttle is still warm from
-> whatever call preceded it, so the throttle branch reports on a session that no longer exists
-> instead of requesting a fresh one.
+> misleading `UNVERIFIED`.** The local session was just cleared, and the throttle is still warm
+> from whatever call came before it, so the throttle branch reports on a session that no longer
+> exists instead of requesting a fresh one.
 >
-> Anything that must genuinely re-establish a session has to wait out
-> `CHECKSESSION_THROTTLE_TIME` first. Document this for game developers rather than working around
-> it in the library: suppressing the throttle here would reintroduce the race it exists to prevent.
+> Anything that genuinely needs to re-establish a session has to wait out
+> `CHECKSESSION_THROTTLE_TIME` first. Document that for game developers rather than working around
+> it in the library. Suppressing the throttle here would bring back the exact race it exists to
+> prevent.
 
 - Set **lastCheckSessionTime** to the current date/timestamp to prevent multiple rapid calls from creating race conditions.
 
@@ -445,9 +444,9 @@ Nothing.
 
 #### Sub-procedure: Start a new session
 
-Used by two paths above — when no valid session exists, and when the server rejects the one we
-have. Both must report identical statuses for identical server responses, so implement this
-once and call it from both.
+Two paths above use this: the one where no valid session exists, and the one where the server
+rejects the session we already have. Both have to report identical statuses for identical server
+responses, so implement it once and call it from both.
 
 - Create a new `NewgroundsIO.models.components.App.startSession` component.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that will execute when the component has completed:
@@ -467,29 +466,28 @@ once and call it from both.
   - Trigger the callback with the **sessionStatus** object.
 
 > This sub-procedure deliberately bypasses the **lastCheckSessionTime** throttle. It only ever
-> runs as a single follow-up to a call that already cleared the throttle, so it cannot loop — if
+> runs as a single follow-up to a call that already cleared the throttle, so it can't loop. If
 > the `startSession` itself fails, report `ERROR` rather than retrying.
 
-> ### ⚠️ A rejected session must be discarded, not just reported
+> **A rejected session has to be discarded, not just reported.** The gateway reports a rejected
+> session inside a **successful** response. The outer response has `success: true`, and only the
+> inner result carries `success: false` with an error code. So the HTTP-level check passes, and
+> it's easy to treat error 104 as an ordinary failure.
 >
-> The gateway reports a rejected session inside a **successful** response: the outer response has
-> `success: true`, and only the inner result carries `success: false` with an error code. So the
-> HTTP-level check passes and it is easy to treat error 104 as an ordinary failure.
->
-> Error `104` (`EXPIRED_SESSION`) is returned for session ids that are **invalid or expired**. It
-> is a lifecycle event, not an error to surface — the correct response is to throw the session
-> away and transparently start a new one, so the player is simply treated as a new user.
+> Error `104` (`EXPIRED_SESSION`) comes back for session ids that are **invalid or expired**.
+> That's a lifecycle event, not an error to surface to anyone. The right response is to throw the
+> session away and transparently start a new one, so the player just gets treated as a new user.
 >
 > Discarding means clearing the session id from **memory and from persistent storage**. If the
-> saved id survives, the next app launch restores the same dead id and fails identically, which
-> turns a recoverable condition into a permanent one with no way for the player to get past it.
+> saved id survives, the next app launch restores that same dead id and fails in exactly the same
+> way, which turns a recoverable condition into a permanent one the player can't get past.
 >
-> Error `111` (`CANCELLED_SESSION`) leaves the session equally dead server-side, so it must be
-> discarded too — even though the status reported to the caller stays `LOGIN_CANCELLED`, so the
-> app can tell the user what happened.
+> Error `111` (`CANCELLED_SESSION`) leaves the session just as dead on the server, so discard it
+> too. The status reported back to the caller still stays `LOGIN_CANCELLED`, so the app can tell
+> the user what happened.
 >
 > More generally: **any result whose error says the session is gone should invalidate local
-> session state**, regardless of which component returned it.
+> session state**, no matter which component returned it.
 
 ---
 
@@ -529,33 +527,33 @@ None.
   - If `callback` is provided, call it with no parameters (the result is ignored to maintain the no-parameter signature).
 - Call `core.appState.clearSession()` immediately to clear the local session (this happens instantly while the server request is still pending).
 
-#### ⚠️ What this method does and does not tell you
+#### What this method does and does not tell you
 
-Three properties of the design above are easy to misread. All three are intentional, and all
-three should be documented for game developers rather than worked around:
+Three things about the design above are easy to misread. All three are intentional, and all three
+are worth documenting for game developers rather than working around:
 
-1. **The callback carries no outcome.** No result, no error — it fires whether the server accepted
-   the request or the request never left the machine. The only way to tell whether anything
-   happened is to inspect the state afterwards.
-2. **The local session is cleared synchronously**, not from inside the callback, so it is already
-   gone by the time the callback runs. That is what makes the log-out feel instant, and it means
-   a failed request still logs the user out locally.
-3. **The request does reach the server**, and the server does invalidate the session id — this is
-   confirmed behavior, not an assumption. Re-offering an ended id returns `not-logged-in`. Do not
-   treat `endSession` as a client-side-only operation.
+1. **The callback carries no outcome.** There's no result and no error. It fires whether the server
+   accepted the request or the request never left the machine. The only way to tell whether
+   anything happened is to inspect the state afterwards.
+2. **The local session is cleared synchronously**, not from inside the callback, so it's already
+   gone by the time the callback runs. That's what makes the log-out feel instant, and it means a
+   failed request still logs the user out locally.
+3. **The request does reach the server**, and the server really does invalidate the session id.
+   Re-offering an ended id returns `not-logged-in`. Don't treat `endSession` as a client-side-only
+   operation.
 
-> **Do not call `checkSession()` immediately afterwards.** The throttle window is still warm from
-> whatever call preceded this one, so `checkSession()` answers locally on the session that was
-> just cleared — yielding no session and a misleading `UNVERIFIED` — instead of starting a fresh
-> one. See the warning under [checkSession](#checksessioncallback-thisarg). Anything that must
-> genuinely re-establish a session has to wait out `CHECKSESSION_THROTTLE_TIME` first.
+> **Don't call `checkSession()` immediately afterwards.** The throttle window is still warm from
+> whatever call came before this one, so `checkSession()` answers locally on the session that was
+> just cleared, giving you no session and a misleading `UNVERIFIED` instead of starting a fresh
+> one. See the warning under [checkSession](#checksessioncallback-thisarg). Anything that
+> genuinely needs to re-establish a session has to wait out `CHECKSESSION_THROTTLE_TIME` first.
 
 ---
 
-## ⚙️ App Configuration & Metadata
-**Purpose**: Methods for checking app version status, host approval, and gateway information. Use these to ensure your app is running the correct version on an approved domain.
+## App Configuration & Metadata
+**Purpose**: Methods for checking app version status, host approval, and gateway information. Use these to confirm your app is running the correct version on an approved domain.
 
-**When to use**: After initialization to verify app status, especially useful for checking if users need to update or if the app is running on an unauthorized domain.
+**When to use**: After initialization, to verify app status. These are especially useful for checking whether users need to update, or whether the app is running on an unauthorized domain.
 
 ---
 
@@ -580,13 +578,13 @@ Bulk-loads requested metadata for the app. (Wraps AppState.loadData)
 - **Type**: Array or List
 - **Required**
 
-> These names must match [AppState](NewgroundsIO.AppState) `dataProperties` **exactly**,
-> including capitalisation — note `scoreBoards` with a capital B. `loadData()` validates against
-> that list and throws on anything it doesn't recognise, so a lowercase `scoreboards` fails at
+> These names have to match [AppState](NewgroundsIO.AppState) `dataProperties` **exactly**,
+> capitalization included. Note `scoreBoards` with a capital B. `loadData()` validates against
+> that list and throws on anything it doesn't recognize, so a lowercase `scoreboards` fails at
 > runtime rather than being quietly ignored.
 >
-> Don't confuse it with the server's *result* property, which really is lowercase: the
-> `ScoreBoard.getBoards` result carries `scoreboards`, and AppState copies it into `scoreBoards`.
+> Don't confuse it with the server's *result* property, which really is lowercase. The
+> `ScoreBoard.getBoards` result carries `scoreboards`, and AppState copies that into `scoreBoards`.
 
 `callback`
 - **Type**: Function
@@ -608,13 +606,13 @@ Nothing.
 - **Optional**
 - **Default Value**: null
 
-> **The callback takes `error` only** — one parameter, not two.
+> **The callback takes `error` only.** One parameter, not two.
 >
 > The underlying `AppState.loadData()` calls back with `(appState, error)`, and this wrapper
-> narrows it to `(error)`. That is deliberate: the caller of `NGIO.loadAppData` already reaches
-> app state through the `NGIO.get*` accessors (`getMedals()`, `getScoreBoards()`, and so on),
-> so handing back the AppState instance adds a second way to read the same values and invites
-> callers to hold a reference to it.
+> narrows that to just `(error)`. That's deliberate. Anyone calling `NGIO.loadAppData` already
+> reaches app state through the `NGIO.get*` accessors like `getMedals()` and `getScoreBoards()`,
+> so handing back the AppState instance would add a second way to read the same values, and invite
+> callers to hold onto a reference to it.
 >
 > If you want the two-parameter form, call `core.appState.loadData()` directly.
 
@@ -763,7 +761,7 @@ None.
 - **Description**: True if the local build version differs from the server's current version.
 - **Type**: Boolean
 - **Required**
-- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState) defaults `clientDeprecated` to `false`, and this getter only returns that property — it has nowhere to introduce a null. Use `hasLoaded('currentVersion')` to distinguish "not loaded yet" from "loaded and false". See the note under [getMedalScore](#getmedalscore) on which of these getters are genuinely nullable.
+- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState) defaults `clientDeprecated` to `false`, and this getter only returns that property, so it has nowhere to introduce a null. Use `hasLoaded('currentVersion')` to tell "not loaded yet" apart from "loaded and false". See the note under [getMedalScore](#getmedalscore) on which of these getters are genuinely nullable.
 
 #### Behavior:
 - If `core` is not set, throw an error.
@@ -826,7 +824,7 @@ None.
 - **Description**: True if the current hostname is approved to run this app.
 - **Type**: Boolean
 - **Required**
-- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState) defaults `hostApproved` to `true` — "assume approved until the server says otherwise" — and this getter only returns that property. Use `hasLoaded('hostApproved')` to distinguish "not loaded yet" from "loaded and approved". See the note under [getMedalScore](#getmedalscore).
+- **Notes**: **Not nullable.** [AppState](NewgroundsIO.AppState) defaults `hostApproved` to `true`, on the principle of "assume approved until the server says otherwise", and this getter only returns that property. Use `hasLoaded('hostApproved')` to tell "not loaded yet" apart from "loaded and approved". See the note under [getMedalScore](#getmedalscore).
 
 #### Behavior:
 - If `core` is not set, throw an error.
@@ -875,7 +873,7 @@ Nothing.
 
 ---
 
-## 🏅 Game Content - Medals
+## Game Content - Medals
 **Purpose**: Methods for accessing achievement/medal data. Medals are a core feature for tracking player accomplishments.
 
 **When to use**: Load medals at the start of your game or when displaying achievement screens. Use getMedal() to check specific medal status during gameplay.
@@ -964,11 +962,11 @@ None.
 - If `core` is not set, throw an error.
 - Return `core.appState.medalScore`.
 
-> ### Which cached getters are nullable, and why it is not uniform
+> **Which cached getters are nullable, and why it isn't uniform.**
 >
 > The split is deliberate, and it follows the AppState defaults rather than any rule about
-> getters. Each of these getters is specified as a bare "return `core.appState.<property>`",
-> so none of them can introduce a null the state does not already hold.
+> getters. Every one of these getters is specified as a bare "return `core.appState.<property>`",
+> so none of them can introduce a null that the state isn't already holding.
 >
 > | Getter | AppState default | Nullable |
 > |---|---|---|
@@ -981,14 +979,14 @@ None.
 > | `getScoreBoards()` | `null` | **yes** |
 > | `getSaveSlots()` | `null` | **yes** |
 >
-> The first three have a meaningful value before any load — a zero score, an app assumed
-> approved, a build assumed current — so they are typed non-null. The rest have no sensible
-> pre-load value, so they stay null until the server supplies one.
+> The first three all have a meaningful value before anything is loaded: a zero score, an app
+> assumed approved, a build assumed current. So those are typed non-null. The rest have no
+> sensible pre-load value, so they stay null until the server supplies one.
 >
-> **`hasLoaded()` is the "has this been loaded" test in both halves.** Do not add a null
-> return to the first three to signal not-loaded: that is a second way to express something
+> **`hasLoaded()` is the "has this been loaded" test for both halves.** Don't add a null return
+> to the first three just to signal not-loaded. That's a second way to express something
 > `hasLoaded()` already answers, and in a typed language it forces every caller to unwrap a
-> value that is never actually absent.
+> value that's never actually absent.
 
 ---
 
@@ -1063,7 +1061,7 @@ Returns the **Medal** model associated with the provided ID.
 
 ---
 
-## 🏆 Game Content - Scoreboards
+## Game Content - Scoreboards
 **Purpose**: Methods for accessing leaderboard/scoreboard data. Use these to display high scores and competitive rankings.
 
 **When to use**: Load scoreboards when displaying leaderboard screens or when posting/viewing high scores.
@@ -1162,7 +1160,7 @@ Returns the **ScoreBoard** model associated with the provided ID.
 
 ---
 
-## 💾 Game Content - Cloud Saves
+## Game Content - Cloud Saves
 **Purpose**: Methods for accessing cloud save slot data. Cloud saves allow players to sync their progress across devices.
 
 **When to use**: Load save slots when implementing cloud save functionality or displaying save/load menus.
@@ -1261,22 +1259,22 @@ Returns the **SaveSlot** model associated with the provided ID.
 
 ---
 
-## 🌍 External (Cross-App) Data
+## External (Cross-App) Data
 **Purpose**: Read-only access to **another app's** medals, scores and cloud saves.
 
-**When to use**: When you deliberately want somebody else's data — a shared medal wall across your own games, a combined leaderboard, a sequel reading its prequel's save. Use the ordinary `loadMedals()` / `loadSaveSlots()` for your own app.
+**When to use**: When you deliberately want somebody else's data. A shared medal wall across your own games, a combined leaderboard, or a sequel reading its prequel's save. For your own app, use the ordinary `loadMedals()` and `loadSaveSlots()` instead.
 
 Four gateway components accept an `app_id` parameter: `Medal.getList`, `ScoreBoard.getScores`, `CloudSave.loadSlot` and `CloudSave.loadSlots`. The other app's owner must grant access in their Newgrounds project settings first, and the grant is one-way.
 
-> **These results are never cached in `AppState`.** `AppState` describes the app this client is running as — its session, medal score, host approval and version have no foreign equivalent. Caching another app's medals there would replace the local list wholesale and mark it loaded, so `getMedals()` would start returning the wrong app's medals. `AppState.setValueFromResult()` rejects foreign results outright, and these methods are the supported way to reach them.
+> **These results are never cached in `AppState`.** `AppState` describes the app this client is running as, and its session, medal score, host approval, and version have no foreign equivalent. Caching another app's medals there would replace the local list wholesale and mark it loaded, so `getMedals()` would start returning the wrong app's medals. `AppState.setValueFromResult()` rejects foreign results outright, and these methods are the supported way to reach them.
 >
 > This is also why there is no `app_id` parameter on `loadMedals()` and friends. Those exist to populate the caches, so a foreign variant would need a second cache keyed by app id, and every reader (`getMedals`, `getMedal`, `getSaveSlot`, `hasLoaded`) would grow an app id argument that is empty for almost every caller.
 
 > **Everything returned carries `foreignAppId`, and writes on it are refused.** See `NewgroundsIO.BaseObject`. `Medal.unlock()`, `ScoreBoard.postScore()`, `SaveSlot.saveData()`, `SaveSlot.saveDataRaw()` and `SaveSlot.clearData()` all throw when called on a foreign object, because the components behind them accept no `app_id` and would send the foreign id against *your* app. Reads are unaffected: `SaveSlot.loadData()` works cross-app unchanged, and `ScoreBoard.getScores()` forwards the `app_id` the board was loaded with.
 >
-> The `SaveSlot` guards are the ones that matter. Medal and scoreboard ids are globally unique, so an unguarded write would merely be rejected — but slot ids are per-app **slot numbers**, and every app has a slot 1. Writing through a foreign slot would succeed against your own save data.
+> The `SaveSlot` guards are the ones that really matter. Medal and scoreboard ids are globally unique, so an unguarded write to one would just be rejected. Slot ids are per-app **slot numbers**, though, and every app has a slot 1. Writing through a foreign slot would succeed, against your own save data.
 
-Each method throws if `appId` is empty, or if it is this app's own ID — passing your own ID is a programming error rather than a cross-app read, and would otherwise behave like the ordinary load except uncached.
+Each method throws if `appId` is empty, or if it's this app's own ID. Passing your own ID is a programming error rather than a cross-app read, and it would otherwise behave like the ordinary load, except uncached.
 
 ---
 
@@ -1306,14 +1304,14 @@ Nothing. Results arrive via the callback and are **not** cached.
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- If `appId` is empty, or equals this app's own `appId`, throw an error — this is a
+- If `appId` is empty, or equals this app's own `appId`, throw an error. This is a
   programming error (use `loadMedals()` for your own app's medals), not a cross-app read.
 
 - Create a new `NewgroundsIO.models.components.Medal.getList` component and set its `app_id`
   to `appId`.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that
   receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - If `error` is null, extract the `medals` array or list from the result and stamp each medal's
     `foreignAppId` with `appId`; otherwise use null.
   - Run the callback, passing that value, and either the `error` value, or null as
@@ -1327,7 +1325,7 @@ Nothing. Results arrive via the callback and are **not** cached.
 #### Purpose:
 Load scores from a scoreboard belonging to another app.
 
-> You must already know the board ID. `ScoreBoard.getBoards` does **not** accept an `app_id`, so another app's boards cannot be discovered at runtime — the ID has to come from the other app's owner.
+> You have to already know the board ID. `ScoreBoard.getBoards` does **not** accept an `app_id`, so there's no way to discover another app's boards at runtime. The ID has to come from that app's owner.
 
 #### Parameters:
 `appId`
@@ -1343,7 +1341,7 @@ Load scores from a scoreboard belonging to another app.
 `filters`
 - **Description**: Optional `period` / `limit` / `skip` / `tag` / `social` / `user_id` / `user_name` filters, validated exactly as `ScoreBoard.getScores` validates them.
 
-  `social` works here, and is one of the better reasons to use this method. The friends list is a **site-wide** relation rather than a per-app one, so "me and my friends" means the same thing on another app's board — which is exactly what a shared leaderboard across a series of games needs. It still requires a session, since the gateway ignores `social` when it cannot tell who you are.
+  `social` works here, and it's one of the better reasons to use this method at all. The friends list is a **site-wide** relation rather than a per-app one, so "me and my friends" means the same thing on another app's board, which is exactly what a shared leaderboard across a series of games needs. It still requires a session, since the gateway ignores `social` when it can't tell who you are.
 - **Type**: Object
 - **Optional**
 
@@ -1361,7 +1359,7 @@ Nothing. Results arrive via the callback and are **not** cached.
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- If `appId` is empty, or equals this app's own `appId`, throw an error — this is a
+- If `appId` is empty, or equals this app's own `appId`, throw an error. This is a
   programming error (use `loadScores()` for your own app's boards), not a cross-app read.
 
 - Create a new `NewgroundsIO.models.components.ScoreBoard.getScores` component, set its
@@ -1373,7 +1371,7 @@ Nothing. Results arrive via the callback and are **not** cached.
   onto a single `user` parameter by that priority order.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that
   receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - If `error` is null, extract the `scores` array or list from the result; otherwise use null.
   - Run the callback, passing that value, and either the `error` value, or null as
     parameters.
@@ -1406,14 +1404,14 @@ Nothing. Results arrive via the callback and are **not** cached.
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- If `appId` is empty, or equals this app's own `appId`, throw an error — this is a
+- If `appId` is empty, or equals this app's own `appId`, throw an error. This is a
   programming error (use `loadSaveSlots()` for your own app's slots), not a cross-app read.
 
 - Create a new `NewgroundsIO.models.components.CloudSave.loadSlots` component and set its
   `app_id` to `appId`.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that
   receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - If `error` is null, extract the `slots` array or list from the result and stamp each slot's
     `foreignAppId` with `appId`; otherwise use null.
   - Run the callback, passing that value, and either the `error` value, or null as
@@ -1452,14 +1450,14 @@ Nothing. Results arrive via the callback and are **not** cached.
 
 #### Behavior:
 - If `core` is not set, throw an error.
-- If `appId` is empty, or equals this app's own `appId`, throw an error — this is a
+- If `appId` is empty, or equals this app's own `appId`, throw an error. This is a
   programming error (use `getSaveSlot()` for your own app's slots), not a cross-app read.
 
 - Create a new `NewgroundsIO.models.components.CloudSave.loadSlot` component, set its
   `app_id` to `appId` and its `id` to `slotId`.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that
   receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - If `error` is null, extract the `slot` value from the result and stamp its
     `foreignAppId` with `appId`; otherwise use null.
   - Run the callback, passing that value, and either the `error` value, or null as
@@ -1467,7 +1465,7 @@ Nothing. Results arrive via the callback and are **not** cached.
 
 ---
 
-## 🔧 Server Utilities & Events
+## Server Utilities & Events
 **Purpose**: Methods for server time synchronization, connectivity testing, and custom event tracking. These are utility functions for advanced features.
 
 **When to use**: Use loadGatewayDateTime/Timestamp for time-sensitive features, sendPing for connection testing, and logEvent for custom analytics.
@@ -1512,7 +1510,7 @@ Nothing.
 
 - Create a new `NewgroundsIO.models.components.Gateway.getDatetime` component.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - If `error` is null, extract the `datetime` value from the result; otherwise use null.
   - Run the callback, passing that value, and either the `error` value, or null as parameters.
 
@@ -1556,7 +1554,7 @@ Nothing.
 
 - Create a new `NewgroundsIO.models.components.Gateway.getDatetime` component.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - If `error` is null, extract the `timestamp` value from the result; otherwise use null.
   - Run the callback, passing that value, and either the `error` value, or null as parameters.
 
@@ -1596,7 +1594,7 @@ Nothing.
 - **Default Value**: null
 
 #### Notes:
-- **Skip this method only if your language has no native date type.** Most callers want a date object they can format, compare or do arithmetic on — not a string to parse. Omitting it pushes that work onto every developer using your library.
+- **Skip this method only if your language has no native date type.** Most callers want a date object they can format, compare, or do arithmetic on, rather than a string they have to parse. Leaving it out pushes that work onto every developer using your library.
 - This is the third presentation of one underlying call. `loadGatewayDateTime`, `loadGatewayTimestamp` and `loadGatewayDate` all execute `Gateway.getDatetime` and differ only in what they hand back, so implement them as thin wrappers over one shared routine rather than three copies.
 
 #### Behavior:
@@ -1604,9 +1602,9 @@ Nothing.
 
 - Create a new `NewgroundsIO.models.components.Gateway.getDatetime` component.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
-  - If `error` is not null, run the callback with null for the date and return — do not build a date from a timestamp the server never sent.
-  - Extract the `timestamp` value from the result. **It is in seconds** — scale it to whatever unit your platform's date type expects, which is milliseconds in most.
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - If `error` is not null, run the callback with null for the date and return. Don't build a date out of a timestamp the server never sent.
+  - Extract the `timestamp` value from the result. **It's in seconds**, so scale it to whatever unit your platform's date type expects, which for most is milliseconds.
   - Build a native date from it.
   - Run the callback, passing the date, and either the `error` value, or null as parameters.
 
@@ -1650,7 +1648,7 @@ Nothing.
 
 - Create a new `NewgroundsIO.models.components.Gateway.ping` component.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - Run the callback, passing the word 'pong' **only when `error` is null**, and null for the pong otherwise, along with the `error` value or null.
 
 > **`pong` is not a success signal.** Returning 'pong' alongside an error tells the caller the
@@ -1699,7 +1697,7 @@ Nothing.
 - Set the component's `host` property to `core.appState.host`.
 - Set the component's `event_name` property to `eventName`.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - Run the callback, passing either the `error` value, or null as parameters.
 
 > **This callback's only parameter is the error, so getting it wrong is total.** A method that
@@ -1708,7 +1706,7 @@ Nothing.
 
 ---
 
-## 🌐 URL Navigation
+## URL Navigation
 **Purpose**: Methods for opening or retrieving various URLs related to your app and Newgrounds. Each has an `open*` variant (opens in browser) and a `load*` variant (retrieves URL for custom handling).
 
 **When to use**: Use these to direct users to official versions, author pages, or Newgrounds itself. The `open*` methods must be called from user input events in web browsers to avoid popup blockers.
@@ -1800,7 +1798,7 @@ Nothing.
 - Set the component's `log_stat` property to `logEvent`.
 - Set the component's `redirect` property to false.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - Run the callback, passing the result's `url` when `error` is null, and **null for the url otherwise**, along with the `error` value or null.
 
 ---
@@ -1888,7 +1886,7 @@ Nothing.
 - Set the component's `log_stat` property to `logEvent`.
 - Set the component's `redirect` property to false.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - Run the callback, passing the result's `url` when `error` is null, and **null for the url otherwise**, along with the `error` value or null.
 
 ---
@@ -1976,7 +1974,7 @@ Nothing.
 - Set the component's `log_stat` property to `logEvent`.
 - Set the component's `redirect` property to false.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - Run the callback, passing the result's `url` when `error` is null, and **null for the url otherwise**, along with the `error` value or null.
 
 ---
@@ -2064,7 +2062,7 @@ Nothing.
 - Set the component's `log_stat` property to `logEvent`.
 - Set the component's `redirect` property to false.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - Run the callback, passing the result's `url` when `error` is null, and **null for the url otherwise**, along with the `error` value or null.
 
 ---
@@ -2162,7 +2160,7 @@ Nothing.
 - Set the component's `log_stat` property to `logReferral`.
 - Set the component's `redirect` property to false.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that receives the response when execution completes:
-  - Resolve the `error` across all three failure layers — see [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
+  - Resolve the `error` across all three failure layers, per [Reading a component's outcome](#reading-a-components-outcome-the-three-failure-layers).
   - Run the callback, passing the result's `url` when `error` is null, and **null for the url otherwise**, along with the `error` value or null.
 
 ---
@@ -2184,4 +2182,4 @@ Nothing.
 
 #### Notes:
 - When this is implemented, the timer is the only thing spacing the pings, so `keepAlive()` needs no throttle of its own and [`lastKeepAliveTime`](#lastkeepalivetime) is unused. Implement one or the other, not both.
-- `init()` calls this automatically when it is present. If you leave it out, tell developers to call `keepAlive()` from their main loop — `keepAlive()` self-throttles via `lastKeepAliveTime` so calling it every frame is fine.
+- `init()` calls this automatically when it's present. If you leave it out, tell developers to call `keepAlive()` from their main loop. `keepAlive()` throttles itself using `lastKeepAliveTime`, so calling it every frame is fine.

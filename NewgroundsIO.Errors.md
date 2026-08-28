@@ -27,18 +27,18 @@ It is intended for:
 
 ## Where it sits
 
-`Errors` is the floor of the library — a static table of error-code constants plus
-`getError()`, which stamps out an `Error` model through the
-[object factory](Model-Generation#object-factory-pattern). The constants answer to nothing
-else here; everything else calls *in*. The base classes reach for it on validation and session
-failures, [Core](NewgroundsIO.Core) on transport and encryption failures,
-[AppState](NewgroundsIO.AppState) and
-[HttpResponseHelper](NewgroundsIO.HttpResponseHelper) on component failures.
+`Errors` is the floor of the library: a static table of error-code constants, plus `getError()`,
+which stamps out an `Error` model through the
+[object factory](Model-Generation#object-factory-pattern). It depends on nothing else in the
+library, and everything else depends on it. The base classes reach for it on validation and
+session failures, [Core](NewgroundsIO.Core) on transport and encryption failures, and
+[AppState](NewgroundsIO.AppState) and [HttpResponseHelper](NewgroundsIO.HttpResponseHelper) on
+component failures.
 
-Build order: step 1, ahead of everything else — see
-[Home → Recommended Build Order](Home#recommended-build-order). No dependencies. `getError()`
-cannot actually mint a model until the generated models exist at step 4, but nothing stops you
-writing the class first, and every class after it needs its codes.
+Build order: step 1, ahead of everything else. See
+[Home: Recommended Build Order](Home#recommended-build-order). `getError()` can't actually mint
+a model until the generated models exist at step 4, but nothing stops you from writing the class
+first, and every class after it needs these codes.
 
 ---
 
@@ -165,11 +165,12 @@ The following codes are associated with bad HTTP requests, or server outages.
 - **Value**: 504
 
 ### INVALID_RESPONSE
-- **Description**: This code is used when no usable response was obtained — either the reply could not be turned into one (malformed JSON, a payload missing its result, an import that failed partway), or **no reply arrived at all and the platform reported no HTTP status to explain why**.
+- **Description**: This code is used when no usable response was obtained. Either the reply couldn't be turned into one (malformed JSON, a payload missing its result, an import that failed partway), or **no reply arrived at all and the platform gave you no HTTP status to explain why**.
 - **Type**: Number
 - **Value**: 505
-- **Notes**: This is the one code in this list your **client** raises rather than the server. Use it wherever response parsing gives up, so callers get a real error object instead of a null or a half-built model. Without it, a mangled response is indistinguishable from a component that legitimately returned nothing.
-- **Notes**: Prefer this over inventing a `SERVER_ERROR` (500) when a request fails with no status reported. A missing status usually means the request never reached a server — offline, DNS, a blocked domain — so reporting it as a server fault tells the player to contact support about their own network. Report a real status when the platform gives you one, and this when it does not.
+- **Notes**:
+  - This is the one code in this list your **client** raises, rather than the server. Use it anywhere response parsing gives up, so callers get a real error object instead of a null or a half-built model. Without it, a mangled response looks exactly like a component that legitimately returned nothing.
+  - Prefer this over reaching for `SERVER_ERROR` (500) when a request fails and no status was reported. A missing status usually means the request never reached a server at all (offline, DNS, a blocked domain), so calling it a server fault tells the player to contact support about their own network. Report a real status when the platform gives you one, and this when it doesn't.
 
 ---
 
@@ -181,10 +182,10 @@ These are properties that can be read globally, by any script, without creating 
 - **Type**: Object or Dictionary
 - **Notes**: 
   - Used internally by `getDefaultMessage()` to retrieve messages
-  - **Keys are the numeric error codes** — `0`, `100`, `101` — not the constant names. `getDefaultMessage()` is called with a code, so that is what it has to look up.
+  - **Keys are the numeric error codes** (`0`, `100`, `101`), not the constant names. `getDefaultMessage()` gets called with a code, so a code is what it has to look up.
   - Values are user-friendly error message strings
-  - The listing below writes the constant *names* for readability, so you can see which message goes with which code. Substitute each constant's value when you implement it: `UNKNOWN` becomes `0`, `MISSING_REQUEST` becomes `100`, and so on.
-  - **If your language can't use numeric keys in an object literal** — or can't reference a constant as a key there — don't fight it. Build the map lazily instead: on first call to `getDefaultMessage()`, populate an object or dictionary with explicit assignments, then reuse it. That also avoids doing the work at all in a program that never hits an error.
+  - The listing below writes out the constant *names* for readability, so you can see which message goes with which code. Substitute each constant's value when you implement it: `UNKNOWN` becomes `0`, `MISSING_REQUEST` becomes `100`, and so on.
+  - **If your language can't use numeric keys in an object literal**, or can't reference a constant as a key in one, don't fight it. Build the map lazily instead: the first time `getDefaultMessage()` is called, populate an object or dictionary with explicit assignments, then reuse it. As a bonus, a program that never hits an error never does the work at all.
 - **Value**: Use the following shape:
 ```
     {
@@ -277,7 +278,7 @@ Gets the default error message associated with the provided error code (or falls
 ### getError(errorCode, errorMessage, appendMessage)
 
 #### Purpose: 
-Generates an Error model instance with the specified code and message. A more robust errorMessage should be provided or appended to the default message when possible.
+Generates an Error model instance with the specified code and message. Whenever you can, provide a more specific `errorMessage`, or append one to the default message.
 
 #### Parameters: 
 `errorCode`
@@ -297,7 +298,7 @@ Generates an Error model instance with the specified code and message. A more ro
 - **Type**: Boolean
 - **Optional**
 - **Default Value**: false
-- **Order**: the **default message comes first**, then the custom one — `"Your session has expired. Attempt was made at 3:45 PM"`.
+- **Order**: the **default message comes first**, then the custom one. For example: `"Your session has expired. Attempt was made at 3:45 PM"`.
 
 #### Returns:
 `errorModel`:
@@ -312,7 +313,7 @@ Generates an Error model instance with the specified code and message. A more ro
 
 #### Behavior:
 
-- Create the Error model **through the object factory**, requesting it by its schema name, `"Error"`. Do not name the class directly — most languages already have an `Error` type, so the generated class is usually renamed (for example, `NgioError`), and the factory is what owns that mapping.
+- Create the Error model **through the object factory**, requesting it by its schema name, `"Error"`. Don't name the class directly. Most languages already have an `Error` type of their own, so the generated class usually gets renamed (to something like `NgioError`), and the factory is what owns that mapping.
 - Set the `code` property of `errorModel` to `errorCode`
 
 - If `errorMessage` is null, undefined, **or an empty string**:
@@ -320,7 +321,7 @@ Generates an Error model instance with the specified code and message. A more ro
   - Set `appendMessage` to false, since we have nothing to append
 
 - If `appendMessage` is true:
-  - Set `errorMessage` to `getDefaultMessage(errorCode)`, a space, then `errorMessage` — default first
+  - Set `errorMessage` to `getDefaultMessage(errorCode)`, then a space, then `errorMessage`. Default first.
 
 - Set the `message` property of `errorModel` to `errorMessage`
 
