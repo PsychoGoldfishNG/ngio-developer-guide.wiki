@@ -572,6 +572,9 @@ None.
     - Add an error message to the errors array or list (e.g., "Missing required property: propertyName")
 - Return the errors array or list
 
+#### Notes:
+- **The plain-string return is deliberate — do not return `Error` models here.** This method is a developer-facing report of *every* missing property, and every entry describes the same condition, `MISSING_PARAMETER`. A typed model per entry would add a structure with nothing branchable in it: the message string is the only part that varies. Nothing in the library calls this method; it exists for a developer inspecting their own model. A caller that needs a single branchable typed error uses [getPreflightError()](#getpreflighterror) instead.
+
 ---
 
 ### toObject(`recursive`, `excludeNulls`)
