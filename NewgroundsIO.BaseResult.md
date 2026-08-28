@@ -58,8 +58,9 @@ These properties are inherited from BaseObject and must be defined by classes th
 - **Description**: The identifier name of the result, which is **exactly the component path that produced it** (e.g., "Medal.unlock", "App.checkSession", "ScoreBoard.postScore")
 - **Required**
 - **Notes**: Must be unique per result within the "result" objectType.
-- **The class is named `unlockResult`, but `objectName` returns `"Medal.unlock"`** — no `Result` suffix. The suffix distinguishes the class from the component of the same name; it is not part of the model's identity.
-- **Why this matters:** `AppState.setValueFromResult()` dispatches on this string to decide which cached state a result updates. Add the suffix and every branch silently stops matching — no error, the app just quietly never updates its medals, scoreboards or save slots.
+- **It matches the *component's* `objectName`, and that is deliberate.** A result and the component that produced it share one identifier string on purpose: the gateway echoes the component path back with every result, [Core](NewgroundsIO.Core.md) splits that string to build the matching result model, and [AppState](NewgroundsIO.AppState.md) dispatches on it to pick which cached value to update. The string is what ties an outgoing call to the answer that comes back.
+- **It does not match the class name.** The generated result class carries a `Result` suffix — `unlockResult`, not `unlock` — purely so it does not collide with the `unlock` *component* class sitting in the same namespace. That suffix belongs to the class and its file, not to the model's identity. Use whatever class name your language needs to keep the two apart; `objectName` still returns the bare `"Medal.unlock"`.
+- **Why this matters:** `AppState.setValueFromResult()` dispatches on this string to decide which cached state a result updates. Return the suffixed class name here and every branch silently stops matching — no error, the app just quietly never updates its medals, scoreboards or save slots.
 
 ### objectType
 - **Type**: String
