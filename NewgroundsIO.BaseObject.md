@@ -705,21 +705,19 @@ The same object `prepareForJson()` returns.
 
 ---
 
-## Testing whether an object supports a method
+## Testing whether a value is a model, or has an optional method
 
-Several places in this library probe for an optional method rather than requiring it — `prepareForJson`, `toObject`, `clearSessionData` and `importFromObject` are all treated this way.
+A few places in this library test for a capability rather than assuming it:
 
-**Use a callability check** — `typeof x.method == "function"`, an interface check, or your language's reflection. 
+- **Is this property value one of our models?** `toObject()` and `prepareForJson()` need this when they recurse — call `toObject()` on a nested model, copy anything else as-is.
+- **Does the session model provide `clearSessionData()`?** It is optional; [AppState → clearSession()](NewgroundsIO.AppState.md#clearsession) calls it only when it is there.
+- **Does the platform's JSON encoder call a hook on the object?** [toJSON()](#tojson) is only worth adding when it does.
 
-**Do not use `hasOwnProperty`**, and do not assume it behaves the way you expect. Measured in the two reference languages, on a class instance:
+**Prefer a type or interface check.** Every model here extends `BaseObject`, so "is this one of our models" is best asked as `value is BaseObject` (or the equivalent interface test) — that is what the `toObject()` behavior above assumes. Only when there is no shared type to test against — a lone optional method that belongs to no interface — fall back to your language's test for whether *the name is callable*: a function-type test, `callable(...)`, `respondsTo`, reflection, whatever your platform provides.
 
-| Probe | ActionScript 2 | ActionScript 3 |
-|---|---|---|
-| A method declared on the subclass | `false` | `true` |
-| A method inherited from the base class | `false` | `true` |
-| A variable declared on the subclass | `false` | `true` |
-| A variable inherited from the base class | `false` | `true` |
+**Do not test whether the property or key merely exists.** Asking "does the object have a member by this name" (in JavaScript that is `hasOwnProperty`; most languages have some equivalent) is a different question, and on many platforms it gives the wrong answer:
 
-The two are exact opposites, and neither is useful. AS2 returns false for *everything*, because class members live on the prototype rather than as own properties of the instance. AS3 returns true for everything including inherited members, so it can't distinguish own from inherited either.
+- Where methods live on the class or prototype and not on each instance, an existence-of-*own*-member test reports a method that is perfectly callable as **missing** — so the capability is silently skipped, serialization quietly stops, and nothing raises an error.
+- Where the same kind of test instead reports every inherited member as present, it can never separate a real capability from something the base class merely declares — uselessly permissive.
 
-Either way, `hasOwnProperty` answers a different question than the one being asked, and the failure is silent — code that probes this way simply stops serializing data on a prototype-based platform, with no error. Use a callability check and it behaves identically everywhere.
+A callability or type check gives the same answer on every platform.

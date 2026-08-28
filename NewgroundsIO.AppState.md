@@ -621,8 +621,9 @@ Nothing.
  - Removing the stored ID is the part that makes sign-out stick. Without it the next launch
    restores the old session and silently signs the player back in — which reads as the sign-out
    button not working.
- - Test for `clearSessionData()` with a **callability check**, not `hasOwnProperty`. See the
-   duck-typing rule in [BaseObject](NewgroundsIO.BaseObject.md).
+ - Test for `clearSessionData()` with a **callability check**, not a test for whether a member
+   by that name exists. See [BaseObject → Testing whether a value is a model, or has an optional
+   method](NewgroundsIO.BaseObject.md#testing-whether-a-value-is-a-model-or-has-an-optional-method).
 
 ---
 
