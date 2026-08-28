@@ -10,12 +10,15 @@ the response's own fields, plus one fully-typed result model per component in th
 sync into [AppState](NewgroundsIO.AppState.md) so cached medals, scoreboards and save slots stay
 current.
 
-It exists because that job **cannot** be an `importFromObject()` override on `Response`. It has
-a required order of four steps, and two of them have to run *outside* the base import — one
-before it, one after. An override only gives you one place to stand. So `Response` carries no
-`importFromObject()` override (and no `prepareForJson()` override either — its one serialization
-concern, emitting `result` in the right shape, is handled by a `toObject()` override on the
-model itself; see [Response Model](Model-Generation.md#response-model)).
+It exists because that job **cannot** live in an `importFromObject()` override on `Response`.
+The work is four steps in a fixed order, and two of them have to run outside the base import:
+one before it, one after. A single override hook cannot wrap the base import on both sides, so
+the sequencing belongs in a separate helper.
+
+That is why `Response` has no `importFromObject()` override. It has no `prepareForJson()`
+override either: its one serialization concern — emitting `result` in the right shape — is
+handled by a `toObject()` override on the model itself (see
+[Response Model](Model-Generation.md#response-model)).
 
 It is intended to be used as a static class (or a free function — see below); it holds no state.
 
