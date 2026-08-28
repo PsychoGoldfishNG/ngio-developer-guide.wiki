@@ -66,8 +66,7 @@ These are properties other scripts can access but not replace.
 ### `core`
 - **Description**: This object handles all of the complex data validation, network communication and observer-style object updates. (Making this public grants access to advanced use cases outside of this wrapper)
 - **Type**: A `NewgroundsIO.Core` instance.
-- **Notes**: 
-  - `core.executeComponent(component, callback)` executes a component model. If the component's `redirect` property is true, the component will be loaded in a new browser window (using the component's `browserTarget` value as provided by the wrapper method; wrapper defaults are typically `'_blank'`) and the callback will not be triggered. Otherwise, the component executes normally and calls the callback when complete.
+- **Notes**: The wrapper methods below drive this instance for you — they are how `core` is meant to be used. It is exposed only for cases this wrapper does not cover; its full method surface is specified in [NewgroundsIO.Core](NewgroundsIO.Core).
 
 ---
 
