@@ -79,10 +79,13 @@ These are properties only used internally by this object.
 - **Default Value**: null
 
 ### `lastKeepAliveTime`
-- **Description**: Used to store the last time `keepAlive()` was called.  If `startKeepAliveTimer()` is implemented, this is not needed.
+- **Description**: The timestamp of the last `keepAlive()` ping. Used only to space pings apart when nothing else does.
 - **Type**: Date or Timestamp
 - **Default Value**: null
 - **Optional Property**
+- **Notes**: Needed only when [`startKeepAliveTimer()`](#startkeepalivetimer) is **not** implemented.
+  - With a timer: `startKeepAliveTimer()` registers `keepAlive()` with a repeating timer or interval that fires it every `KEEP_ALIVE_TIME` seconds on its own. The pings are already correctly spaced, so there is nothing to remember and this field goes unused — leave it out.
+  - Without one: on a platform with no independent timer facility — some older Unity versions, or any runtime that only gives you a per-frame update hook — `keepAlive()` has to be pumped from the game's main loop, which calls it every frame. This field is then the throttle: `keepAlive()` compares the current time against it and returns early until `KEEP_ALIVE_TIME` seconds have elapsed, updating it only when it actually pings. See [`keepAlive()`](#keepalive).
 
 ---
 
@@ -2178,3 +2181,7 @@ Nothing.
 #### Behavior:
 - If a previous keepAlive timer exists, return. 
 - Otherwise, create a new timer that executes `keepAlive` every `KEEP_ALIVE_TIME` seconds.
+
+#### Notes:
+- When this is implemented, the timer is the only thing spacing the pings, so `keepAlive()` needs no throttle of its own and [`lastKeepAliveTime`](#lastkeepalivetime) is unused. Implement one or the other, not both.
+- `init()` calls this automatically when it is present. If you leave it out, tell developers to call `keepAlive()` from their main loop — `keepAlive()` self-throttles via `lastKeepAliveTime` so calling it every frame is fine.
