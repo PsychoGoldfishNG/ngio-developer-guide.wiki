@@ -232,7 +232,7 @@ Nothing.
 - This method should throw an error if `importObject` is a non-null value that is not a simple object or dictionary and not an instance of the same model class.
 - In strict typed languages, you may need to check the type of `importObject` using reflection, type checking, or instanceof operators.
 - All values are cast through `castToExpectedType()` to ensure type safety, even when copying from another model instance.
-- When importing from a BaseObject instance, the method should verify it's the same subclass by comparing `getFullObjectName()` results (e.g., can't import a component.Medal.unlock into an object.Medal). This is a **type** comparison — a nested model and a standalone one of the same class must compare equal, or importing a result's `session` into `appState.session` fails.
+- When importing from a BaseObject instance, the method should verify it is the same type — via `getFullObjectName()` or an equivalent same-class check (e.g., can't import a component.Medal.unlock into an object.Medal). This is a **type** comparison, not a positional one — a nested model and a standalone one of the same class must compare equal, or importing a result's `session` into `appState.session` fails.
 - Properties in `importObject` that are not in this model's `propertyNames` list are ignored.
 
 #### Behavior:
@@ -241,7 +241,7 @@ Nothing.
 
 - **Resolve the source into a plain object or dictionary.**
   - If `importObject` is a `BaseObject` instance:
-    - Verify it is the same subclass as this object by comparing `getFullObjectName()` results. If they differ, throw (e.g. "Cannot import object.User into object.Medal", "Cannot import component.Medal.unlock into result.Medal.unlock").
+    - Verify it is the same type as this object — comparing `getFullObjectName()` results, or an equivalent same-class check where the language supports one reliably. If they differ, throw (e.g. "Cannot import object.User into object.Medal", "Cannot import component.Medal.unlock into result.Medal.unlock").
     - Call `importObject.toObject(false, false)` — **not recursive, nulls included** — and use the returned object as the source for the steps below. Every declared property must be present in it, or the absent-property handling below would wrongly reset properties on a model-to-model copy.
   - Otherwise, verify `importObject` is a plain object or dictionary (a basic key/value structure). If it is neither that nor a `BaseObject` instance, throw.
 
@@ -331,7 +331,7 @@ None.
 - **Required**
 
 #### Notes:
-- This is the recommended method for checking if two models are the same type when importing.
+- **A simple, portable way to test that two models are the same type** — used for the `importFromObject` type check, and handy in logs and error messages. It is not the only way: a language with dependable runtime type information can compare classes directly (`instanceof`, `is`, `getClass()`, `getQualifiedClassName()`, …), which is equally correct and often the more idiomatic choice. The model classes are one-to-one with these names, so the two approaches agree — pick whichever suits the platform. Even in a log line, the concrete class name may carry more detail than this string.
 - The format should be consistent across all implementations (recommend "objectType.objectName").
 - **This is a type identity, not a location.** The same class reports the same name wherever it sits. For where a model sits in a tree, see [getObjectPath()](#getobjectpath).
 
