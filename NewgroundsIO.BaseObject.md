@@ -260,6 +260,16 @@ Nothing.
 
 - **After the loop, handle `error` separately.** If the source contains a non-null `error`, build an `Error` model from it through the object factory, assign it, and record its position the same way. `error` is deliberately in neither `castTypes` nor `propertyNames` — it is present on every model rather than declared per-model — so the loop never sees it, and a failed nested `Error` model would otherwise report no path.
 
+#### Why it accepts a model instance
+
+Importing from decoded JSON is the common case. Accepting an instance of the *same* model class is the deliberate one: it is how a cached object is refreshed **in place** rather than replaced.
+
+[AppState](NewgroundsIO.AppState.md) holds long-lived instances — the cached medals, scoreboards and save slots, and the session — that a game's UI binds to and observes. As results arrive, `setValueFromResult()` finds the cached instance whose `id` matches an incoming, already-typed one and calls `cached.importFromObject(incoming)` instead of swapping `cached` out. The instance identity survives, so every reference and observer the game holds stays live; only the field values change.
+
+That is the reason for the same-type branch, and for still routing every value through `castToExpectedType()` when the source is already a model. [Object identity and reference stability](#object-identity-and-reference-stability) below covers which objects get this and how matching works; [AppState → setValueFromResult](NewgroundsIO.AppState.md#setvaluefromresultresultobject) is the full mechanism.
+
+Because this is one of the first classes you build, the payoff is not visible yet — but designing `importFromObject()` to merge into an existing instance now is what lets the observer/cache layer be added later without revisiting it.
+
 #### Why absent properties reset
 
 Server results are complete snapshots, not deltas. If an omitted property kept its previous value, there would be no way to express "this is no longer true" — a medal that stopped being unlocked (session ended, different user signed in) would keep reporting `unlocked = true` forever, because "not mentioned" and "no longer true" look identical on the wire.
