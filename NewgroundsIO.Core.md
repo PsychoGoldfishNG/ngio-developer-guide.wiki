@@ -78,7 +78,7 @@ These are properties other scripts can access but not modify.
 - **Description**: The version number of the app at build time. Should use XX.XX.XXXX style version number formatting.
 - **Type**: String
 - **Default Value**: null
-- **Notes**: Only meaningful if you're using the `App.getCurrentVersion`/`clientDeprecated` update-check system (see [loadClientDeprecated](NGIO.md#loadclientdeprecatedcallback-thisarg)). If you aren't using that system, leave this null — it has no other effect on Core's behavior. Also leave it null until you have defined a version in your Newgrounds project's "Version Control" settings: the server compares this value against that setting, so sending a build version while the project has none can make `App.getCurrentVersion` report the client as deprecated for no reason.
+- **Notes**: Always implement this property and its constructor parameter. Whether a *value* is supplied is up to the developer using the library: it is only consumed by the `App.getCurrentVersion`/`clientDeprecated` update-check system (see [loadClientDeprecated](NGIO.md#loadclientdeprecatedcallback-thisarg)), and has no other effect on Core's behavior. The developer should leave it null unless they have defined a version in their Newgrounds project's "Version Control" settings — the server compares this value against that setting, so passing a build version while the project has none can make `App.getCurrentVersion` report the client as deprecated for no reason.
 
 ### appState
 - **Description**: An object containing the state of application data loaded from the server.
@@ -177,7 +177,7 @@ Used when restoring a session from persistent storage or from a launch parameter
 - **Type**: String
 - **Optional**  
 - **Default Value**: null
-- **Notes**: Only needed if you're using the `App.getCurrentVersion`/`clientDeprecated` update-check system. Leave it null if you aren't — and leave it null until you have set a version in your Newgrounds project's "Version Control" settings, or `App.getCurrentVersion` can come back flagging the client as deprecated when there is nothing to compare against.
+- **Notes**: Accept this parameter regardless; it is the developer using the library who decides whether to pass a value. It is only consumed by the `App.getCurrentVersion`/`clientDeprecated` update-check system. They should leave it null unless they have set a version in their Newgrounds project's "Version Control" settings, or `App.getCurrentVersion` can come back flagging the client as deprecated when there is nothing to compare against.
 
 `useDebugMode`
 - **Description**: Informs the core whether or not to operate in debug mode.

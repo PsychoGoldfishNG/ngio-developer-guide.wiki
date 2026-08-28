@@ -683,6 +683,14 @@ methodName(callback, thisArg):
         core.callComponent("Scope.method", { ...properties... }, this.onSomething, this, callbackParams)
 ```
 
+Both `componentParams` (the `{ ...properties... }` argument) and `callbackParams` are ordinary
+objects or dictionaries that you create empty and then populate — there is no special type
+involved. `componentParams` carries the values the component needs (an `id`, a `data` string, and
+so on); `callbackParams` is just a two-key container holding the developer's `callback` and their
+`thisArg` so the private handler can find them again after the response comes back. Where the steps
+below say "box ... into a `callbackParams` object," they mean exactly `{ callback: callback,
+thisArg: thisArg }`.
+
 Three reasons this matters, and why `executeComponent(component, callback)` cannot be
 substituted:
 
@@ -1230,7 +1238,7 @@ rely on case to distinguish two tags.
 - **Required**
 
 **Behavior**:
-- Build a `componentParams` object with this scoreboard's `id` and the provided `value`
+- Create an empty `componentParams` object or dictionary, then add this scoreboard's `id` and the provided `value` to it
 - If tag provided: add `tag` to `componentParams`
 - Box the caller's `callback` and `thisArg` into a `callbackParams` object
 - If `core` is set, call **[core](NewgroundsIO.Core.md)**`.callComponent("ScoreBoard.postScore", componentParams, this.onPostScore, this, callbackParams)`

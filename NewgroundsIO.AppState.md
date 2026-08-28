@@ -113,7 +113,7 @@ These are properties other scripts can access but should not modify directly. Th
 - **Description**: Is set to true if the local version sent to the server doesn't match the version set in the Newgrounds project.
 - **Type**: Boolean
 - **Default Value**: false
-- **Note**: This is only meaningful once you have defined a version in your Newgrounds project's "Version Control" settings *and* set `core.buildVersion` to your client build. If the project has no version configured, leave `core.buildVersion` null — the server compares the two, and sending a build version with nothing to compare it against can set this flag to `true` for a deprecation that isn't real.
+- **Note**: This flag only carries meaning once the developer using the library has both defined a version in their Newgrounds project's "Version Control" settings *and* passed that build to `core.buildVersion`. If the project has no version configured, `core.buildVersion` should be left null — the server compares the two, and sending a build version with nothing to compare it against can set this flag to `true` for a deprecation that isn't real.
 
 ### hostApproved
 - **Description**: Is set to false if the site hosting this app isn't allowed in the Newgrounds project settings.

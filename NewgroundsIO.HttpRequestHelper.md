@@ -77,16 +77,17 @@ JSON-encoded.
 A plain object or dictionary. Not a JSON string — the caller encodes it.
 
 #### Behavior:
-- Start an empty object.
-- Apply the **payload inclusion rules** below to populate the top-level fields.
-- Attach the execute payload:
+- Create a new, empty object or dictionary — call it `requestObject`.
+- Apply the **payload inclusion rules** below to populate its top-level fields.
+- Attach the execute payload to `requestObject`:
   - If `requestModel.executeIsList()` is true: create an empty array or list, then for each entry
-    in `getExecuteList()` append `buildExecuteObject(entry)` to it. Set `execute` to the finished
-    array or list.
-  - Otherwise, if `getExecute()` is not null, set `execute` to `buildExecuteObject(getExecute())`.
+    in `getExecuteList()` append `buildExecuteObject(entry)` to it. Set `requestObject`'s `execute`
+    key to the finished array or list.
+  - Otherwise, if `getExecute()` is not null, set `requestObject`'s `execute` key to
+    `buildExecuteObject(getExecute())`.
   - `Request` holds **either** `execute` **or** `executeList`, never both — the setters clear
     each other. Serialize whichever one is set.
-- Return the object.
+- Return `requestObject`.
 
 #### Request payload inclusion rules
 
@@ -138,7 +139,9 @@ secure. Internal to the helper — `buildGatewayRequestObject()` is the only cal
 Either a plain execute object `{ component, parameters }`, or `{ secure: "<encrypted string>" }`.
 
 #### Behavior:
-- Build the plain form first: `{ component: executeModel.component, parameters: executeModel.parameters }`.
+- Build the plain form first: create a new object or dictionary (call it `plainExecute`) and populate
+  it with two keys — `component` set to `executeModel.component`, and `parameters` set to
+  `executeModel.parameters`.
 - If the wrapped component is not null and its `isSecure` is true:
   - If `executeModel.core` is null, **throw** — "Core is required for encrypting secure
     components." A secure component must never be sent in plaintext, and the caller cannot
