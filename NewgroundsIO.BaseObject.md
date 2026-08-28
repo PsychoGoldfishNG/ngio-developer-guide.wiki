@@ -613,7 +613,7 @@ Converts this model to a simple object or dictionary. Used for both JSON seriali
 - Warning: If your model structure contains circular references (object A contains B, B contains A), using `recursive=true` will cause infinite recursion. Ensure your model structures are acyclic.
 
 #### Behavior:
-- Create an empty result object
+- Create a new, empty object or dictionary to hold the output — call it `output`
 - Iterate through each property name in `propertyNames`
 - For each property:
   - Get the value of this property
@@ -621,16 +621,16 @@ Converts this model to a simple object or dictionary. Used for both JSON seriali
     - Skip this property (don't include it in output)
     - Continue to next property
   - If `recursive` is true and the value is a BaseObject instance:
-    - Call `toObject(recursive, excludeNulls)` on that instance and assign the result
+    - Call `toObject(recursive, excludeNulls)` on that instance and store the returned object or dictionary under this property name in `output`
   - Else if `recursive` is true and the value is an array or list:
-    - Create a new array or list
-    - For each item in it:
-      - If item is a BaseObject instance, call `toObject(recursive, excludeNulls)` on it
-      - Otherwise, add the item as-is
-    - Assign the new array or list
+    - Create a new, empty array or list
+    - For each item in the value:
+      - If item is a BaseObject instance, append the result of calling `toObject(recursive, excludeNulls)` on it
+      - Otherwise, append the item as-is
+    - Store the new array or list under this property name in `output`
   - Otherwise:
-    - Assign the value to the result object as-is
-- Return the result object
+    - Store the value as-is under this property name in `output`
+- Return `output`
 
 ---
 
