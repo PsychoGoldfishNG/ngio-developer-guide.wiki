@@ -156,6 +156,7 @@ None.
 - Then adds the two component-specific checks, `requiresSession` and `requiresLogin`
 - **`Core` calls this before sending**, so a component that cannot possibly succeed is refused without spending a network round trip
 - Return the code the **gateway** would have returned for the same condition, so callers cannot tell a local refusal from a server one except by how fast it arrives
+- Every "return a `MISSING_PARAMETER` error" below means an instance of the generated `Error` model (often renamed, e.g. `NgioError`), built through [Errors.getError()](NewgroundsIO.Errors.md#geterrorerrorcode-errormessage-appendmessage) — see [BaseObject → getPreflightError()](NewgroundsIO.BaseObject.md#getpreflighterror)
 
 | Condition | Code |
 |---|---|

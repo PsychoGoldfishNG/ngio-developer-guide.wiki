@@ -274,7 +274,7 @@ Gets the default error message associated with the provided error code (or falls
 
 ---
 
-### getError(errorCode, errorMessage, appendMessage) 
+### getError(errorCode, errorMessage, appendMessage)
 
 #### Purpose: 
 Generates an Error model instance with the specified code and message. A more robust errorMessage should be provided or appended to the default message when possible.

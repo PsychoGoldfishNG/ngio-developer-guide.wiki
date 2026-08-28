@@ -528,6 +528,7 @@ None.
 #### Notes:
 - **`Core` calls this before sending**, so a component that cannot possibly succeed is refused without spending a network round trip. See [Core](NewgroundsIO.Core.md) and [BaseComponent](NewgroundsIO.BaseComponent.md).
 - A boolean is not enough for that job. When the refusal arrives *instead of* a server response, the caller needs what the server would have given it: a real error object with a code it can branch on.
+- **What it returns is an instance of the generated `Error` model** — the same class results carry in their `error` property, not a string or a language-native exception. Most languages reserve `Error`, so that class is usually generated under another name (for example `NgioError`); if you built your models first you already know what yours is called. Build it through [Errors.getError()](NewgroundsIO.Errors.md#geterrorerrorcode-errormessage-appendmessage) rather than constructing it directly — that routes through the object factory, which owns the schema-name-to-class mapping.
 - **Use the code the gateway would have used** — `MISSING_PARAMETER` (102) for an absent required property. A locally-refused call should be indistinguishable from a server-refused one apart from its speed.
 - Not the same as [getValidationErrors()](#getvalidationerrors), despite the names. That one lists *every* missing property as a plain string, for a developer reading a report; this returns the *first* problem as a real error model, for a caller reading a refusal. If those names are too close in your language, rename this one — but keep both behaviors.
 
@@ -539,7 +540,7 @@ None.
   - For array or list properties, also check that it is not empty (length > 0)
   - Note: The number 0 and boolean false are considered valid values
   - If any required property is missing or invalid:
-    - Return a `MISSING_PARAMETER` error **naming this object and the property**. "Missing a required parameter" on its own sends a developer reading their whole call site rather than the one line that is wrong.
+    - Return a `MISSING_PARAMETER` error — an `Error` model built via `Errors.getError(Errors.MISSING_PARAMETER, ...)` — whose message **names this object and the property**. "Missing a required parameter" on its own sends a developer reading their whole call site rather than the one line that is wrong.
 - If all required properties are valid:
   - Return null
 
