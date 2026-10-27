@@ -57,11 +57,14 @@ helper from its HTTP-response handler, once the reply has been confirmed as a 2x
 CREATE responseModel AS ObjectFactory.CreateObject("Response", null, core)
 ...
 TRY
-    HttpResponseHelper.importResponseObject(responseModel, jsonObject)
+    HttpResponseHelper.importResponseObject(responseModel, jsonObject, sentSessionId)
 CATCH importError
     SET responseModel.error TO Errors.getError(Errors.INVALID_RESPONSE, "Error importing response data")
 END TRY
 ```
+
+`sentSessionId` is the session id the request went out with, which `Core` reads while it builds
+the request. See [Core: sendRequest](NewgroundsIO.Core#sendrequesttoexecute-openinbrowser-callback-thisarg).
 
 HTTP-status handling and JSON decoding both happen in `Core` **before** this helper is called.
 See [Core: Turning an HTTP status into an error](NewgroundsIO.Core#turning-an-http-status-into-an-error)
@@ -79,7 +82,7 @@ rather than one strictly before the other.
 
 ## Public API
 
-### importResponseObject(responseModel, jsonObject)
+### importResponseObject(responseModel, jsonObject, sentSessionId)
 
 #### Purpose:
 Populate `responseModel` in place from the gateway's decoded reply.
@@ -93,6 +96,11 @@ Populate `responseModel` in place from the gateway's decoded reply.
 `jsonObject`
 - **Description**: The gateway's reply, already decoded from JSON into a plain object or dictionary.
 - **Type**: Object or Dictionary
+- **Required**
+
+`sentSessionId`
+- **Description**: The session id the request carried, or null if it carried none. Used in step 3 to keep a late session result out of the cache.
+- **Type**: String or null
 - **Required**
 
 #### Returns:
@@ -128,8 +136,14 @@ build. Then, for each entry:
    than failing the whole response. If the gateway gains a component your build predates, it
    shouldn't break every other result in the batch.
 5. Push the built model through `appState.setValueFromResult()`, but only when `core` and
-   `core.appState` are both set. Skip this and cached medals, scoreboards and save slots silently
-   stop updating: every call still succeeds, but every cached value goes stale.
+   `core.appState` are both set, and `appState.isStaleSessionResult(model, sentSessionId)` is
+   false. Skip this and cached medals, scoreboards and save slots silently stop updating: every
+   call still succeeds, but every cached value goes stale.
+
+   The stale check only ever catches a session result for a session the app no longer holds, for
+   example a check that was still in flight when the player signed out. Caching that one would put
+   the old session back. The model is still built and attached as usual, so the caller sees it.
+   See [AppState: isStaleSessionResult](NewgroundsIO.AppState#isstalesessionresultresultobject-sentsessionid).
 6. Append the built model to the array or list you created at the top of this step.
 
 Then attach it **once, not per entry**, matching the shape `jsonObject.result` arrived in:
@@ -189,9 +203,9 @@ only need one code path.
 The signature above is the canonical one. Deviations are fine, as long as the resulting
 `Response` is identical:
 
-- **`importResponseObject(jsonObject, core)` returning a `Response`** - Construct the `Response`
-  internally and return it, rather than taking an empty one to fill. The four-step order is
-  unchanged.
+- **`importResponseObject(jsonObject, core, sentSessionId)` returning a `Response`** - Construct
+  the `Response` internally and return it, rather than taking an empty one to fill. The four-step
+  order is unchanged.
 - **A free function instead of a class** - Languages without static classes can expose
   `importResponseObject` as a module-level function. Languages with static classes keep it as an
   `HttpResponseHelper` class with static methods.

@@ -550,7 +550,7 @@ Since the order matters, here it is as a sequence:
 
 1. **Remove `result` from the input before the base import runs.** The base import would try to cast raw result payloads as ordinary properties and fail on them.
 2. **Run the base import** for the standard properties.
-3. **Build the typed result models.** Start with an empty array or list. For each entry, read its component name, ask the object factory for the matching result model, import the entry into it, hand it to `appState.setValueFromResult()` so cached state stays in sync, and append it. Afterwards, call `setResultList()` with the finished array or list, or `setResult()` with the single model when the response carried just one value.
+3. **Build the typed result models.** Start with an empty array or list. For each entry, read its component name, ask the object factory for the matching result model, import the entry into it, hand it to `appState.setValueFromResult()` so cached state stays in sync (unless `appState.isStaleSessionResult()` says it belongs to a session the app no longer holds), and append it. Afterwards, call `setResultList()` with the finished array or list, or `setResult()` with the single model when the response carried just one value.
 4. **Push a response-level error down into any result that doesn't have one.** A transport-level failure produces a response error and results with empty `error` slots. Without this step, callers that only check the result see no error at all.
 
 Step 4 has to run **after** step 2, so that it copies the typed Error model instead of the raw object or dictionary it came from.

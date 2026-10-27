@@ -82,6 +82,13 @@ These are properties only used internally by this object.
 - **Description**: Used to store the last time an App.checkSession or App.startSession request happened.
 - **Type**: Date or Timestamp
 - **Default Value**: null
+- **Notes**: `endSession()` sets this back to null, so the next `checkSession()` can start a fresh session right away.
+
+### `sessionStartPending`
+- **Description**: True while an App.startSession request is out and hasn't been answered yet.
+- **Type**: Boolean
+- **Default Value**: false
+- **Notes**: While this is true, `checkSession()` answers from local state instead of contacting the server. See [checkSession](#checksessioncallback-thisarg) for why.
 
 ### `lastKeepAliveTime`
 - **Description**: The timestamp of the last `keepAlive()` ping. Used only to space pings apart when nothing else does.
@@ -399,17 +406,20 @@ Nothing.
   - Set the `user` value of **sessionStatus** to the user object attached to the active session.
   - Trigger the callback with the **sessionStatus** object and exit the function.
 
-- Check the current date/timestamp against **lastCheckSessionTime**.  
-  - If **lastCheckSessionTime** is set, and the difference between it and the current time is less than CHECKSESSION_THROTTLE_TIME, we can throttle unnecessary server requests by doing the following:
-    - Check the value of `core.appState.passportIsOpen`:
-      - If it is true, the user is focused on the login page. Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.WAITING_FOR_PASSPORT`.
-    - Otherwise, check if `core.appState.session.verified` is false:
-      - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.UNVERIFIED`. (We have a session but haven't received server verification yet - possibly still waiting for a pending request)
-    - Otherwise:
-      - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`. (We have a verified session but no user)
-    - Trigger the callback with the **sessionStatus** object and exit the function.
+- If **sessionStartPending** is true, or **lastCheckSessionTime** is set and the difference between it and the current time is less than CHECKSESSION_THROTTLE_TIME:
+  - Perform the **Report the status from local state** procedure described below, then exit the function.
 
-> **The `passportIsOpen` check belongs *inside* the throttle branch.** It's tempting to test
+> **Only one session start can be out at a time.** If two `App.startSession` requests are out at
+> once, the server creates two sessions, and whichever answer arrives last replaces the other. If
+> the game already opened Passport on the first one, the player signs in on a session the app no
+> longer holds, and the login is never seen.
+>
+> The throttle on its own can't prevent this. A start that takes longer than
+> `CHECKSESSION_THROTTLE_TIME` to come back lets the game's next poll through, and that poll would
+> send a second start. That's why **sessionStartPending** is checked here too, regardless of the
+> throttle.
+
+> **The `passportIsOpen` check belongs *inside* the local-answer branch.** It's tempting to test
 > `passportIsOpen` first and return early any time it's true, since the user is obviously still
 > logging in. **That deadlocks the login flow.**
 >
@@ -418,26 +428,11 @@ Nothing.
 > contacting the server whenever that flag is set, the flag can never get cleared, the login can
 > never be observed as complete, and the app polls forever.
 >
-> Checking it only inside the throttle branch keeps both behaviors. Rapid repeat calls get
+> Checking it only inside the local-answer branch keeps both behaviors. Rapid repeat calls get
 > answered locally with `WAITING_FOR_PASSPORT`, while calls that clear the throttle still reach
 > the server and can see the login finish.
 
-> **Inside the throttle window, `checkSession()` will not start a session.** Every branch above
-> answers from local state and returns. **None of them start a new session**, because starting one
-> means reaching the server. That's correct for what the throttle is for, which is holding down
-> repeat polls, but it has one consequence worth stating plainly:
->
-> **A caller that runs `endSession()` and then immediately `checkSession()` gets no session and a
-> misleading `UNVERIFIED`.** The local session was just cleared, and the throttle is still warm
-> from whatever call came before it, so the throttle branch reports on a session that no longer
-> exists instead of requesting a fresh one.
->
-> Anything that genuinely needs to re-establish a session has to wait out
-> `CHECKSESSION_THROTTLE_TIME` first. Document that for game developers rather than working around
-> it in the library. Suppressing the throttle here would bring back the exact race it exists to
-> prevent.
-
-- Set **lastCheckSessionTime** to the current date/timestamp to prevent multiple rapid calls from creating race conditions.
+- Set **lastCheckSessionTime** to the current date/timestamp. The throttle limits how often the server gets polled, so a game that calls this every frame doesn't flood it.
 
 - Determine if we have a valid session object using `hasSession()`.  
 - If there is no valid session, we'll need to obtain a new one from the server. Perform the
@@ -445,7 +440,9 @@ Nothing.
 
 - If we get to this point, we have a valid session with no attached user.  We will need to check the server to see if that has changed by doing the following:
   - Create a new `NewgroundsIO.models.components.App.checkSession` component.
+  - Remember the current value of `core.appState.session.id`. This is the session the check is about.
   - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that will execute when the component has completed:
+    - If `core.appState.session.id` no longer matches the id you remembered, the session was cleared or replaced while the check was in flight. Perform the **Report the status from local state** procedure below, then exit the function. Don't act on the response at all.
     - If the response itself failed (no response, or its `success` is not true):
       - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
       - Set the `error` value of **sessionStatus** to the response's error if it has one, otherwise to a newly created error.
@@ -474,6 +471,29 @@ Nothing.
         - Set the `error` value of **sessionStatus** to the new Error object.
     - Finally, trigger the callback with the **sessionStatus** object and exit the function.
 
+> **A check can come back for a session the app no longer holds.** The game polls while Passport
+> is open, the player gives up and signs out, and the game asks for a fresh session. The poll that
+> went out before the sign-out can still be answered after the new session has started.
+>
+> [AppState](NewgroundsIO.AppState) already refuses to cache that answer (see
+> `isStaleSessionResult()`), but this callback has to ignore it too. If the old session's answer is
+> an `EXPIRED_SESSION` error, the branch above would call `invalidateSession()` and throw away the
+> **new** session, then start yet another one.
+
+#### Sub-procedure: Report the status from local state
+
+Three paths above use this: the throttle, a session start that's still out, and a check whose
+session went away while it was in flight. All three answer without contacting the server, and all
+three have to report the same way.
+
+- Check the value of `core.appState.passportIsOpen`:
+  - If it is true, the user is focused on the login page. Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.WAITING_FOR_PASSPORT`.
+- Otherwise, check if `core.appState.session.verified` is false:
+  - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.UNVERIFIED`. (We have a session but haven't received server verification yet, or a session start is still out)
+- Otherwise:
+  - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.NOT_LOGGED_IN`. (We have a verified session but no user)
+- Trigger the callback with the **sessionStatus** object.
+
 #### Sub-procedure: Start a new session
 
 Two paths above use this: the one where no valid session exists, and the one where the server
@@ -481,7 +501,9 @@ rejects the session we already have. Both have to report identical statuses for 
 responses, so implement it once and call it from both.
 
 - Create a new `NewgroundsIO.models.components.App.startSession` component.
+- Set **sessionStartPending** to true.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is a callback that will execute when the component has completed:
+  - Set **sessionStartPending** to false. Do this first, on every path, including a failed or missing response. A flag that stays set makes every later `checkSession()` answer locally, forever.
   - If the response itself failed (no response, or its `success` is not true):
     - Set the `status` value of **sessionStatus** to `NewgroundsIO.SessionStatus.ERROR`.
     - Set the `error` value of **sessionStatus** to the response's error if it has one, otherwise to a newly created error.
@@ -558,6 +580,11 @@ None.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is an internal handler:
   - If `callback` is provided, call it with no parameters (the result is ignored to maintain the no-parameter signature).
 - Call `core.appState.clearSession()` immediately to clear the local session (this happens instantly while the server request is still pending).
+- Set **lastCheckSessionTime** to null, so the next `checkSession()` starts a fresh session right away instead of reporting on the one that was just cleared.
+
+> Resetting the throttle here is safe. A check that was still in flight for the old session can't
+> overwrite the new one (see [checkSession](#checksessioncallback-thisarg)), and the next call
+> re-arms the throttle as usual.
 
 #### What this method does and does not tell you
 
@@ -571,14 +598,8 @@ are worth documenting for game developers rather than working around:
    gone by the time the callback runs. That's what makes the log-out feel instant, and it means a
    failed request still logs the user out locally.
 3. **The request does reach the server**, and the server really does invalidate the session id.
-   Re-offering an ended id returns `not-logged-in`. Don't treat `endSession` as a client-side-only
-   operation.
-
-> **Don't call `checkSession()` immediately afterwards.** The throttle window is still warm from
-> whatever call came before this one, so `checkSession()` answers locally on the session that was
-> just cleared, giving you no session and a misleading `UNVERIFIED` instead of starting a fresh
-> one. See the warning under [checkSession](#checksessioncallback-thisarg). Anything that
-> genuinely needs to re-establish a session has to wait out `CHECKSESSION_THROTTLE_TIME` first.
+   Re-offering an ended id gets error `104` (`EXPIRED_SESSION`), the same as an expired one. Don't
+   treat `endSession` as a client-side-only operation.
 
 ---
 

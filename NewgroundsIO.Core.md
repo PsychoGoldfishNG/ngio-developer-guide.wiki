@@ -648,8 +648,12 @@ Nothing. Response will be passed to `callback`.
   is calling or which user is signed in, so *nothing will authenticate*:
   - Set `requestModel.app_id` to this Core's `appId`
   - Set `requestModel.debug` to this Core's `useDebugMode`
-  - If this Core has an app state, with a session, whose `id` is not null:
-    - Set `requestModel.session_id` to `appState.session.id`
+  - Remember the current `appState.session.id` as `sentSessionId` (null if there's no app state,
+    session, or id). Read it now, while the request is being built, not when the response
+    arrives: the player can sign out while the request is in flight, and the response import
+    needs to know which session the request was about.
+  - If `sentSessionId` is not null:
+    - Set `requestModel.session_id` to `sentSessionId`
     - Note that the check is on the session **id**, not on the session object. A Core always
       has a session object; it just might not have an id in it yet.
 - If `toExecute` is an array or list:
@@ -807,13 +811,14 @@ object or dictionary.
 
 Like request building, this lives outside the model, in
 [HttpResponseHelper](NewgroundsIO.HttpResponseHelper). The call is
-`HttpResponseHelper.importResponseObject(responseModel, jsonObject)`, and it does four things in
-a fixed order:
+`HttpResponseHelper.importResponseObject(responseModel, jsonObject, sentSessionId)`, and it does
+four things in a fixed order:
 
 1. Pull `result` out of `jsonObject` before anything else touches it.
 2. Base-import what's left onto `responseModel`.
-3. Turn each pulled-out entry into a typed result model, sync it into `AppState`, and attach the
-   finished set to `responseModel`.
+3. Turn each pulled-out entry into a typed result model, sync it into `AppState` (unless it's a
+   session result for a session the app no longer holds), and attach the finished set to
+   `responseModel`.
 4. Copy `responseModel.error` onto any attached result that has no error of its own.
 
 The order is not arbitrary, and each step sets up something the next one needs. The

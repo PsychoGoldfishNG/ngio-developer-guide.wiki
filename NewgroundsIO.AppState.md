@@ -409,6 +409,39 @@ A `NewgroundsIO.SessionStatus` object.
 
 ---
 
+### isStaleSessionResult(resultObject, sentSessionId)
+
+#### Purpose:
+Tells the response import whether a session result arrived for a session the app no longer holds.
+
+A check sent just before the player signs out can come back after the sign-out, and even after a fresh session has started. Its result still describes the **old** session. Passing it to `setValueFromResult()` would put the old session back in place of the new one. The response import calls this for every result, and skips `setValueFromResult()` when it returns true. See [HttpResponseHelper](NewgroundsIO.HttpResponseHelper).
+
+#### Parameters:
+`resultObject`
+- **Description**: A result model extended from the **baseResult** class.
+- **Type**: A `NewgroundsIO.models.baseResult` object.
+- **Required**
+
+`sentSessionId`
+- **Description**: The session id the request carried, or null if it carried none.
+- **Type**: String or null
+- **Required**
+
+#### Returns:
+True if the result must not be cached, false otherwise.
+
+#### Behavior:
+- If the `resultObject`'s `objectName` is not "App.checkSession" or "App.startSession", return false. Every other result is cached as usual.
+- Treat an empty string as null, for both `sentSessionId` and the `id` value of `session`.
+- Return true if the `id` value of `session` doesn't match `sentSessionId`, otherwise false.
+
+**Notes:**
+ - Compare against the id the request went **out** with, not an id inside the result. That way the check never depends on what the server sends back.
+ - A start is sent with no session id, so its result is only current while there's still no session. If a second start was somehow sent, its answer is stale once the first one has landed.
+ - The result is still returned to whoever made the call. Only the cache write is skipped.
+
+---
+
 ### setValueFromResult(resultObject)
 
 #### Purpose: 
