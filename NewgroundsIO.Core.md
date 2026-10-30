@@ -693,11 +693,13 @@ smaller payload.
 **On `session_id`, the boundary that matters is falsy vs. truthy, not present vs. absent.** The
 gateway checks `session_id` with a plain truthy test, so `null`, `""`, `false`, and the literal
 string `"0"` all collapse into "no session", the same as leaving the field out. A **non-empty but
-invalid** session_id fails in a completely different way: a top-level error that aborts the whole
-request, rather than the per-component `code 102` a falsy one gives you.
+invalid** session_id (unknown, expired, ended, or not in the session-id format at all) gets
+`code 104` instead of `102`, still reported per component inside a successful envelope. Components
+that don't use a session run normally.
 
 ```json
-{"success": false, "error": {"message": "Illegal session_id: not-a-real-session", "code": 0}}
+{"success": true, "app_id": "...", "result": {"component": "App.checkSession",
+  "data": {"success": false, "error": {"message": "Illegal session_id: not-a-real-session", "code": 104}, "parameters": {}}}}
 ```
 
 A session id of exactly `"0"` gets silently treated as "no session". That's not a practical

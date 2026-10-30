@@ -108,7 +108,8 @@ This is a **payload-size convention, not a functional requirement.** For every t
 `code 102`. Follow the table anyway, since it's the smaller payload.
 
 > **On `session_id`, the boundary that matters is falsy vs. truthy, not present vs. absent.** A
-> non-empty but invalid session_id fails in a completely different way than a missing one.
+> non-empty but invalid session_id gets `code 104` ("invalid or expired") instead of the `code 102`
+> a missing one gets.
 
 [Core: Request payload inclusion rules](NewgroundsIO.Core#request-payload-inclusion-rules) has the
 full picture: how the gateway actually tests each field, and captured debug and non-debug payloads
