@@ -709,7 +709,7 @@ The same object `prepareForJson()` returns.
 A few places in this library test for a capability rather than assuming it:
 
 - **Is this property value one of our models?** `toObject()` and `prepareForJson()` need to know this when they recurse: call `toObject()` on a nested model, and copy anything else as-is.
-- **Does the session model provide `clearSessionData()`?** That one's optional, and [AppState: clearSession()](NewgroundsIO.AppState#clearsession) only calls it when it's there.
+- **Does the session model provide `clearSessionData()`?** If your models make it optional, [AppState: clearSession()](NewgroundsIO.AppState#clearsession) should only call it when it's there.
 - **Does the platform's JSON encoder call a hook on the object?** [toJSON()](#tojson) is only worth adding when it does.
 
 **Prefer a type or interface check.** Every model here extends `BaseObject`, so "is this one of our models" is best asked as `value is BaseObject`, or whatever the equivalent interface test is in your language. That's what the `toObject()` behavior above assumes. Only fall back to testing whether *the name is callable* when there's no shared type to test against, like a lone optional method that belongs to no interface. Use a function-type test, `callable(...)`, `respondsTo`, reflection, or whatever your platform provides.

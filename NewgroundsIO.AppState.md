@@ -665,15 +665,22 @@ Nothing.
 
 #### Behavior:
 
-- If the `session` object supports `clearSessionData()`, call it.
+- Run `onSessionCleared()` to reset the session object and all session-scoped cached data.
+- Clear the `error` value on the `session` object, so a freshly started session isn't
+  immediately judged by the previous session's failure.
 - Remove the saved session ID from persistent storage, using `sessionStorageKey`.
 
 **Notes:**
  - Removing the stored ID is the part that makes a sign-out stick. Without it, the next launch
    restores the old session and silently signs the player back in, which to them looks like the
    sign-out button is broken.
- - Test for `clearSessionData()` with a **callability check**, not by testing whether a member
-   of that name exists. See [BaseObject: Testing whether a value is a model, or has an optional
+ - Resetting everything else is what makes the device safe to hand to someone else. Clear only the
+   session and the next player sees the last one's medal unlocks and save slots, and if they
+   signed out while Passport was open, `passportIsOpen` stays true and `openPassport()` refuses
+   to open it again.
+ - If your `session`, medal, or save slot models make `clearSessionData()` optional, test for it
+   with a **callability check**, not by testing whether a member of that name exists. See
+   [BaseObject: Testing whether a value is a model, or has an optional
    method](NewgroundsIO.BaseObject#testing-whether-a-value-is-a-model-or-has-an-optional-method).
 
 ---
@@ -684,28 +691,23 @@ Nothing.
 Discards a session the **server has rejected**, whether it's expired, invalid, or cancelled.
 Called by [NGIO](NGIO) `checkSession()` when a component fails with error `104` or `111`.
 
-> Not the same thing as `clearSession()` above. That one is a deliberate sign-out of a session
-> that still exists. This one throws away a session that's already gone on the server side, and
-> clears out the cached data that described it.
+> It does the same reset as `clearSession()` above, but for a different reason. That one is a
+> deliberate sign-out of a session that still exists. This one throws away a session that's
+> already gone on the server side. Keeping both names makes each call site say why it's
+> resetting.
 
 #### Returns:
 Nothing.
 
 #### Behavior:
 
-- Run `onSessionCleared()` to reset the session object and all session-scoped cached data.
-
-- Clear the `error` value on the `session` object, so a freshly started session isn't
-  immediately judged by the previous session's failure.
-
-- Remove the saved session ID from persistent storage, using `sessionStorageKey`.
+- Run `clearSession()`.
 
 **Notes:**
- - **This is stronger than a logout reset, and the difference matters.** Clear only the
-   in-memory session and the rejected id stays in storage, so the next app launch restores it
-   and fails in exactly the same way, leaving the player stuck with no way through. Clear only
-   storage and you're left with stale medals, save slots, and a `passportIsOpen` flag all
-   describing a session that no longer exists.
+ - **Both halves of the reset matter here.** Clear only the in-memory session and the rejected id
+   stays in storage, so the next app launch restores it and fails in exactly the same way,
+   leaving the player stuck with no way through. Clear only storage and you're left with stale
+   medals, save slots, and a `passportIsOpen` flag all describing a session that no longer exists.
  - Once this has run, `hasSession()` is false, so the next `checkSession()` starts a new session
    on its own rather than retrying the dead one.
 

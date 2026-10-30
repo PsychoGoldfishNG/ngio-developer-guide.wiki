@@ -579,7 +579,7 @@ None.
 - Create a new `NewgroundsIO.models.components.App.endSession` component.
 - Call `core.executeComponent(component, onComplete)` where `onComplete` is an internal handler:
   - If `callback` is provided, call it with no parameters (the result is ignored to maintain the no-parameter signature).
-- Call `core.appState.clearSession()` immediately to clear the local session (this happens instantly while the server request is still pending).
+- Call `core.appState.clearSession()` immediately to clear the local session, along with everything cached for that player: medal unlocks, save slot data, the medal score, and the Passport-open flag (this happens instantly while the server request is still pending).
 - Set **lastCheckSessionTime** to null, so the next `checkSession()` starts a fresh session right away instead of reporting on the one that was just cleared.
 
 > Resetting the throttle here is safe. A check that was still in flight for the old session can't
