@@ -781,12 +781,18 @@ of games is one of the main things cross-app reads are for.
 
 **Behavior**:
 - Guard with `assertNotForeign()` (see **Every write method refuses foreign objects** above)
-- If `core` is set, hand this medal's id to the core's
-  [MedalUnlockQueue](NewgroundsIO.MedalUnlockQueue) `unlock()` method
+- If `core` is set:
+  - Remember the current session id as `sentSessionId`
+  - Hand this medal's id to the core's [MedalUnlockQueue](NewgroundsIO.MedalUnlockQueue) `unlock()` method
 - When the queue reports the outcome:
   - Work out whether the unlock actually succeeded, using **Detecting a failed unlock** below
-  - Set this medal's `unlocked` to true **only if there was no error**
+  - Set this medal's `unlocked` to true **only if there was no error, and the current session id still matches `sentSessionId`**
   - Invoke the developer's callback as `callback(medal, error)`, where `error` is null on success
+
+> **Check the session before setting the flag.** If the player signs out while the unlock is in
+> flight, the answer that comes back is about them. This medal object now describes whoever is
+> playing next, who hasn't earned it. The unlock did happen, so the callback still gets a null
+> `error`; only the flag stays as it is.
 
 > **Send it through the queue, not straight to the component.** The queue records the id before
 > the request goes out and keeps it until the gateway rules on it, so an unlock survives a dropped

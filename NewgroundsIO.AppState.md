@@ -412,9 +412,9 @@ A `NewgroundsIO.SessionStatus` object.
 ### isStaleSessionResult(resultObject, sentSessionId)
 
 #### Purpose:
-Tells the response import whether a session result arrived for a session the app no longer holds.
+Tells the response import whether a result arrived for a session the app no longer holds.
 
-A check sent just before the player signs out can come back after the sign-out, and even after a fresh session has started. Its result still describes the **old** session. Passing it to `setValueFromResult()` would put the old session back in place of the new one. The response import calls this for every result, and skips `setValueFromResult()` when it returns true. See [HttpResponseHelper](NewgroundsIO.HttpResponseHelper).
+A request sent just before the player signs out can come back after the sign-out, and even after a fresh session has started. A session result still describes the **old** session, and passing it to `setValueFromResult()` would put the old session back in place of the new one. A medal or save slot result describes the **old** player, and caching it would show their unlocks and saves to whoever is playing now. The response import calls this for every result, and skips `setValueFromResult()` when it returns true. See [HttpResponseHelper](NewgroundsIO.HttpResponseHelper).
 
 #### Parameters:
 `resultObject`
@@ -431,13 +431,17 @@ A check sent just before the player signs out can come back after the sign-out, 
 True if the result must not be cached, false otherwise.
 
 #### Behavior:
-- If the `resultObject`'s `objectName` is not "App.checkSession" or "App.startSession", return false. Every other result is cached as usual.
 - Treat an empty string as null, for both `sentSessionId` and the `id` value of `session`.
-- Return true if the `id` value of `session` doesn't match `sentSessionId`, otherwise false.
+- If the `resultObject`'s `objectName` is "App.checkSession" or "App.startSession":
+  - Return true if the `id` value of `session` doesn't match `sentSessionId`, otherwise false.
+- If the `objectName` is "Medal.getList", "Medal.getMedalScore", "Medal.unlock", "CloudSave.loadSlots", "CloudSave.loadSlot", "CloudSave.setData", or "CloudSave.clearSlot":
+  - Return true if `sentSessionId` is not null and doesn't match the `id` value of `session`, otherwise false.
+- Otherwise return false. Every other result describes the app, not a player, and is cached as usual.
 
 **Notes:**
  - Compare against the id the request went **out** with, not an id inside the result. That way the check never depends on what the server sends back.
  - A start is sent with no session id, so its result is only current while there's still no session. If a second start was somehow sent, its answer is stale once the first one has landed.
+ - A medal or save slot request sent with **no** session describes nobody, so it stays good when a session starts while it's in flight. A medal list loaded at startup, before the first session lands, is the common case. Dropping it would leave the game with no medals at all.
  - The result is still returned to whoever made the call. Only the cache write is skipped.
 
 ---

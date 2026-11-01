@@ -31,6 +31,7 @@ It is intended for:
 - **Nothing retries forever except a real connectivity failure** - Once the gateway has ruled on a medal, that answer is final, whether it was yes or no.
 - **No duplicate requests** - A background pass never re-sends an id that is already out on a live request.
 - **A failed pass is not an error** - Being unable to reach the gateway is the condition this exists to tolerate, not something the caller has to handle.
+- **An unlock belongs to the player who earned it** - On a shared device, one player's unconfirmed unlock is never sent for another player.
 
 ---
 
@@ -52,11 +53,22 @@ Build order: step 7, alongside [Core](NewgroundsIO.Core), which constructs it. S
 
 ---
 
+## Public Properties
+These are properties other scripts can read and set.
+
+### keepGuestUnlocks
+- **Description**: Whether an unlock attempted while nobody is signed in is kept and sent once a player signs in. When false, such an unlock is never recorded, and any guest entry already in the buffer is dropped on the next retry pass instead of being sent.
+- **Type**: Boolean
+- **Default Value**: true
+- **Notes**: [NGIO](NGIO) exposes this as `keepGuestMedalUnlocks`. See [Whose unlock is it](#whose-unlock-is-it).
+
+---
+
 ## Private Properties
 These are properties only used internally by this object.
 
 ### storageKey
-- **Description**: A unique key used to avoid naming collisions when saving the pending id list. Built from the App ID, for the same reason [AppState](NewgroundsIO.AppState) `sessionStorageKey` is.
+- **Description**: A unique key used to avoid naming collisions when saving the pending list. Built from the App ID, for the same reason [AppState](NewgroundsIO.AppState) `sessionStorageKey` is.
 - **Type**: String
 
 ### inFlight
@@ -72,16 +84,14 @@ These are methods other scripts can access.
 ### getPendingIds()
 
 #### Purpose:
-Lists the medal ids currently recorded as requested but not yet ruled on.
+Lists the medal ids currently recorded as requested but not yet ruled on, for any player.
 
 #### Returns:
-An array or list of medal ids. Empty when nothing is pending.
+An array or list of medal ids, without duplicates. Empty when nothing is pending.
 
 #### Behavior:
-- Read the stored value at `storageKey`.
-- If there is nothing stored, return an empty list.
-- Decode it. If it does not decode, or does not decode to a list, return an empty list. Unparseable stored data is treated as absent, not as an error.
-- Return only the entries that are numbers.
+- Read the pending entries (see [Reading the stored entries](#reading-the-stored-entries)).
+- Return the id of each, with duplicates removed.
 
 ---
 
@@ -116,12 +126,16 @@ Nothing.
 
 #### Behavior:
 - Remove duplicates from `ids`. If nothing is left, invoke the callback with an empty list and stop.
-- **Record every id as pending before sending anything.**
+- Take the signed-in player's user id as `user`, or null if nobody is signed in.
+- **Record every id as pending, owned by `user`, before sending anything.** Skip this only when `user` is null and `keepGuestUnlocks` is false.
+- Send the ids on behalf of `user` (see below), passing the callback along.
+
+**Sending ids on behalf of a player** (shared with `retryPending()`):
 - For each id:
   - Add it to `inFlight`.
   - Send a `Medal.unlock` for that id through [Core](NewgroundsIO.Core) `callComponent()`.
-  - When the response comes back, remove the id from `inFlight`, work out whether the gateway ruled on it using the table below, and drop it from the pending list if it did.
-- Once every id has come back, invoke the callback with the collected outcomes.
+  - When the response comes back, remove the id from `inFlight`, and work out whether the gateway ruled on it using the table below. If it did, drop every pending entry for that id owned by `user` **or by nobody**.
+- Once every id has come back, invoke the callback, if there is one, with the collected outcomes.
 
 **Notes**:
 - **A fresh unlock always sends immediately.** Nothing here delays an unlock waiting for a retry pass. The background pass exists only to recover requests an earlier attempt never got confirmation for.
@@ -132,15 +146,18 @@ Nothing.
 ### retryPending()
 
 #### Purpose:
-Re-sends everything still in the pending list.
+Re-sends what is still pending for whoever is signed in now.
 
 #### Returns:
 Nothing.
 
 #### Behavior:
-- Take the pending ids, minus anything currently in `inFlight`.
+- Read the pending entries.
+- If `keepGuestUnlocks` is false and any entry is owned by nobody, remove those entries and write the rest back.
+- Take the signed-in player's user id as `user`, or null if nobody is signed in.
+- Take the ids of the entries owned by `user` or by nobody, with duplicates removed, minus anything currently in `inFlight`.
 - If nothing is left, stop.
-- Send them the same way `unlock()` does.
+- Send them on behalf of `user`, the same way `unlock()` does, with no callback. Don't record them again; they're already pending.
 
 **Notes**:
 - **This never throws and never reports a failure.** A pass that cannot reach the gateway is exactly the case it exists to tolerate, and one bad pass must not stop later ones from running.
@@ -174,7 +191,8 @@ it takes.
 > `102` or `110`. That refusal is deliberately built to be indistinguishable from a server
 > refusal, so you cannot tell where it came from. You do not need to. Discriminate on the error
 > **class** instead, and the local refusal lands in the keep set for free, which is the right
-> outcome: a player who earns a medal as a guest and signs in later should still get it.
+> outcome: a player who earns a medal as a guest and signs in later should still get it, unless
+> the game has turned that off with `keepGuestUnlocks`.
 
 > **Keep writing to the buffer before the send.** It might look as though a medal that fails
 > against a healthy gateway should never have been buffered at all. Do not restructure it that
@@ -185,3 +203,44 @@ it takes.
 With this rule there is no retry cap, no attempt counter, and no maximum age, and none of them
 are needed. Nothing can retry indefinitely except a genuine connectivity failure, which is
 exactly what should.
+
+---
+
+## Whose unlock is it
+
+The buffer lives in local storage, so on a shared device (a family PC, a school lab, an expo
+kiosk) it outlives the player who filled it. If entries were plain ids, a medal player A earned
+offline would be sent the next time anyone signed in, and player B would get A's medal. So every
+entry records who earned it:
+
+| `user` on the entry | Sent when | Settled by |
+|---|---|---|
+| A player's user id | That player is signed in | A ruling while that player is signed in |
+| null (nobody was signed in) | Anyone is signed in | A ruling for whoever that is |
+
+- **A player's entry waits for them.** Signing out doesn't drop it. If they sign in on this
+  device again, the next retry pass sends it. Another player never sends it.
+- **A guest entry goes to whoever signs in next**, which on a personal device is the same person.
+  Once the gateway rules on it, the guest entry is settled along with that player's own entry for
+  the same id, if there is one.
+- **`keepGuestUnlocks` turns guest entries off.** Some games hand out their own reward to
+  signed-out players and don't want a medal to follow later. With it false, a signed-out unlock is
+  never recorded, and guest entries already in storage are dropped instead of sent. A signed-in
+  player's entries are unaffected.
+
+### Reading the stored entries
+
+The stored value is a list of entries, each with an `id` (number) and a `user` (number or null).
+
+- Read the stored value at `storageKey`. If there is nothing stored, there are no entries.
+- Decode it. If it does not decode, or does not decode to a list, there are no entries.
+  Unparseable stored data is treated as absent, not as an error.
+- For each item in the list:
+  - A bare number is an entry written before entries recorded their player. Read it as that id,
+    owned by nobody. Treating it as a guest entry keeps it from being lost, and the worst case is
+    the one this section exists to prevent, limited to whatever was already in storage.
+  - An object with a numeric `id` is an entry. Use its `user` if it's a number, otherwise null.
+  - Skip anything else.
+
+Write the list back as entries, never as bare ids. Adding an entry that is already there (same id,
+same owner) leaves the list unchanged.

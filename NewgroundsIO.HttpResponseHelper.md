@@ -140,9 +140,11 @@ build. Then, for each entry:
    false. Skip this and cached medals, scoreboards and save slots silently stop updating: every
    call still succeeds, but every cached value goes stale.
 
-   The stale check only ever catches a session result for a session the app no longer holds, for
-   example a check that was still in flight when the player signed out. Caching that one would put
-   the old session back. The model is still built and attached as usual, so the caller sees it.
+   The stale check only ever catches a result for a session the app no longer holds, for example a
+   check or a medal unlock that was still in flight when the player signed out. Caching a session
+   result would put the old session back, and caching a medal or save slot result would show the
+   old player's data to the new one. The model is still built and attached as usual, so the
+   caller sees it.
    See [AppState: isStaleSessionResult](NewgroundsIO.AppState#isstalesessionresultresultobject-sentsessionid).
 6. Append the built model to the array or list you created at the top of this step.
 

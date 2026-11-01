@@ -75,6 +75,20 @@ These are properties other scripts can access but not replace.
 
 ---
 
+## Public Static Properties
+These are properties other scripts can read and set.
+
+### `keepGuestMedalUnlocks`
+- **Description**: Whether a medal unlock attempted while nobody is signed in is kept and sent once a player signs in.
+- **Type**: Boolean
+- **Default Value**: true
+- **Notes**:
+  - Setting it stores the value and, if `core` is set, copies it to `core.medalUnlockQueue.keepGuestUnlocks`. `init()` copies it to the new queue too, so it works whether it's set before or after `init()`.
+  - Leave it true for the usual case: a player earns a medal before signing in, signs in, and gets it. Set it to false when a medal earned signed out must never be awarded later, for example when the game hands out its own reward to signed-out players instead. See [MedalUnlockQueue: Whose unlock is it](NewgroundsIO.MedalUnlockQueue#whose-unlock-is-it).
+  - If your language has no static getters and setters, a setter method, or applying the value in `init()` only, is fine. Say which in your docs.
+
+---
+
 ## Private Static Properties
 These are properties only used internally by this object.
 
@@ -189,6 +203,7 @@ Nothing.
 - Check if `core` has already been set. If it has, **log a warning and return**. Don't throw.
 
 - Create a new `NewgroundsIO.Core` instance (using the provided `appId`, `encryptionKey`, `buildVersion`, and `useDebugMode` parameters) and set it to the `core` property.
+- Set `core.medalUnlockQueue.keepGuestUnlocks` to `keepGuestMedalUnlocks`.
 - Build an `App.logView` component through the object factory.
 - Set its `host` property to `core.appState.host`, or `"N/A"` if that is empty.
 - Call `core.executeComponent(component, null)` to automatically log a new view event.
