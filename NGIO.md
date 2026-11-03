@@ -86,6 +86,14 @@ These are properties other scripts can read and set.
   - Setting it stores the value and, if `core` is set, copies it to `core.medalUnlockQueue.keepGuestUnlocks`. `init()` copies it to the new queue too, so it works whether it's set before or after `init()`.
   - Leave it true for the usual case: a player earns a medal before signing in, signs in, and gets it. Set it to false when a medal earned signed out must never be awarded later, for example when the game hands out its own reward to signed-out players instead. See [MedalUnlockQueue: Whose unlock is it](NewgroundsIO.MedalUnlockQueue#whose-unlock-is-it).
 
+### `holdGuestMedalUnlocks`
+- **Description**: Whether medals unlocked while nobody is signed in wait for the game to claim or discard them, instead of going to whoever signs in next.
+- **Type**: Boolean
+- **Default Value**: false
+- **Notes**:
+  - Setting it stores the value and, if `core` is set, copies it to `core.medalUnlockQueue.holdGuestUnlocks`. `init()` copies it to the new queue too, so it works whether it's set before or after `init()`.
+  - Turn it on when you want to ask the player whether medals earned signed out are theirs, which matters on machines many people share. Use [`getGuestMedalUnlocks()`](#getguestmedalunlocks), then [`claimGuestMedalUnlocks()`](#claimguestmedalunlocksids-callback-thisarg) or [`discardGuestMedalUnlocks()`](#discardguestmedalunlocksids) with their answer.
+
 ### `offerGuestSaves`
 - **Description**: Whether a save made while nobody is signed in becomes the local copy of whoever signs in next.
 - **Type**: Boolean
@@ -212,6 +220,7 @@ Nothing.
 
 - Create a new `NewgroundsIO.Core` instance (using the provided `appId`, `encryptionKey`, `buildVersion`, and `useDebugMode` parameters) and set it to the `core` property.
 - Set `core.medalUnlockQueue.keepGuestUnlocks` to `keepGuestMedalUnlocks`.
+- Set `core.medalUnlockQueue.holdGuestUnlocks` to `holdGuestMedalUnlocks`.
 - Set `core.appState.offerGuestSaves` to `offerGuestSaves`.
 - Build an `App.logView` component through the object factory.
 - Set its `host` property to `core.appState.host`, or `"N/A"` if that is empty.
@@ -384,6 +393,78 @@ Nothing.
   platform has one, and where it does not, developers can call this from their main loop the same
   way they call `keepAlive()`. It is also safe to call by hand, for instance on an
   application-level "back online" event.
+
+---
+
+### getGuestMedalUnlocks()
+**Asynchronous**: No
+
+#### Purpose:
+Lists the ids of medals unlocked while nobody was signed in, still waiting to be sent or discarded.
+
+#### Returns:
+An array or list of medal ids. Empty when there are none.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Return `getGuestIds()` from the core's medal unlock queue.
+
+#### Notes:
+- Only useful with [`holdGuestMedalUnlocks`](#holdguestmedalunlocks) on. Otherwise these go to the next player who signs in on their own.
+
+---
+
+### claimGuestMedalUnlocks(ids, callback, thisArg)
+**Asynchronous**: Yes
+
+#### Purpose:
+Sends guest medal unlocks for the signed-in player.
+
+#### Parameters:
+`ids`
+- **Description**: The medal ids to claim.
+- **Type**: An array or list of numbers
+- **Required**
+
+`callback`
+- **Signature**: `callback(outcomes)`
+- **Type**: Function
+- **Optional**
+
+`thisArg`
+- **Description**: Context to invoke `callback` in
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Call `claimGuestUnlocks(ids, callback, thisArg)` on the core's medal unlock queue.
+
+#### Notes:
+- A claimed medal that can't be sent yet is kept as the player's own and retried. With nobody signed in, nothing is claimed and the callback gets an empty list. See [MedalUnlockQueue](NewgroundsIO.MedalUnlockQueue#claimguestunlocksids-callback-thisarg).
+
+---
+
+### discardGuestMedalUnlocks(ids)
+**Asynchronous**: No
+
+#### Purpose:
+Drops guest medal unlocks without sending them.
+
+#### Parameters:
+`ids`
+- **Description**: The medal ids to drop.
+- **Type**: An array or list of numbers
+- **Required**
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Call `discardGuestUnlocks(ids)` on the core's medal unlock queue.
 
 ---
 

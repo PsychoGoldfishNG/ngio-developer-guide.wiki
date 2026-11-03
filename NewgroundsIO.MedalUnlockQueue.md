@@ -62,6 +62,12 @@ These are properties other scripts can read and set.
 - **Default Value**: true
 - **Notes**: [NGIO](NGIO) exposes this as `keepGuestMedalUnlocks`. See [Whose unlock is it](#whose-unlock-is-it).
 
+### holdGuestUnlocks
+- **Description**: Whether guest entries wait for the game to claim or discard them, instead of going to whoever signs in next. With it on, a game can ask a player whether the medals earned while signed out are theirs, then call `claimGuestUnlocks()` or `discardGuestUnlocks()` with the answer.
+- **Type**: Boolean
+- **Default Value**: false
+- **Notes**: Has no effect while `keepGuestUnlocks` is false, since no guest entry is kept then. [NGIO](NGIO) exposes this as `holdGuestMedalUnlocks`.
+
 ---
 
 ## Private Properties
@@ -92,6 +98,86 @@ An array or list of medal ids, without duplicates. Empty when nothing is pending
 #### Behavior:
 - Read the pending entries (see [Reading the stored entries](#reading-the-stored-entries)).
 - Return the id of each, with duplicates removed.
+
+---
+
+### getGuestIds()
+
+#### Purpose:
+Lists the medal ids recorded while nobody was signed in, and not yet sent or discarded.
+
+#### Returns:
+An array or list of medal ids, without duplicates. Empty when there are none.
+
+#### Behavior:
+- Read the pending entries.
+- Return the id of each entry owned by nobody, with duplicates removed.
+
+---
+
+### claimGuestUnlocks(ids, callback, thisArg)
+
+#### Purpose:
+Hands guest entries to the signed-in player and sends them.
+
+#### Parameters:
+`ids`
+- **Description**: The medal ids to claim. Ids with no guest entry are ignored.
+- **Type**: An array or list of numbers
+- **Required**
+
+`callback`
+- **Signature**: `callback(outcomes)`
+- **Type**: Function
+- **Optional**
+
+`thisArg`
+- **Description**: Context to invoke `callback` in
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Callback Parameters:
+`outcomes`
+- **Description**: The same shape `unlock()` reports, one entry per id that was sent.
+- **Type**: An array or list
+- **Required**
+
+#### Behavior:
+- Take the signed-in player's user id as `user`.
+- Read the pending entries, and take as `claimed` the ids in `ids`, with duplicates removed, that have an entry owned by nobody.
+- If `user` is null, or `claimed` is empty, invoke the callback with an empty list and stop.
+- **Re-own the entries before sending.** Remove every guest entry for an id in `claimed`, add an entry for each of those ids owned by `user` (unless there already is one), and write the list back.
+- Take the ids in `claimed` that aren't in `inFlight`. If none are left, invoke the callback with an empty list and stop.
+- Send them on behalf of `user`, the same way `unlock()` does, passing the callback along.
+
+**Notes**:
+- Re-owning first is what makes a claim survive a dropped connection. A claimed medal that can't be sent yet is now the player's own entry, so the retry pass sends it later, hold or no hold.
+
+---
+
+### discardGuestUnlocks(ids)
+
+#### Purpose:
+Drops guest entries for these ids without sending them.
+
+#### Parameters:
+`ids`
+- **Description**: The medal ids to drop.
+- **Type**: An array or list of numbers
+- **Required**
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- Read the pending entries.
+- Remove every entry owned by nobody whose id is in `ids`.
+- If anything was removed, write the list back.
+
+**Notes**:
+- A player's own entries are never touched, even for the same id.
 
 ---
 
@@ -155,7 +241,7 @@ Nothing.
 - Read the pending entries.
 - If `keepGuestUnlocks` is false and any entry is owned by nobody, remove those entries and write the rest back.
 - Take the signed-in player's user id as `user`, or null if nobody is signed in.
-- Take the ids of the entries owned by `user` or by nobody, with duplicates removed, minus anything currently in `inFlight`.
+- Take the ids of the entries owned by `user`, plus those owned by nobody unless `holdGuestUnlocks` is true, with duplicates removed, minus anything currently in `inFlight`.
 - If nothing is left, stop.
 - Send them on behalf of `user`, the same way `unlock()` does, with no callback. Don't record them again; they're already pending.
 
@@ -227,6 +313,11 @@ entry records who earned it:
   signed-out players and don't want a medal to follow later. With it false, a signed-out unlock is
   never recorded, and guest entries already in storage are dropped instead of sent. A signed-in
   player's entries are unaffected.
+- **`holdGuestUnlocks` lets the game ask first.** On a shared device, the next person to sign in
+  may not be the one who earned the medal. With it true, guest entries are never sent on their
+  own. The game lists them with `getGuestIds()`, asks the player whether they're theirs (usually
+  right after sign-in, leaving out any medal the player already has), and then calls
+  `claimGuestUnlocks()` or `discardGuestUnlocks()`.
 
 ### Reading the stored entries
 
