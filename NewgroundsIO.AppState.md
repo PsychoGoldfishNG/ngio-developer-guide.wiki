@@ -155,6 +155,11 @@ These are properties only used internally by this object.
 - **Type**: Array or List
 - **Default Value**: Empty array or list
 
+### slotListsMerged
+- **Description**: How many `CloudSave.loadSlots` results `setValueFromResult()` has merged. `loadData()` compares it before and after its request, to tell whether a slot list came back at all.
+- **Type**: Integer
+- **Default Value**: 0
+
 ### localSaveSlots
 - **Description**: The local mirror of this app's save slots. See **Save slot local fallback** below. Nothing outside this object reaches it: the SaveSlot model goes through `readLocalSlotData()`, `writeLocalSlotData()`, and `clearLocalSlotData()` instead, which keeps the merge in one place.
 - **Type**: A `LocalSaveSlotStore` instance.
@@ -256,7 +261,11 @@ Nothing. Results are delivered through the callback.
 
   - Use `core.queueComponent()` to add the new component to the execute list.
 
+- If `propertyNames` includes `saveSlots`, note how many `CloudSave.loadSlots` results `setValueFromResult()` has merged so far (keep a private counter for it).
+
 - Run `core.executeQueue()`. Its callback hands you a single **`NewgroundsIO.models.objects.Response`** model, or nothing at all.
+
+  - If `propertyNames` includes `saveSlots` and that count hasn't changed, no slot list came back from the gateway: it was refused without being sent (nobody is signed in), or the request never reached the gateway. Call `mergeWithoutCloudList()`, specced below, so the local copies are still listed. A locally refused component and a failed request never pass through `setValueFromResult()`, so without this step a player who starts offline, or a guest, gets no slots at all.
 
   - Set an `error` value to null.
 
@@ -545,11 +554,12 @@ Nothing.
 > changed or a new medal being added, and that calls for re-initializing.
 
 - If the name is "CloudSave.loadSlots":
-  - Reconcile `resultObject`'s `slots` against the local mirror, as described in
-    **Save slot local fallback** below. That step produces the slot list, sets each slot's
-    `source`, and handles a missing `slots` value on its own: a rejected call is the offline
-    or signed-out case the fallback exists for, so it is reconciled like any other rather
-    than dropped.
+  - Add one to `slotListsMerged`, so `loadData()` can tell a slot list came back.
+  - Call `applySlotList()` with `resultObject`'s `slots`. A missing `slots` value means the
+    gateway refused the call, which is the offline or signed-out case the fallback exists for, so
+    it's merged like any other rather than dropped. `applySlotList()` does the following:
+  - Reconcile the slots against the local mirror, as described in **Save slot local fallback**
+    below. That step produces the slot list and sets each slot's `source`.
   - If reconciling produced no slots at all, stop here. Nothing arrived from either copy, so
     caching nothing and marking the property loaded anyway would have `hasLoaded('saveSlots')`
     answering true for data that never came.
@@ -974,6 +984,28 @@ Nothing.
   - If it does, return.
 
 - Otherwise, add `propertyName` to the `dataLoaded` list.
+
+### mergeWithoutCloudList()
+
+#### Purpose:
+Runs the save slot merge for a `loadData()` that got no slot list back from the gateway. See
+**Save slot local fallback** above.
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If `saveSlots` is null, run the merge with no cloud slots at all, so the result is the current
+  owner's local copies.
+- Otherwise, run the merge with the cached slots standing in for the cloud's list, leaving out any
+  whose `source` is `"local"`.
+
+> **Why the cached slots, and not nothing.** They're the last thing known about the cloud copies.
+> Merging against no cloud list at all would let a local copy win every slot, so an older local
+> copy would replace a newer cloud copy just because the network dropped. A cached slot describing
+> a local copy says nothing about the cloud, which is why those are left out. After a sign-out
+> every cached slot has been emptied by `clearSessionData()`, so the new owner's local copies are
+> simply listed.
 
 ### adoptGuestSaves(owner)
 
