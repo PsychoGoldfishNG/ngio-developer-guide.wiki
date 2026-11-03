@@ -323,8 +323,15 @@ In web-based apps, this must be called from an input event, or the browser secur
   - Return false.
 
 - Use a platform-specific method to open `core.appState.session.passport_url` in a new browser window with `target` as the window name.
+- If your platform can tell that the window didn't open (in a browser, `window.open()` returns null when a popup blocker stops it), return false here, **without** setting `passportIsOpen`.
 - Set `core.appState.passportIsOpen` to true.
 - Return true.
+
+> **Don't mark Passport as open when it never opened.** `passportIsOpen` stops `openPassport()`
+> from opening a second window, and makes `getSessionStatus()` report that it's waiting for the
+> player to log in. Set it for a blocked window and the player can't try again: every later call
+> is refused, and the game waits for a login that can't happen. Some platforms can't tell whether
+> a window opened. On those, treat it as opened.
 
 ---
 
