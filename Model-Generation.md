@@ -861,18 +861,22 @@ add it as a custom property to your SaveSlot model implementation, and it must *
 `propertyNames`**. That list drives `toObject()`, and a model's `toObject()` output becomes the
 request payload, so listing it there ships it to the gateway as a parameter no component accepts.
 
-**Type**: String, either `"cloud"` or `"local"`
-**Purpose**: Names which of the two copies of this slot you are currently looking at.
+**Type**: String, one of `"cloud"`, `"local"`, or `"conflict"`
+**Purpose**: Names which of the two copies of this slot you are currently looking at, or that the
+two copies are in conflict.
 **Default Value**: `"cloud"`
 
 **When to set**:
 - Leave it at `"cloud"`. Slots are cloud-primary, and a slot built from a `CloudSave` result is
   describing the cloud copy.
 - Set to `"local"` when [AppState](NewgroundsIO.AppState)'s merge finds the locally mirrored copy
-  is the fresher of the two and picks it.
+  is the fresher of the two and the cloud slot is empty, and picks it.
+- Set to `"conflict"` when the merge finds the local copy is fresher but the cloud slot holds a
+  save too. The slot keeps the cloud copy's fields. See **Conflicts** under
+  [AppState](NewgroundsIO.AppState)'s **Save slot local fallback**.
 - Set to `"local"` when a save or clear reaches local storage but not the cloud.
-- Set back to `"cloud"` when a save or clear round-trips to the cloud successfully.
-- **Do not reset it in `clearSessionData()`.** See that method below.
+- Set back to `"cloud"` when a save or clear round-trips to the cloud successfully, when
+  `keepCloud()` resolves a conflict, and in `clearSessionData()`.
 
 **Why it exists:** a save slot is intended to be stored on the cloud, with a local fallback
 protecting it from network loss and server outages. The cloud copy is the primary one and the
@@ -929,7 +933,7 @@ safe. The merge itself is specified in [AppState](NewgroundsIO.AppState), under
 **Behavior**:
 - Guard with `assertNotForeign()` (see **Every write method refuses foreign objects** above)
 - Clear the local copy first, through [AppState](NewgroundsIO.AppState) `clearLocalSlotData()`, and remember whether that leg succeeded
-- Box the caller's `callback`, `thisArg`, and that local result into a `callbackParams` object
+- Box the caller's `callback`, `thisArg`, and that local result into a `callbackParams` object, with no `data` (a clear has nothing to re-stamp)
 - If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("CloudSave.clearSlot", {id: this.id}, handler, this, callbackParams)`
 - In the handler, update this slot from `response.getResult()`, resolve the outcome as described under `saveDataRaw()`, then invoke the developer's callback
 - If `core` is not set there is nothing to send, so the local leg decides the outcome on its own
@@ -964,16 +968,17 @@ have produced.
 - **Required**
 
 **Behavior**:
-- If `source` is `"local"`, read the local copy through [AppState](NewgroundsIO.AppState) `readLocalSlotData()`. If there is one, call the callback with (localData, null) and return
+- Note the current owner from [AppState](NewgroundsIO.AppState) `getLocalSlotOwner()`
+- If `source` is `"local"` or `"conflict"`, read the local copy through [AppState](NewgroundsIO.AppState) `readLocalSlotData()`. If there is one, call the callback with (localData, null) and return
 - Check if `hasData()` is false
   - If yes: Create error object indicating no data available
   - Call callback with (null, errorObject) and return
 - Make HTTP GET request to the `url` property
 - On success:
-  - Write the data through to the local copy with `writeLocalSlotData()`, **stamped with this slot's own `datetime`** rather than the current time
+  - If the owner hasn't changed, write the data through to the local copy with `writeLocalSlotData()`, **stamped with this slot's own `datetime`** rather than the current time
   - Call callback with (responseText, null)
 - On failure:
-  - If a local copy exists, call the callback with (localData, null). The cloud was the fresher copy, but the fetch itself failed, so degrade to what is on hand rather than failing the whole load
+  - If the owner hasn't changed and a local copy exists, call the callback with (localData, null). The cloud was the fresher copy, but the fetch itself failed, so degrade to what is on hand rather than failing the whole load
   - Otherwise call callback with (null, errorObject)
 
 > **Consult `source`, do not work freshness out again here.** `source` is the record of which copy
@@ -984,6 +989,10 @@ have produced.
 > **Stamp the write-through cache with the cloud's datetime.** Stamp it with the current time and
 > the cached copy looks newer than the cloud copy it was just taken from, so the next merge flips
 > the slot to local for no reason at all.
+
+> **Check the owner before touching the local copy.** The fetch is asynchronous, and the player
+> can sign out or change while it's out. Caching player A's data after player B signed in would
+> put A's save in B's local copies.
 
 ---
 
@@ -1049,12 +1058,13 @@ have produced.
 **Behavior**:
 - Guard with `assertNotForeign()` (see **Every write method refuses foreign objects** above)
 - Write the local copy first, through [AppState](NewgroundsIO.AppState) `writeLocalSlotData()`, and remember whether that leg succeeded
-- Box the caller's `callback`, `thisArg`, and that local result into a `callbackParams` object
+- Box the caller's `callback`, `thisArg`, that local result, `data`, and the current owner from [AppState](NewgroundsIO.AppState) `getLocalSlotOwner()` into a `callbackParams` object
 - If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("CloudSave.setData", {id: this.id, data: data}, handler, this, callbackParams)`
 - In the handler:
   - Update this slot from `response.getResult()`
   - Work out whether the write actually succeeded. It can fail at either of two levels, and both have to be checked: the request failed (no response, or the response's `success` is not true), or the request succeeded while the *result's* `success` is false. The gateway returns HTTP success for a component that failed, so trusting the outer flag alone reports every rejected write as a success
   - If it succeeded, set `source` to `"cloud"`. The cloud copy is canonical again
+    - If the result's `slot` has a `datetime` and the owner hasn't changed, write `data` to the local copy again, stamped with that `datetime`
   - If it failed **but the local leg succeeded**, set `source` to `"local"` and report success anyway
   - Invoke the developer's callback
 - If `core` is not set there is nothing to send, so the local leg decides the outcome on its own
@@ -1066,7 +1076,11 @@ have produced.
 > pretending it does not exist.
 
 > **Never push a fresher local copy to the cloud on its own.** Sync is passive. A local copy
-> reaches the cloud on the player's next explicit save, and nowhere else.
+> reaches the cloud on the player's next explicit save, or through `keepLocal()`, and nowhere else.
+
+> **Re-stamp the local copy once the cloud accepts it.** It was stamped with the device's clock. If
+> that runs ahead of the server's, the local copy would look newer than an identical cloud copy,
+> and the next merge would report a conflict over two copies of the same save.
 
 **Debug mode**: `CloudSave.setData` validates the payload but never writes it. The returned slot
 describes the slot **as it actually stands on the server**: the real size, datetime, and url of an
@@ -1122,15 +1136,68 @@ under ScoreBoard for a component with the opposite debug contract.
 - Set `timestamp` to 0
 - Set `size` to 0
 - Set `url` to null
-- **Leave `source` alone**
+- Set `source` to `"cloud"`
 
 **Notes**: This method is called by **[AppState](NewgroundsIO.AppState)**`.onSessionCleared()` when the user's session expires or is cleared. It clears user-specific save slot data while keeping the slot structure intact.
 
-> **Why `source` is not reset here.** Everything this method clears is cloud state, owned by the
-> server and meaningless once the session ends. The local copy is not session-scoped: it survives
-> sign-out, which is much of the point of having it. Resetting `source` to `"cloud"` would also
-> claim the slot is describing a cloud copy that was just wiped, which is the opposite of the
-> truth when the local mirror is the only copy left. The next merge works it out again anyway.
+> **Why `source` is reset too.** A local copy belongs to the player who wrote it. Once they sign
+> out, the copy this slot may have been describing is theirs, not the next player's, and it stays
+> in their own local copies for when they come back. The next merge works out the new owner's
+> `source`.
+
+---
+
+#### getLocalCopy()
+
+**Purpose**: Describes the current player's local copy of this slot (or the guest's, when nobody
+is signed in).
+
+**Returns**: An object with the copy's `size` and `datetime`, or null if there is no local copy
+
+**Behavior**:
+- If `core` or its `appState` isn't set, return null
+- Otherwise return [AppState](NewgroundsIO.AppState) `getLocalSlotEntry(this.id)`
+
+> A slot in conflict describes its **cloud** copy in its own fields. This is how a game shows the
+> player the local one, so they can choose between the two.
+
+---
+
+#### keepLocal(callback, thisArg)
+
+**Purpose**: Resolves a conflict in favour of the local copy, by saving it to the cloud and
+replacing the cloud copy.
+
+**Parameters**:
+`callback`
+- **Signature**: `callback(result, error)`, the same as `saveDataRaw()`'s
+- **Type**: Function
+- **Optional**
+
+**Returns**: Nothing (or Promise if using Promise pattern)
+
+**Behavior**:
+- If `source` isn't `"conflict"`, or [AppState](NewgroundsIO.AppState) `readLocalSlotData()` finds no local copy, call the callback with (null, errorObject) and change nothing
+- Otherwise call `saveDataRaw(localData, callback, thisArg)`. It's an ordinary save, and follows every rule `saveDataRaw()` does
+
+---
+
+#### keepCloud()
+
+**Purpose**: Resolves a conflict in favour of the cloud copy, by dropping the local one. Nothing is
+sent.
+
+**Returns**: Boolean. True if the local copy was dropped. False, with nothing changed, if this slot
+isn't in conflict or the drop failed.
+
+**Behavior**:
+- If `source` isn't `"conflict"`, or `core` or its `appState` isn't set, return false
+- Drop the local copy through [AppState](NewgroundsIO.AppState) `clearLocalSlotData()`. If that fails, return false
+- Set `source` to `"cloud"` and return true
+
+> **Never resolve a conflict for the player, and never show UI from the library.** Both copies are
+> saves the player made. Report the conflict and let the game ask, and tell the player that
+> keeping the local copy replaces the one in the cloud.
 
 ---
 

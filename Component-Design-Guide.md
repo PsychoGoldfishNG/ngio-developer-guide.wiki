@@ -216,6 +216,8 @@ The library provides this, so the component does not have to. Slots are merged a
 
 **Cloud-backed indicator:** show a small cloud icon ([cloud_save_icon.svg](assets/icons/cloud_save_icon.svg)) in the upper-right corner of a slot row, inset about 8px from the row's top and right edges, whenever the version currently being shown for that slot is cloud-backed. Leave the icon off entirely when the slot is local-only or genuinely empty, with no placeholder or greyed-out state. The absence of the icon is itself the "local-only" signal, so there's no need for a separate empty-state treatment.
 
+**Conflicts:** a slot whose `source` is `"conflict"` holds a newer local save and an older cloud save, usually because the player saved while offline. Leave the cloud icon off, since loading it returns the local copy. Before loading or saving over it, ask the player which save to keep, showing both dates (the slot's own `datetime` is the cloud copy's, and `getLocalCopy()` gives the local one), and tell them that keeping the local save replaces the one in the cloud. Then call the slot's `keepLocal()` or `keepCloud()`. The library never asks on its own, so this prompt is the component's job.
+
 ---
 
 ## Quick Asset Reference

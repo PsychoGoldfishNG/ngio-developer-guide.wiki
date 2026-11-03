@@ -85,6 +85,14 @@ These are properties other scripts can read and set.
 - **Notes**:
   - Setting it stores the value and, if `core` is set, copies it to `core.medalUnlockQueue.keepGuestUnlocks`. `init()` copies it to the new queue too, so it works whether it's set before or after `init()`.
   - Leave it true for the usual case: a player earns a medal before signing in, signs in, and gets it. Set it to false when a medal earned signed out must never be awarded later, for example when the game hands out its own reward to signed-out players instead. See [MedalUnlockQueue: Whose unlock is it](NewgroundsIO.MedalUnlockQueue#whose-unlock-is-it).
+
+### `offerGuestSaves`
+- **Description**: Whether a save made while nobody is signed in becomes the local copy of whoever signs in next.
+- **Type**: Boolean
+- **Default Value**: true
+- **Notes**:
+  - Setting it stores the value and, if `core` is set, copies it to `core.appState.offerGuestSaves`. `init()` copies it to the new AppState too, so it works whether it's set before or after `init()`.
+  - Leave it true for the usual case: a player makes progress before signing in, signs in, and keeps it. Set it to false to keep guest saves away from signed-in players, for example on machines many people share. See [AppState: Whose local copy it is](NewgroundsIO.AppState#whose-local-copy-it-is).
   - If your language has no static getters and setters, a setter method, or applying the value in `init()` only, is fine. Say which in your docs.
 
 ---
@@ -204,6 +212,7 @@ Nothing.
 
 - Create a new `NewgroundsIO.Core` instance (using the provided `appId`, `encryptionKey`, `buildVersion`, and `useDebugMode` parameters) and set it to the `core` property.
 - Set `core.medalUnlockQueue.keepGuestUnlocks` to `keepGuestMedalUnlocks`.
+- Set `core.appState.offerGuestSaves` to `offerGuestSaves`.
 - Build an `App.logView` component through the object factory.
 - Set its `host` property to `core.appState.host`, or `"N/A"` if that is empty.
 - Call `core.executeComponent(component, null)` to automatically log a new view event.

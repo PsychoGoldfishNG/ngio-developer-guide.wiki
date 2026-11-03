@@ -69,6 +69,11 @@ These properties can be read and modified by other scripts.
 - **Type**: Boolean
 - **Default Value**: false
 
+### offerGuestSaves
+- **Description**: Whether a save made while nobody was signed in (a guest save) becomes the local copy of whoever signs in next. When false, guest saves stay guest-only: a signed-in player never sees them, and they're still there the next time nobody is signed in. Set through [NGIO](NGIO) `offerGuestSaves`. See **Whose local copy it is** below.
+- **Type**: Boolean
+- **Default Value**: true
+
 ---
 
 ## Read-only Properties
@@ -732,12 +737,28 @@ disagree, while a game that uses the library without those components gets no re
 own, and a flag would mean most games never get the protection, which is the whole point of
 having it in the library.
 
+### Whose local copy it is
+
+On a shared machine (a family PC, a school lab, an expo kiosk) several players use the same
+storage, so a local copy has to belong to someone. It belongs to whoever wrote it: the signed-in
+user, or a guest when nobody is signed in. Every read and write goes through the current owner,
+from `getLocalSlotOwner()`, so one player's local copy never reaches another. A player who signs
+out and comes back later finds their own local copies right where they left them.
+
+Guest copies are the one exception, and only when `offerGuestSaves` is true. When a player signs
+in, each guest copy is offered to them once, by `adoptGuestSaves()`. It becomes the player's own
+local copy if it's newer than the one they already have, and it's removed from the guest copies
+either way, so the player after them never gets it too. With `offerGuestSaves` off, guest copies
+are left alone and only show up while nobody is signed in.
+
 ### LocalSaveSlotStore
 
-The store owns the local copy and nothing else: keys, App ID scoping, the registry and payload
-split, serialization, corrupt data handling, and datetime stamping. It knows nothing about the
-cloud, about merging, or about which copy is newer. It is private to this object, which is its
+The store owns the local copy and nothing else: keys, App ID and owner scoping, the registry and
+payload split, serialization, corrupt data handling, and datetime stamping. It knows nothing about
+the cloud, about merging, or about which copy is newer. It is private to this object, which is its
 only caller.
+
+Every store method takes an `owner`: the user id the copy belongs to, or null for a guest.
 
 Mirror the cloud API's **data** shape, not its transport. The store reads and writes slot data
 synchronously and returns plain slot data rather than model instances: building models goes
@@ -756,6 +777,11 @@ Storage rules, all of them load-bearing:
 - **Scope every key by App ID**, exactly as `sessionStorageKey` does, and for the identical
   reason: apps on the same host share a storage space, so an unqualified key collides across
   every game using the library there.
+- **Scope every key by owner too.** A player's keys add `:user:` and their user id after the App
+  ID, for example `ngio-local-save-slots-for-{appId}:user:{userId}:slot:{id}`. Guest keys leave
+  it out (`ngio-local-save-slots-for-{appId}:slot:{id}`). Separate keys, rather than an owner
+  field on one shared entry, mean one player's save never overwrites another's local copy of the
+  same slot.
 - **Write the payload before the registry.** If the payload write fails, usually on quota, the
   registry is not left claiming a slot holds data that was never stored.
 - **Treat unparseable stored data as absent, not fatal.** Return an empty registry and carry on
@@ -771,13 +797,19 @@ Storage rules, all of them load-bearing:
 
 Run this whenever a `CloudSave.loadSlots` result arrives:
 
+- **Work out the owner first.** Get it from `getLocalSlotOwner()`. If a player is signed in and
+  `offerGuestSaves` is true, call `adoptGuestSaves()` with their id. Then read only that owner's
+  local copies.
 - **Build the list across the full slot id range**, meaning every id the cloud returned plus
   every id present locally, sorted by id. A slot saved while offline exists locally and nowhere
   else, and still belongs in the list.
 - **Compare the two copies by their ISO 8601 `datetime`, and take the newer one.** The cloud
   wins ties, since a save that round-tripped is the more complete state, and it wins an
   unparseable local datetime too.
-- **Record the decision on the slot's `source`,** as `"cloud"` or `"local"`.
+- **A newer local copy only wins outright when the cloud slot is empty or missing.** When the
+  cloud holds a save too, either choice loses one of them, so don't pick. Keep the cloud slot and
+  mark it as a conflict. See **Conflicts** below.
+- **Record the decision on the slot's `source`,** as `"cloud"`, `"local"`, or `"conflict"`.
 - **Have loading consult that record** rather than working freshness out again for itself. This
   is the most valuable detail here. If the two calculations ever disagree, a row shows a cloud
   badge while loading quietly reads the local copy. Since `source` is the same property the UI
@@ -786,21 +818,55 @@ Run this whenever a `CloudSave.loadSlots` result arrives:
 ### Reading and writing
 
 - **Sync is passive.** Never push a fresher local copy to the cloud on its own. It gets there on
-  the player's next explicit save, and nowhere else.
+  the player's next explicit save, or when the game resolves a conflict with `keepLocal()`, and
+  nowhere else.
 - **Dual-write on save and on clear**, local first and then the cloud. If the cloud leg fails
   while the local leg succeeded, that is still a success, reported with `source` set to
   `"local"`. Fail only when both legs fail. A player must never be told a save they still have
   was lost.
+- **Once the cloud accepts a save, re-stamp the local copy with the cloud's datetime.** The local
+  copy was stamped with the device's clock, and if that runs ahead of the server's, a copy that
+  matches the cloud exactly would look newer and be reported as a conflict on the next load.
 - **Write through to the local copy on a cloud load,** so the same data is there next time the
   cloud is not.
+- **Remember the owner across anything asynchronous.** A cloud load or write that finishes after
+  the player changed must not write to, or read from, the next owner's local copies.
 
-These three are carried out by the SaveSlot model's own methods. See
+These are carried out by the SaveSlot model's own methods. See
 [Model-Generation](Model-Generation), SaveSlot Model.
+
+### Conflicts
+
+A slot is in conflict when both copies hold a save and the local one is newer. That's usually a
+save made while the player was offline, after an earlier save had already reached the cloud.
+Either choice loses one of the two saves, so the library never decides this for the player, and
+it never shows UI of its own. It reports the conflict, and the game asks.
+
+- **A conflicted slot's own fields describe the cloud copy.** Its `source` is `"conflict"`, and
+  `getLocalCopy()` gives the local copy's size and datetime, so a game can show the player both.
+- **Loading a conflicted slot returns the local copy**, the same as it did before conflicts
+  existed, so a game that never checks for them keeps working.
+- **The game resolves it with `keepLocal()` or `keepCloud()`.** `keepLocal()` saves the local copy
+  to the cloud, replacing the cloud copy. `keepCloud()` drops the local copy and sends nothing.
+  Tell the player that keeping the local copy replaces the one in the cloud.
+
+### getLocalSlotOwner()
+
+#### Purpose:
+Says who local slot copies currently belong to.
+
+#### Returns:
+The signed-in user's id, or null for a guest.
+
+#### Behavior:
+- If `session` has a `user`, return that user's `id`.
+- Otherwise, return null.
 
 ### readLocalSlotData(id)
 
 #### Purpose:
-Reads one slot's locally mirrored save data.
+Reads the current owner's local copy of one slot. Used by SaveSlot `loadDataRaw()` and
+`keepLocal()`.
 
 #### Parameters:
 `id`
@@ -812,13 +878,32 @@ Reads one slot's locally mirrored save data.
 The stored data as a string, or null if this slot has no local copy.
 
 #### Behavior:
-- Return the store's payload for `id`.
+- Return the store's payload for `id`, for the owner from `getLocalSlotOwner()`.
+
+### getLocalSlotEntry(id)
+
+#### Purpose:
+Describes the current owner's local copy of one slot. Used by SaveSlot `getLocalCopy()`.
+
+#### Parameters:
+`id`
+- **Description**: The slot number.
+- **Type**: Number
+- **Required**
+
+#### Returns:
+An object with the copy's `size` and `datetime`, or null if there is no local copy.
+
+#### Behavior:
+- Look up `id` in the store's registry for the owner from `getLocalSlotOwner()`.
+- If there's no entry, return null.
+- Otherwise, return its `size` and `datetime`.
 
 ### writeLocalSlotData(id, data, datetime)
 
 #### Purpose:
-Mirrors one slot's save data locally. Used for the local leg of a dual write, and for the
-write-through cache after a cloud load.
+Mirrors one slot's save data locally, for the current owner. Used for the local leg of a dual
+write, for the write-through cache after a cloud load, and to re-stamp a save the cloud accepted.
 
 #### Parameters:
 `id`
@@ -840,12 +925,14 @@ write-through cache after a cloud load.
 True if the write landed, false if it did not.
 
 #### Behavior:
-- Write the entry through the store and return whether it succeeded.
+- Write the entry through the store, for the owner from `getLocalSlotOwner()`, and return whether
+  it succeeded.
 
 ### clearLocalSlotData(id)
 
 #### Purpose:
-Drops one slot's local copy.
+Drops the current owner's local copy of one slot. Used by SaveSlot `clearData()` and
+`keepCloud()`.
 
 #### Parameters:
 `id`
@@ -857,7 +944,8 @@ Drops one slot's local copy.
 True if the local copy was dropped, false if the write failed.
 
 #### Behavior:
-- Delete the entry through the store and return whether it succeeded.
+- Delete the entry through the store, for the owner from `getLocalSlotOwner()`, and return
+  whether it succeeded.
 
 ---
 
@@ -886,3 +974,27 @@ Nothing.
   - If it does, return.
 
 - Otherwise, add `propertyName` to the `dataLoaded` list.
+
+### adoptGuestSaves(owner)
+
+#### Purpose:
+Offers each guest copy to the player who just signed in, once. See **Whose local copy it is**
+above.
+
+#### Parameters:
+`owner`
+- **Description**: The signed-in user's id.
+- **Type**: Number
+- **Required**
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- For each entry in the store's guest registry (owner null):
+  - Read the guest payload for that slot.
+  - If there is one, compare the guest entry's `datetime` with the player's own entry for the
+    same slot. If the player has no entry, or the guest one is newer, write the guest payload into
+    the player's copies, keeping the guest entry's `datetime`.
+    - If that write fails, leave the guest copy where it is and move on, rather than losing it.
+  - Delete the guest entry.
