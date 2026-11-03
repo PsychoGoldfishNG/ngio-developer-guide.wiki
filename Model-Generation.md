@@ -968,6 +968,7 @@ have produced.
 - **Required**
 
 **Behavior**:
+- If this slot was loaded from another app (`isForeign()`), skip every local-copy step below: fetch `url` and return what comes back. Another app's save must never land in this app's local copy of the same slot number
 - Note the current owner from [AppState](NewgroundsIO.AppState) `getLocalSlotOwner()`
 - If `source` is `"local"` or `"conflict"`, read the local copy through [AppState](NewgroundsIO.AppState) `readLocalSlotData()`. If there is one, call the callback with (localData, null) and return
 - Check if `hasData()` is false
@@ -1155,7 +1156,7 @@ is signed in).
 **Returns**: An object with the copy's `size` and `datetime`, or null if there is no local copy
 
 **Behavior**:
-- If `core` or its `appState` isn't set, return null
+- If `core` or its `appState` isn't set, or this slot was loaded from another app, return null
 - Otherwise return [AppState](NewgroundsIO.AppState) `getLocalSlotEntry(this.id)`
 
 > A slot in conflict describes its **cloud** copy in its own fields. This is how a game shows the
