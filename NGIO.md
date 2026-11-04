@@ -103,6 +103,15 @@ These are properties other scripts can read and set.
   - Leave it true for the usual case: a player makes progress before signing in, signs in, and keeps it. Set it to false to keep guest saves away from signed-in players, for example on machines many people share. See [AppState: Whose local copy it is](NewgroundsIO.AppState#whose-local-copy-it-is).
   - If your language has no static getters and setters, a setter method, or applying the value in `init()` only, is fine. Say which in your docs.
 
+### `saveSlotCount`
+- **Description**: How many save slots this game has. Every game gets 3, and a game using the supporter expansion gets 10.
+- **Type**: Integer
+- **Default Value**: 3
+- **Notes**:
+  - Setting it stores the value and, if `core` is set, copies it to `core.appState.saveSlotCount`. `init()` copies it to the new AppState too, so it works whether it's set before or after `init()`.
+  - It's only used when the slot list can't be loaded: nobody is signed in, or the gateway can't be reached. That many slots are still listed, so the player has somewhere to save. A slot list from the gateway always takes over once it loads. See [AppState: mergeWithoutCloudList()](NewgroundsIO.AppState#mergewithoutcloudlist).
+  - Set it to 10 only if the game has the supporter expansion turned on.
+
 ---
 
 ## Private Static Properties
@@ -222,6 +231,7 @@ Nothing.
 - Set `core.medalUnlockQueue.keepGuestUnlocks` to `keepGuestMedalUnlocks`.
 - Set `core.medalUnlockQueue.holdGuestUnlocks` to `holdGuestMedalUnlocks`.
 - Set `core.appState.offerGuestSaves` to `offerGuestSaves`.
+- Set `core.appState.saveSlotCount` to `saveSlotCount`.
 - Build an `App.logView` component through the object factory.
 - Set its `host` property to `core.appState.host`, or `"N/A"` if that is empty.
 - Call `core.executeComponent(component, null)` to automatically log a new view event.

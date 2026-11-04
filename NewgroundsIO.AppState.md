@@ -74,6 +74,11 @@ These properties can be read and modified by other scripts.
 - **Type**: Boolean
 - **Default Value**: true
 
+### saveSlotCount
+- **Description**: How many save slots this app has. Every app gets 3, and an app using the supporter expansion gets 10. It's only used when no slot list comes back from the gateway (nobody is signed in, or the request never got there), so the player still has empty slots to save into. Set through [NGIO](NGIO) `saveSlotCount`. See `mergeWithoutCloudList()` below.
+- **Type**: Integer
+- **Default Value**: 3
+
 ---
 
 ## Read-only Properties
@@ -265,7 +270,7 @@ Nothing. Results are delivered through the callback.
 
 - Run `core.executeQueue()`. Its callback hands you a single **`NewgroundsIO.models.objects.Response`** model, or nothing at all.
 
-  - If `propertyNames` includes `saveSlots` and that count hasn't changed, no slot list came back from the gateway: it was refused without being sent (nobody is signed in), or the request never reached the gateway. Call `mergeWithoutCloudList()`, specced below, so the local copies are still listed. A locally refused component and a failed request never pass through `setValueFromResult()`, so without this step a player who starts offline, or a guest, gets no slots at all.
+  - If `propertyNames` includes `saveSlots` and that count hasn't changed, no slot list came back from the gateway: it was refused without being sent (nobody is signed in), or the request never reached the gateway. Call `mergeWithoutCloudList()`, specced below, so the local copies are still listed, along with empty slots up to `saveSlotCount`. A locally refused component and a failed request never pass through `setValueFromResult()`, so without this step a player who starts offline, or a guest, gets no slots at all.
 
   - Set an `error` value to null.
 
@@ -999,6 +1004,10 @@ Nothing.
   owner's local copies.
 - Otherwise, run the merge with the cached slots standing in for the cloud's list, leaving out any
   whose `source` is `"local"`.
+- Then, for every id from 1 to `saveSlotCount` that `saveSlots` has no slot for, add an empty one:
+  a SaveSlot built through the object factory with that `id`, a `size` of 0, a null `datetime`
+  and `url`, a `timestamp` of 0, and `source` set to `"local"`. Keep `saveSlots` sorted by id. If
+  `saveSlots` was null, the added slots become the list, and `saveSlots` is marked loaded.
 
 > **Why the cached slots, and not nothing.** They're the last thing known about the cloud copies.
 > Merging against no cloud list at all would let a local copy win every slot, so an older local
@@ -1006,6 +1015,12 @@ Nothing.
 > a local copy says nothing about the cloud, which is why those are left out. After a sign-out
 > every cached slot has been emptied by `clearSessionData()`, so the new owner's local copies are
 > simply listed.
+
+> **Why the empty slots.** The gateway only lists slots for a signed-in player who can reach it.
+> Without them, a guest, or a player who starts offline, has only the slots this device already
+> holds a copy of, and nowhere to make a first save. An empty slot describes the empty local copy,
+> since nothing is known about the cloud's, and a save into it lands locally like any other. When
+> a slot list does come back, it's merged into these same slots by id.
 
 ### adoptGuestSaves(owner)
 
