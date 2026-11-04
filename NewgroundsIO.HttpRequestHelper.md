@@ -144,6 +144,11 @@ Either a plain execute object `{ component, parameters }`, or `{ secure: "<encry
     secure components." A secure component must never go out in plaintext, and there's nothing
     the caller can do to recover, so failing loudly is the right call.
   - Encrypt the **whole plain object** via `executeModel.core.encryptObject(plainExecute)`.
+  - If that returns null, **throw**, with the message "A secure component couldn't be encrypted,
+    so the request wasn't sent." Add the reason if your platform can tell you one (a missing
+    cipher, a key of the wrong length). Never return `{ secure: null }`: the gateway can't read
+    it, and the error it sends back ("Missing required component") points nowhere near the real
+    cause. [Core](NewgroundsIO.Core) `sendRequest()` catches this and fails the request.
   - Return `{ secure: <encryptedString> }`, with no `component` and no `parameters`. Hiding both
     is the entire point of the wrapper.
 - Otherwise return the plain form unchanged.

@@ -491,6 +491,11 @@ This method is public so that Execute models can use it when handling secure com
 String - The encrypted/encoded data.
 
 #### Behavior:
+- With AES-128, the decoded `encryptionKey` must be exactly 16 bytes. If it isn't, fail here
+  rather than encrypt: many crypto libraries quietly take a 24- or 32-byte key as AES-192 or
+  AES-256, and the gateway can't read what comes out. The usual cause is a project whose API
+  Tools are set to hex encoding while the port expects Base64 (a 32-character hex key decodes to
+  24 bytes as Base64).
 - Encrypt `text` using your encryption cipher (AES-128 or RC4) with the `encryptionKey`
 - If the result is binary data:
   - Encode it to a string using Base64 or Hexadecimal encoding
@@ -603,7 +608,7 @@ The encrypted string, or null if encryption fails.
 
 #### Notes:
 - Provide **both** this and `encryptData()`. Callers almost always have an object on hand, and making every one of them serialize it first invites inconsistent encoding. The encrypted payload has to be byte-identical to what the server expects, so the JSON encoding step belongs in exactly one place.
-- Returning null rather than throwing leaves the decision to the caller. A component that can't be encrypted must never be sent in plaintext, so the serializer's job here is to fail the request, not to fall back to something else.
+- Returning null rather than throwing leaves the decision to the caller. A component that can't be encrypted must never be sent in plaintext, so the serializer's job here is to fail the request, not to fall back to something else. See `sendRequest()` for how that failure reaches the caller.
 
 ---
 
@@ -664,7 +669,19 @@ Nothing. Response will be passed to `callback`.
 - Convert to JSON string:
   - Build the plain request object (see **Request payload inclusion rules** below).
     This is also where secure components get encrypted.
+  - If building it fails because a secure component couldn't be encrypted (the serializer
+    throws), send nothing. Create a new `NewgroundsIO.models.objects.Response`, set its `core`,
+    set its `error` to `NewgroundsIO.Errors.getError(NewgroundsIO.Errors.INVALID_ENCRYPTION, <the
+    serializer's message>)`, call `callback` with it, and return.
   - Use your JSON encoder to convert the object to `requestString`
+
+> **Why a failed request, not a refused component.** Nothing reached the gateway, so nothing has
+> been decided about any component in the request. This is the same shape a dropped connection
+> produces: the response has an error and no results. That matters to callers that keep trying.
+> [MedalUnlockQueue](NewgroundsIO.MedalUnlockQueue) keeps an unlock whose request failed this way
+> and retries it, where a per-component refusal with a non-session error code would read as the
+> gateway ruling on the medal, and the unlock would be dropped. A save keeps its local copy and
+> reports partial success, the same as it would offline.
 
 > **Where this logic belongs.** Building the payload is serialization, not model behavior, so it
 > lives in [HttpRequestHelper](NewgroundsIO.HttpRequestHelper) rather than on the `Request` model
