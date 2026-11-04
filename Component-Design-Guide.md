@@ -236,7 +236,7 @@ The library provides this, so the component does not have to. Slots are merged a
 | [medal_difficulty_4_icon.png](assets/icons/medal_difficulty_4_icon.png) / [.svg](assets/icons/medal_difficulty_4_icon.svg) | Difficulty icon 4: stack |
 | [medal_difficulty_5_icon.png](assets/icons/medal_difficulty_5_icon.png) / [.svg](assets/icons/medal_difficulty_5_icon.svg) | Difficulty icon 5: crown |
 | [cloud_save_icon.png](assets/icons/cloud_save_icon.png) / [.svg](assets/icons/cloud_save_icon.svg) | Save-slot badge: the save loads from the cloud (white) |
-| [cloud_out_of_sync_icon.svg](assets/icons/cloud_out_of_sync_icon.svg) | Save-slot badge: a newer copy on this device is in use (dark gray, struck through) |
+| [cloud_out_of_sync_icon.png](assets/icons/cloud_out_of_sync_icon.png) / [.svg](assets/icons/cloud_out_of_sync_icon.svg) | Save-slot badge: a newer copy on this device is in use (dark gray, struck through) |
 | [modern_medal_bg.png](assets/backgrounds/modern_medal_bg.png) | Medal unlock banner background |
 | [modern_elements.png](assets/backgrounds/modern_elements.png) | Scoreboard/save-manager UI chrome sprite sheet (panels, buttons, dropdown, scrollbar) |
 | [classic_medal_bg.png](assets/backgrounds/classic_medal_bg.png) | Classic medal popup corner-bracket frame |
