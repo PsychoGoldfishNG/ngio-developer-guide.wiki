@@ -214,9 +214,15 @@ Games get 3 save slots by default. Newgrounds supporters can unlock more, up to 
 
 The library provides this, so the component does not have to. Slots are merged against a local copy by [AppState](NewgroundsIO.AppState), and each slot's `source` says which copy is being shown. Read that to decide whether to draw the badge below.
 
-**Cloud-backed indicator:** show a small cloud icon ([cloud_save_icon.svg](assets/icons/cloud_save_icon.svg)) in the upper-right corner of a slot row, inset about 8px from the row's top and right edges, whenever the version currently being shown for that slot is cloud-backed. Leave the icon off entirely when the slot is local-only or genuinely empty, with no placeholder or greyed-out state. The absence of the icon is itself the "local-only" signal, so there's no need for a separate empty-state treatment.
+**Row buttons:** an occupied slot gets small buttons on its second line, next to the file size. **Delete** sits at the right end of that line and takes two clicks: the first changes its label to "Confirm Delete", and the second clears the slot. A signed-in player's slot that only exists on this device also gets an **Upload** button, which stays on the left beside the size and sends that copy to the cloud.
 
-**Conflicts:** a slot whose `source` is `"conflict"` holds a newer local save and an older cloud save, usually because the player saved while offline. Leave the cloud icon off, since loading it returns the local copy. Before loading or saving over it, ask the player which save to keep, showing both dates (the slot's own `datetime` is the cloud copy's, and `getLocalCopy()` gives the local one), and tell them that keeping the local save replaces the one in the cloud. Then call the slot's `keepLocal()` or `keepCloud()`. The library never asks on its own, so this prompt is the component's job.
+**Sync badge:** a small badge in the upper-right corner of a slot row says where the save being shown comes from. Inset it about 8px from the row's top, and line its right edge up with the right edge of the Delete button below it, which means using the row's own side padding rather than a separate inset. Pick the badge from the slot's `source`:
+
+- **`"cloud"`:** a white cloud ([cloud_save_icon.svg](assets/icons/cloud_save_icon.svg)). The save loads from the server.
+- **`"conflict"`, or `"local"` for a signed-in player:** a dim gray cloud with a line through it ([cloud_out_of_sync_icon.svg](assets/icons/cloud_out_of_sync_icon.svg)). The player has cloud saves, but this slot is using a newer copy from this device.
+- **`"local"` for a guest, or an empty slot:** no badge at all. A guest's saves only ever live on the device, so there's nothing to be out of sync with, and the missing badge is the "this device only" signal.
+
+**Conflicts:** a slot whose `source` is `"conflict"` holds a newer local save and an older cloud save, usually because the player saved while offline. It shows the out-of-sync badge, since loading it returns the local copy. Before loading or saving over it, ask the player which save to keep, showing both dates (the slot's own `datetime` is the cloud copy's, and `getLocalCopy()` gives the local one), and tell them that keeping the local save replaces the one in the cloud. Then call the slot's `keepLocal()` or `keepCloud()`. The library never asks on its own, so this prompt is the component's job.
 
 ---
 
@@ -229,7 +235,8 @@ The library provides this, so the component does not have to. Slots are merged a
 | [medal_difficulty_3_icon.png](assets/icons/medal_difficulty_3_icon.png) / [.svg](assets/icons/medal_difficulty_3_icon.svg) | Difficulty icon 3: trophy |
 | [medal_difficulty_4_icon.png](assets/icons/medal_difficulty_4_icon.png) / [.svg](assets/icons/medal_difficulty_4_icon.svg) | Difficulty icon 4: stack |
 | [medal_difficulty_5_icon.png](assets/icons/medal_difficulty_5_icon.png) / [.svg](assets/icons/medal_difficulty_5_icon.svg) | Difficulty icon 5: crown |
-| [cloud_save_icon.png](assets/icons/cloud_save_icon.png) / [.svg](assets/icons/cloud_save_icon.svg) | Save-slot cloud-backed indicator badge |
+| [cloud_save_icon.png](assets/icons/cloud_save_icon.png) / [.svg](assets/icons/cloud_save_icon.svg) | Save-slot badge: the save loads from the cloud (white) |
+| [cloud_out_of_sync_icon.svg](assets/icons/cloud_out_of_sync_icon.svg) | Save-slot badge: a newer copy on this device is in use (dim gray, struck through) |
 | [modern_medal_bg.png](assets/backgrounds/modern_medal_bg.png) | Medal unlock banner background |
 | [modern_elements.png](assets/backgrounds/modern_elements.png) | Scoreboard/save-manager UI chrome sprite sheet (panels, buttons, dropdown, scrollbar) |
 | [classic_medal_bg.png](assets/backgrounds/classic_medal_bg.png) | Classic medal popup corner-bracket frame |
