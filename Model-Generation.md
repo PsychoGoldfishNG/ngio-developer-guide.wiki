@@ -933,7 +933,7 @@ safe. The merge itself is specified in [AppState](NewgroundsIO.AppState), under
 **Behavior**:
 - Guard with `assertNotForeign()` (see **Every write method refuses foreign objects** above)
 - Clear the local copy first, through [AppState](NewgroundsIO.AppState) `clearLocalSlotData()`, and remember whether that leg succeeded
-- Box the caller's `callback`, `thisArg`, and that local result into a `callbackParams` object, with no `data` (a clear has nothing to re-stamp)
+- Box the caller's `callback`, `thisArg`, that local result, and the current owner from [AppState](NewgroundsIO.AppState) `getLocalSlotOwner()` into a `callbackParams` object, with no `data` (a clear has nothing to re-stamp)
 - If `core` is set, call **[core](NewgroundsIO.Core)**`.callComponent("CloudSave.clearSlot", {id: this.id}, handler, this, callbackParams)`
 - In the handler, update this slot from `response.getResult()`, resolve the outcome as described under `saveDataRaw()`, then invoke the developer's callback
 - If `core` is not set there is nothing to send, so the local leg decides the outcome on its own
@@ -1066,7 +1066,7 @@ have produced.
   - Work out whether the write actually succeeded. It can fail at either of two levels, and both have to be checked: the request failed (no response, or the response's `success` is not true), or the request succeeded while the *result's* `success` is false. The gateway returns HTTP success for a component that failed, so trusting the outer flag alone reports every rejected write as a success
   - If it succeeded, set `source` to `"cloud"`. The cloud copy is canonical again
     - If the result's `slot` has a `datetime` and the owner hasn't changed, write `data` to the local copy again, stamped with that `datetime`
-  - If it failed **but the local leg succeeded**, set `source` to `"local"` and report success anyway
+  - If it failed **but the local leg succeeded**, report success anyway. If the owner hasn't changed, call `describeLocalCopy()`, so the slot describes the save just made and its `source` is `"local"`. If the owner has changed, leave the slot alone: the local copy now current isn't theirs
   - Invoke the developer's callback
 - If `core` is not set there is nothing to send, so the local leg decides the outcome on its own
 
@@ -1161,6 +1161,28 @@ is signed in).
 
 > A slot in conflict describes its **cloud** copy in its own fields. This is how a game shows the
 > player the local one, so they can choose between the two.
+
+---
+
+#### describeLocalCopy()
+
+**Purpose**: Makes this slot describe its local copy, after a save or clear that landed locally and
+nowhere else.
+
+**Returns**: Nothing
+
+**Behavior**:
+- Get the local copy from `getLocalCopy()`
+- If there is one, set `size` and `datetime` from it, and `timestamp` to that datetime as a unix timestamp, or 0 if it won't parse
+- If there isn't (after a clear), set `size` to 0, `datetime` to null, and `timestamp` to 0
+- Set `url` to null. A local copy has nothing to fetch
+- Set `source` to `"local"`
+
+> **Why the fields change, not just `source`.** Without this the slot keeps describing itself as it
+> was before the write. A first save made offline would still report no data from `hasData()`, and
+> a clear would still report the old save, until the next slot list merge. This sets the same
+> fields that merge would, so a game reading the slot straight after the callback sees the save the
+> player just made.
 
 ---
 
