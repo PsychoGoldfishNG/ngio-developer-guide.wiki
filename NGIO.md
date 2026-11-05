@@ -380,18 +380,34 @@ Nothing.
 
 ---
 
-### retryPendingMedalUnlocks()
-**Asynchronous**: No
+### retryPendingMedalUnlocks(callback, thisArg)
+**Asynchronous**: Yes
 
 #### Purpose:
 Re-sends any medal unlock that was requested but never confirmed.
 
+#### Parameters:
+`callback`
+- **Signature**: `callback(outcomes)`
+- **Type**: Function
+- **Optional**
+
+`thisArg`
+- **Description**: Context to invoke `callback` in
+- **Optional**
+
 #### Returns:
 Nothing.
 
+#### Callback Parameters:
+`outcomes`
+- **Description**: One entry per medal this pass sent, each with a `status` saying whether it unlocked (see [MedalUnlockQueue: Outcome status](NewgroundsIO.MedalUnlockQueue#outcome-status)). An empty list when nothing was waiting.
+- **Type**: An array or list
+- **Required**
+
 #### Behavior:
 - If `core` is not set, throw an error.
-- Call `retryPending()` on the core's medal unlock queue.
+- Call `retryPending(callback, thisArg)` on the core's medal unlock queue.
 
 #### Notes:
 - That one call is the whole method. All of the behavior lives in
@@ -403,6 +419,64 @@ Nothing.
   platform has one, and where it does not, developers can call this from their main loop the same
   way they call `keepAlive()`. It is also safe to call by hand, for instance on an
   application-level "back online" event.
+- The timer passes no arguments, so its passes have no callback. To hear about those, use
+  [`addMedalRetryListener()`](#addmedalretrylistenerlistener-thisarg).
+
+---
+
+### addMedalRetryListener(listener, thisArg)
+**Asynchronous**: No
+
+#### Purpose:
+Calls `listener(outcomes)` after every retry pass that sent anything, including the ones the
+retry timer runs.
+
+#### Parameters:
+`listener`
+- **Signature**: `listener(outcomes)`, with the same `outcomes` as `retryPendingMedalUnlocks()`'s callback
+- **Type**: Function
+- **Required**
+
+`thisArg`
+- **Description**: Context to invoke `listener` in
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Call `addRetryListener(listener, thisArg)` on the core's medal unlock queue.
+
+#### Notes:
+- This is how a game hears that a medal earned while the connection was down has now unlocked.
+  Look for outcomes whose `status` is `UNLOCKED`, and refresh whatever shows the player's medals.
+- Adding the same listener with the same `thisArg` twice has no further effect.
+
+---
+
+### removeMedalRetryListener(listener, thisArg)
+**Asynchronous**: No
+
+#### Purpose:
+Stops a listener added with `addMedalRetryListener()`.
+
+#### Parameters:
+`listener`
+- **Description**: The listener to remove
+- **Type**: Function
+- **Required**
+
+`thisArg`
+- **Description**: The `thisArg` it was added with
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If `core` is not set, throw an error.
+- Call `removeRetryListener(listener, thisArg)` on the core's medal unlock queue.
 
 ---
 

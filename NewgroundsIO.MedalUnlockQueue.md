@@ -82,6 +82,11 @@ These are properties only used internally by this object.
 - **Type**: A set or list of numbers
 - **Default Value**: Empty
 
+### retryListeners
+- **Description**: Everything that asked to hear about retry passes, each as a listener and the `thisArg` to call it with. Retries run on a timer with nobody waiting on a callback, so without this a game has no way to learn that a medal earned while the connection was down has now unlocked.
+- **Type**: A list
+- **Default Value**: Empty
+
 ---
 
 ## Public API
@@ -206,7 +211,7 @@ Nothing.
 
 #### Callback Parameters:
 `outcomes`
-- **Description**: One entry per id, each carrying the `id`, the unlocked `medal` (or null), and an `error` (or null). `error` is the only reliable success signal.
+- **Description**: One entry per id, each carrying the `id`, the unlocked `medal` (or null), an `error` (or null), and a `status` saying where the attempt left the medal (see [Outcome status](#outcome-status)). `error` is null exactly when `status` is `UNLOCKED`.
 - **Type**: An array or list
 - **Required**
 
@@ -221,6 +226,7 @@ Nothing.
   - Add it to `inFlight`.
   - Send a `Medal.unlock` for that id through [Core](NewgroundsIO.Core) `callComponent()`.
   - When the response comes back, remove the id from `inFlight`, and work out whether the gateway ruled on it using the table below. If it did, drop every pending entry for that id owned by `user` **or by nobody**.
+  - Work out the outcome's `status` (see [Outcome status](#outcome-status)), after any drop.
 - Once every id has come back, invoke the callback, if there is one, with the collected outcomes.
 
 **Notes**:
@@ -229,25 +235,124 @@ Nothing.
 
 ---
 
-### retryPending()
+### retryPending(callback, thisArg)
 
 #### Purpose:
 Re-sends what is still pending for whoever is signed in now.
 
+#### Parameters:
+`callback`
+- **Signature**: `callback(outcomes)`
+- **Type**: Function
+- **Optional**
+
+`thisArg`
+- **Description**: Context to invoke `callback` in
+- **Optional**
+
 #### Returns:
 Nothing.
+
+#### Callback Parameters:
+`outcomes`
+- **Description**: The same shape `unlock()` reports, one entry per id this pass sent. An empty list when nothing was waiting.
+- **Type**: An array or list
+- **Required**
 
 #### Behavior:
 - Read the pending entries.
 - If `keepGuestUnlocks` is false and any entry is owned by nobody, remove those entries and write the rest back.
 - Take the signed-in player's user id as `user`, or null if nobody is signed in.
 - Take the ids of the entries owned by `user`, plus those owned by nobody unless `holdGuestUnlocks` is true, with duplicates removed, minus anything currently in `inFlight`.
-- If nothing is left, stop.
-- Send them on behalf of `user`, the same way `unlock()` does, with no callback. Don't record them again; they're already pending.
+- If anything above fails, treat it as nothing to send.
+- If nothing is left, invoke the callback, if there is one, with an empty list, and stop.
+- Send them on behalf of `user`, the same way `unlock()` does. Don't record them again; they're already pending.
+- Once every id has come back, invoke the callback, if there is one, with the outcomes, then call every retry listener with them. Loop over a copy of `retryListeners`, so a listener that removes itself doesn't make the next one get skipped.
 
 **Notes**:
-- **This never throws and never reports a failure.** A pass that cannot reach the gateway is exactly the case it exists to tolerate, and one bad pass must not stop later ones from running.
+- **This never throws and never reports a failure.** A pass that cannot reach the gateway is exactly the case it exists to tolerate, and one bad pass must not stop later ones from running. Outcomes still say what happened, each with its `status`.
+- Retry listeners hear only about passes that sent something. A pass with nothing waiting isn't news.
 - Safe to call by hand, for instance on an application-level "back online" event.
+
+---
+
+### addRetryListener(listener, thisArg)
+
+#### Purpose:
+Asks to hear about every retry pass that sends anything, whether the timer or the game started it.
+
+#### Parameters:
+`listener`
+- **Signature**: `listener(outcomes)`, with the same `outcomes` as `retryPending()`'s callback
+- **Type**: Function
+- **Required**
+
+`thisArg`
+- **Description**: Context to invoke `listener` in
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- If `retryListeners` already holds this listener with this `thisArg`, stop.
+- Otherwise add them to `retryListeners`.
+
+**Notes**:
+- This is how a game hears that a medal earned while the connection was down has now unlocked: look for outcomes whose `status` is `UNLOCKED`, and refresh whatever shows the player's medals.
+- [NGIO](NGIO) exposes this as `addMedalRetryListener()`.
+
+---
+
+### removeRetryListener(listener, thisArg)
+
+#### Purpose:
+Stops a listener added with `addRetryListener()`.
+
+#### Parameters:
+`listener`
+- **Description**: The listener to remove
+- **Type**: Function
+- **Required**
+
+`thisArg`
+- **Description**: The `thisArg` it was added with
+- **Optional**
+
+#### Returns:
+Nothing.
+
+#### Behavior:
+- Remove the entry in `retryListeners` with this listener and this `thisArg`, if there is one.
+
+**Notes**:
+- [NGIO](NGIO) exposes this as `removeMedalRetryListener()`.
+
+---
+
+## Outcome status
+
+Every outcome carries a `status`: where the attempt left the medal. `error` alone can't say this,
+because a non-null `error` covers three very different situations. The gateway refused the medal
+for good, or the medal is still waiting and will be sent again, or it was never kept at all. Define
+the values as constants named `MedalUnlockStatus`, in whatever form the language favors.
+
+| Status | Value | Meaning |
+|---|---|---|
+| `UNLOCKED` | `"unlocked"` | The gateway unlocked it. |
+| `REJECTED` | `"rejected"` | The gateway ruled on this medal and refused it, `202` above all. It's not retried. |
+| `PENDING` | `"pending"` | Not ruled on yet, and still in the buffer, so a retry pass will send it again. |
+| `HELD` | `"held"` | Earned while nobody was signed in, and kept until the game claims or discards it (`holdGuestUnlocks`). |
+| `DROPPED` | `"dropped"` | Not ruled on, and not in the buffer either: a guest unlock with `keepGuestUnlocks` off. Nothing will send it again. |
+
+`error` is null exactly when `status` is `UNLOCKED`.
+
+Working it out, once any drop for this answer has happened:
+- If the gateway ruled on the medal, it's `UNLOCKED` with no error, and `REJECTED` otherwise.
+- Otherwise look for a pending entry with this id, owned by `user` **or by nobody**. A guest entry counts because a retry pass sends guest entries for whoever is signed in, and they stay guest entries until ruled on.
+  - None found: `DROPPED`.
+  - A guest entry, sent with nobody signed in, while `holdGuestUnlocks` is true: `HELD`.
+  - Anything else: `PENDING`.
 
 ---
 
